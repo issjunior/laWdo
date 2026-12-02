@@ -7,14 +7,18 @@ import { app, shell } from 'electron';
 import { AtualizacaoService } from '../../main/services/atualizacao.service';
 import type { ArtefatoAtualizacao, AtualizacaoDisponivel, EstadoAtualizacao, ManifestoAtualizacao, PlataformaAtualizacao } from '../../shared/atualizacao/atualizacao.types';
 
-const mocks = vi.hoisted(() => ({ verificarAssinatura: vi.fn(() => true) }));
+const mocks = vi.hoisted(() => ({ verificarAssinatura: vi.fn(() => true), buscar: vi.fn() }));
+
+vi.mock('../../main/utils/rede-externa.js', async importarOriginal => ({
+  ...await importarOriginal<typeof import('../../main/utils/rede-externa')>(),
+  buscarRedeExterna: mocks.buscar,
+}));
 
 vi.mock('node:crypto', async importarOriginal => ({
   ...await importarOriginal<typeof import('node:crypto')>(),
   verify: mocks.verificarAssinatura,
 }));
 
-const fetchOriginal = globalThis.fetch;
 const assinaturaValidaTeste = Buffer.alloc(64).toString('base64');
 
 function criarManifestoAssinado(atualizacao: AtualizacaoDisponivel): { manifesto: ManifestoAtualizacao; assinatura: string } {
@@ -55,8 +59,33 @@ function criarArtefatoCompativelComRunner(nome: string, tamanho: number, hashSha
   };
 }
 
+function prepararDownload(conteudo: Buffer, tamanho = conteudo.length) {
+  const diretorio = fs.mkdtempSync(path.join(os.tmpdir(), 'lawdo-download-atualizacao-'));
+  vi.mocked(app.getPath).mockReturnValue(diretorio);
+  const service = new AtualizacaoService();
+  const interno = service as unknown as { estado: EstadoAtualizacao; atualizacaoDisponivel: AtualizacaoDisponivel };
+  interno.estado = 'disponivel';
+  interno.atualizacaoDisponivel = {
+    versao: '0.1.2', dataPublicacao: '2026-07-24T00:00:00.000Z', notas: 'Teste', versaoSchema: 1,
+    requerBackupCompletoImagens: false,
+    artefato: criarArtefatoCompativelComRunner('laWdo-0.1.2-setup.exe', tamanho, createHash('sha256').update(conteudo).digest('hex')),
+  };
+  const parcial = path.join(diretorio, 'atualizacoes', 'laWdo-0.1.2-setup.exe.parcial');
+  return { diretorio, service, parcial };
+}
+
+// Entrega um pedaço e fica parado até o signal abortar, como uma conexão travada.
+function respostaTravada(sinal: AbortSignal, parte: string): Response {
+  return new Response(new ReadableStream({
+    start(controlador) {
+      controlador.enqueue(new TextEncoder().encode(parte));
+      sinal.addEventListener('abort', () => controlador.error(new Error('net::ERR_FAILED')));
+    },
+  }));
+}
+
 afterEach(() => {
-  globalThis.fetch = fetchOriginal;
+  mocks.buscar.mockReset();
   mocks.verificarAssinatura.mockReset();
   mocks.verificarAssinatura.mockReturnValue(true);
 });
@@ -72,7 +101,7 @@ describe('AtualizacaoService', () => {
   });
 
   it('deve registrar falha amigável quando o índice não estiver disponível', async () => {
-    globalThis.fetch = vi.fn().mockResolvedValue(new Response('', { status: 404 }));
+    mocks.buscar.mockImplementation(async () => new Response('<html></html>', { status: 404, headers: { 'Content-Type': 'text/html' } }));
     const service = new AtualizacaoService();
 
     const estado = await service.verificar(true);
@@ -86,10 +115,8 @@ describe('AtualizacaoService', () => {
     expect(estado.falha?.mensagem).not.toContain('Índice de atualização indisponível');
   });
 
-  it('deve explicar falha de rede sem expor a mensagem bruta do fetch', async () => {
-    globalThis.fetch = vi.fn().mockRejectedValue(new TypeError('fetch failed', {
-      cause: { code: 'ENOTFOUND' },
-    }));
+  it('deve explicar falha de rede sem expor a mensagem bruta nem o endereço', async () => {
+    mocks.buscar.mockRejectedValue(new Error('net::ERR_NAME_NOT_RESOLVED em https://example.invalid/indice'));
     const service = new AtualizacaoService();
 
     const estado = await service.verificar(true);
@@ -97,8 +124,72 @@ describe('AtualizacaoService', () => {
     expect(estado.falha).toMatchObject({
       codigo: 'REDE_INDISPONIVEL',
       mensagem: expect.stringContaining('não conseguiu acessar o servidor de atualizações'),
-      detalheTecnico: expect.stringContaining('fetch failed'),
+      detalheTecnico: expect.stringContaining('ERR_NAME_NOT_RESOLVED'),
     });
+    expect(estado.falha?.mensagem).not.toContain('net::');
+    expect(estado.falha?.detalheTecnico).not.toContain('example.invalid');
+  });
+
+  it.each([
+    ['HTML com HTTP 200', 200],
+    ['HTML com HTTP 403', 403],
+    ['proxy sem autenticação', 407],
+  ])('trata manifesto substituído pela rede (%s) como rede indisponível', async (_cenario, status) => {
+    mocks.buscar.mockImplementation(async () => new Response('<html>bloqueado</html>', { status, headers: { 'Content-Type': 'text/html' } }));
+    const service = new AtualizacaoService();
+
+    const estado = await service.verificar(true);
+
+    expect(estado.falha?.codigo).toBe('REDE_INDISPONIVEL');
+  });
+
+  it.each([
+    ['antes da resposta', () => mocks.buscar.mockRejectedValue(new Error('net::ERR_CONNECTION_RESET')), 'REDE_INDISPONIVEL'],
+    ['durante o corpo', () => mocks.buscar.mockResolvedValue(new Response(new ReadableStream({
+      start(controlador) { controlador.error(new Error('net::ERR_CONTENT_LENGTH_MISMATCH')); },
+    }))), 'DOWNLOAD_INTERROMPIDO'],
+  ])('classifica falha de rede %s do download e remove o parcial', async (_cenario, simular, codigo) => {
+    const { diretorio, service, parcial } = prepararDownload(Buffer.from('pacote'));
+    simular();
+
+    const estado = await service.baixar();
+
+    expect(estado.falha?.codigo).toBe(codigo);
+    expect(fs.existsSync(parcial)).toBe(false);
+    fs.rmSync(diretorio, { recursive: true, force: true });
+  });
+
+  it('interrompe download que excede o tamanho do manifesto e remove o parcial', async () => {
+    const { diretorio, service, parcial } = prepararDownload(Buffer.from('pacote maior'), 4);
+    let sinal: AbortSignal | undefined;
+    mocks.buscar.mockImplementation(async (_url: string, opcoes: { signal: AbortSignal }) => {
+      sinal = opcoes.signal;
+      return respostaTravada(opcoes.signal, 'pacote maior');
+    });
+
+    const estado = await service.baixar();
+
+    expect(estado.falha?.codigo).toBe('INTEGRIDADE_INVALIDA');
+    expect(sinal?.aborted).toBe(true);
+    expect(fs.existsSync(parcial)).toBe(false);
+    fs.rmSync(diretorio, { recursive: true, force: true });
+  });
+
+  it('encerra download parado por inatividade e remove o parcial', async () => {
+    const { diretorio, service, parcial } = prepararDownload(Buffer.from('pacote completo'));
+    mocks.buscar.mockImplementation(async (_url: string, opcoes: { signal: AbortSignal }) => respostaTravada(opcoes.signal, 'pac'));
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const download = service.baixar();
+      await vi.advanceTimersByTimeAsync(91_000);
+      const estado = await download;
+
+      expect(estado.falha).toMatchObject({ codigo: 'TEMPO_ESGOTADO', acaoSugerida: 'baixar' });
+      expect(fs.existsSync(parcial)).toBe(false);
+    } finally {
+      vi.useRealTimers();
+      fs.rmSync(diretorio, { recursive: true, force: true });
+    }
   });
 
   it('deve recusar download sem uma atualização disponível', async () => {
@@ -129,7 +220,7 @@ describe('AtualizacaoService', () => {
     interno.manifestoAssinado = criarManifestoAssinado(interno.atualizacaoDisponivel);
     const percentuais: number[] = [];
     service.onProgresso(progresso => percentuais.push(progresso.percentual));
-    globalThis.fetch = vi.fn().mockResolvedValue(new Response(conteudo));
+    mocks.buscar.mockResolvedValue(new Response(conteudo));
 
     const estado = await service.baixar();
 
