@@ -678,16 +678,19 @@ async function removerArquivoSemReferencias(caminhoRelativo: string): Promise<vo
 export async function excluirImagemLaudo(laudoIdEntrada: string, imagemIdEntrada: string): Promise<void> {
   const laudoId = validarIdentificador(laudoIdEntrada, 'Laudo')
   const imagemId = validarIdentificador(imagemIdEntrada, 'Imagem')
-  const registro = (await executeQuery<ImagemLaudoRow>('SELECT * FROM imagens_laudo WHERE id = ? AND laudo_id = ?', [imagemId, laudoId]))[0]
-  if (!registro) return
-  const laudo = (await executeQuery<{ conteudo: string }>('SELECT conteudo FROM laudos WHERE id = ?', [laudoId]))[0]
-  if (laudo && extrairIdsDeImagemDoConteudo(laudo.conteudo || '').has(imagemId)) {
-    throw new Error('Esta imagem está no laudo salvo e não pode ser excluída permanentemente.')
-  }
-  const derivados = await executeQuery<{ id: string }>('SELECT id FROM imagens_laudo WHERE imagem_origem_id = ? AND laudo_id = ? LIMIT 1', [imagemId, laudoId])
-  if (derivados.length > 0) throw new Error('Esta imagem é a base de uma figura editada e não pode ser excluída.')
-  await executeNonQuery('DELETE FROM imagens_laudo WHERE id = ? AND laudo_id = ?', [imagemId, laudoId])
-  await removerArquivoSemReferencias(registro.caminho_relativo)
+  const caminhoRelativo = await withTransaction(async () => {
+    const registro = (await executeQuery<ImagemLaudoRow>('SELECT * FROM imagens_laudo WHERE id = ? AND laudo_id = ?', [imagemId, laudoId]))[0]
+    if (!registro) return null
+    const laudo = (await executeQuery<{ conteudo: string }>('SELECT conteudo FROM laudos WHERE id = ?', [laudoId]))[0]
+    if (laudo && extrairIdsDeImagemDoConteudo(laudo.conteudo || '').has(imagemId)) {
+      throw new Error('Esta imagem está no laudo salvo e não pode ser excluída permanentemente.')
+    }
+    const derivados = await executeQuery<{ id: string }>('SELECT id FROM imagens_laudo WHERE imagem_origem_id = ? AND laudo_id = ? LIMIT 1', [imagemId, laudoId])
+    if (derivados.length > 0) throw new Error('Esta imagem é a base de uma figura editada e não pode ser excluída.')
+    await executeNonQuery('DELETE FROM imagens_laudo WHERE id = ? AND laudo_id = ?', [imagemId, laudoId])
+    return registro.caminho_relativo
+  })
+  if (caminhoRelativo) await removerArquivoSemReferencias(caminhoRelativo)
 }
 
 export async function atualizarLegendaImagemLaudo(laudoIdEntrada: string, imagemIdEntrada: string, legenda: string): Promise<void> {

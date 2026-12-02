@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useSearchParams } from 'react-router';
 import { IlustracoesPanel, type ImagemLaudo } from '@/components/laudo/IlustracoesPanel';
 import type { AjusteVisualParFiguras } from '@shared/figura/enquadramento';
-import { ehEstadoPainelFiguras, ehResultadoAtualizacaoFiguras, ehResultadoInsercaoFiguras } from '@shared/figura/painel';
+import { ehEstadoPainelFiguras, ehResultadoAtualizacaoFiguras, ehResultadoExclusaoArquivoImagem, ehResultadoInsercaoFiguras } from '@shared/figura/painel';
 import { Button } from '@/components/ui/button';
 import { PanelRightOpen } from 'lucide-react';
 import type { OperacaoPainelFiguras, ResultadoAtualizacaoFiguras, ResultadoOperacaoPainelFiguras } from '@shared/types/imagem-laudo.types';
@@ -102,7 +102,10 @@ const IlustracoesPanelWindow: React.FC = () => {
   ), [solicitarOperacao]);
 
   const handleExcluirArquivo = useCallback(async (imageId: string) => {
-    if (await solicitarOperacao('deleteFile', imageId) !== true) throw new Error('O editor não confirmou a exclusão da imagem.');
+    const resultado = await solicitarOperacao('deleteFile', imageId);
+    if (resultado === undefined) return;
+    if (!ehResultadoExclusaoArquivoImagem(resultado)) throw new Error('O editor não confirmou a exclusão da imagem.');
+    return resultado;
   }, [solicitarOperacao]);
 
   const handleUpdateLegenda = useCallback(async (id: string, legenda: string, ocorrenciaId?: string) => {

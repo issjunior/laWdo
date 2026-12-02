@@ -5,13 +5,14 @@ import { describe, expect, it, vi } from 'vitest';
 const simulacao = vi.hoisted(() => ({
   transacaoAtiva: false,
   access: vi.fn(),
+  rm: vi.fn(),
   executeQuery: vi.fn(),
   executeNonQuery: vi.fn(),
 }));
 
 vi.mock('node:fs/promises', async importarOriginal => {
   const original = await importarOriginal<typeof import('node:fs/promises')>();
-  const simulado = { ...original, access: simulacao.access };
+  const simulado = { ...original, access: simulacao.access, rm: simulacao.rm };
   return { ...simulado, default: simulado };
 });
 vi.mock('@main/database/sqlite.js', () => ({
@@ -51,5 +52,40 @@ describe('reconciliação de imagens', () => {
     expect(simulacao.access).toHaveBeenCalledTimes(2);
     expect(transacoesDuranteAcesso).toEqual([false, false]);
     expect(simulacao.access).toHaveBeenCalledWith(path.join(app.getPath('userData'), caminho));
+  });
+
+  it('confere referências e exclui o registro na mesma transação antes de remover o arquivo', async () => {
+    simulacao.executeQuery.mockReset();
+    simulacao.executeNonQuery.mockReset();
+    simulacao.rm.mockReset();
+    const caminho = path.join('imagens', 'laudos', 'laudo', 'imagem.png');
+    simulacao.executeQuery
+      .mockResolvedValueOnce([{ id: 'imagem', laudo_id: 'laudo', caminho_relativo: caminho }])
+      .mockResolvedValueOnce([{ conteudo: '<p>Sem figuras</p>' }])
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([]);
+    const estadosDuranteExclusao: boolean[] = [];
+    simulacao.executeNonQuery.mockImplementation(async () => {
+      estadosDuranteExclusao.push(simulacao.transacaoAtiva);
+    });
+    const { excluirImagemLaudo } = await import('@main/services/imagem-laudo.service.js');
+
+    await excluirImagemLaudo('laudo', 'imagem');
+
+    expect(estadosDuranteExclusao).toEqual([true]);
+  });
+
+  it('recusa a exclusão quando o salvamento vence a fila transacional', async () => {
+    simulacao.executeQuery.mockReset();
+    simulacao.executeNonQuery.mockReset();
+    const caminho = path.join('imagens', 'laudos', 'laudo', 'imagem.png');
+    simulacao.executeQuery
+      .mockResolvedValueOnce([{ id: 'imagem', laudo_id: 'laudo', caminho_relativo: caminho }])
+      .mockResolvedValueOnce([{ conteudo: '<figure class="laudo-figure" data-image-id="imagem"><img src="data:image/png;base64,AA=="></figure>' }]);
+    const { excluirImagemLaudo } = await import('@main/services/imagem-laudo.service.js');
+
+    await expect(excluirImagemLaudo('laudo', 'imagem')).rejects.toThrow('está no laudo salvo');
+
+    expect(simulacao.executeNonQuery).not.toHaveBeenCalled();
   });
 });

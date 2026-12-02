@@ -1,5 +1,5 @@
 import { ajusteVisualParFigurasValido, alturaParFigurasValida, type AjusteVisualParFiguras } from './enquadramento.js';
-import type { ResultadoAtualizacaoFiguras, ResultadoInsercaoFiguras, ResultadoOperacaoPainelFiguras } from '../types/imagem-laudo.types.js';
+import type { ResultadoAtualizacaoFiguras, ResultadoExclusaoArquivoImagem, ResultadoInsercaoFiguras, ResultadoOperacaoPainelFiguras } from '../types/imagem-laudo.types.js';
 
 export interface ImagemLaudoPainel {
   id: string;
@@ -50,6 +50,10 @@ export function ehResultadoInsercaoFiguras(valor: unknown, idsSolicitados?: read
   return new Set(ids).size === ids.length && (!idsSolicitados || ids.every(id => idsSolicitados.includes(id)));
 }
 
+export function ehResultadoExclusaoArquivoImagem(valor: unknown): valor is ResultadoExclusaoArquivoImagem {
+  return registro(valor) && typeof valor.preservarNoPainel === 'boolean';
+}
+
 export function ehImagemLaudoPainel(valor: unknown): valor is ImagemLaudoPainel {
   return registro(valor) && texto(valor.id) && texto(valor.url) && texto(valor.thumbnailUrl) && texto(valor.legenda)
     && typeof valor.numero_figura === 'number' && Number.isFinite(valor.numero_figura)
@@ -76,7 +80,8 @@ export function ehEstadoPainelFiguras(valor: unknown): valor is EstadoPainelFigu
   return resultado === undefined || (registro(resultado) && texto(resultado.solicitacaoId) && typeof resultado.sucesso === 'boolean'
     && opcionalTexto(resultado.erro) && (resultado.valor === undefined || resultado.valor === null || typeof resultado.valor === 'boolean'
       || texto(resultado.valor) || (Array.isArray(resultado.valor) && resultado.valor.every(texto))
-      || ehResultadoInsercaoFiguras(resultado.valor) || ehResultadoAtualizacaoFiguras(resultado.valor)));
+      || ehResultadoInsercaoFiguras(resultado.valor) || ehResultadoAtualizacaoFiguras(resultado.valor)
+      || ehResultadoExclusaoArquivoImagem(resultado.valor)));
 }
 
 export function ehAcaoPainelFiguras(acao: unknown, args: unknown[]): boolean {

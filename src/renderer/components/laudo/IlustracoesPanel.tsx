@@ -70,7 +70,7 @@ import { SeletorFiguraDialog } from '@/components/laudo/SeletorFiguraDialog';
 import { EditorFiguraDialog, type AjustesFigura } from '@/components/laudo/EditorFiguraDialog';
 import { PreencherDummiesDialog } from '@/components/laudo/PreencherDummiesDialog';
 import type { ImagemRepGdlAdicionadaAoLaudo } from '@shared/types/gdl-arquivos.types';
-import type { ImagemLaudoResumo, ResultadoAtualizacaoFiguras, ResultadoInsercaoFiguras } from '@shared/types/imagem-laudo.types';
+import type { ImagemLaudoResumo, ResultadoAtualizacaoFiguras, ResultadoExclusaoArquivoImagem, ResultadoInsercaoFiguras } from '@shared/types/imagem-laudo.types';
 import { ajustesFiguraValidos } from '@shared/types/imagem-laudo.types';
 
 const MINIATURAS_POR_LOTE = 30;
@@ -101,7 +101,7 @@ interface IlustracoesPanelProps {
   onInsertImage: (imageUrl: string, imageId: string, legenda: string) => Promise<boolean> | boolean;
   onInsertAll?: (imagens: ImagemLaudo[]) => Promise<ResultadoInsercaoFiguras> | ResultadoInsercaoFiguras;
   onDeleteImage?: (imageId: string, indice?: number, ocorrenciaId?: string) => Promise<boolean> | boolean;
-  onExcluirArquivo?: (imageId: string) => Promise<void>;
+  onExcluirArquivo?: (imageId: string) => Promise<ResultadoExclusaoArquivoImagem | undefined>;
   onReorder?: (imagens: ImagemLaudo[]) => void;
   onRefreshHtml: (restaurarLegendas?: boolean) => Promise<ResultadoAtualizacaoFiguras>;
   /** Lista de figuras já existentes no editor (extraídas do HTML pelo LaudosPage) */
@@ -245,6 +245,7 @@ const SortableItem: React.FC<SortableItemProps> = ({
                     size="icon"
                     className="h-7 w-7 text-destructive hover:bg-destructive/10"
                     onClick={() => onDelete(imagem.id)}
+                    aria-label={`Excluir imagem ${imagem.nomeArquivo || imagem.legenda || imagem.id}`}
                   >
                     <Trash2 size={14} />
                   </Button>
@@ -447,11 +448,10 @@ const FiguraEditorItem: React.FC<FiguraEditorItemProps> = ({
             variant="ghost"
             size="icon"
             className="h-5 w-5 shrink-0 text-muted-foreground hover:text-destructive"
-            onClick={() => {
-              if (confirm('Deseja remover esta figura do laudo?')) {
-                onDelete(imagem.id, index);
-              }
-            }}
+            onClick={() => onDelete(imagem.id, index)}
+            aria-label={imagem.dummy
+              ? `Remover figura de exemplo ${index + 1}`
+              : `Remover imagem em uso ${imagem.nomeArquivo || imagem.legenda || index + 1}`}
           >
             <Trash2 size={13} />
           </Button>
@@ -875,14 +875,21 @@ export const IlustracoesPanel: React.FC<IlustracoesPanelProps> = ({
   };
 
   const handleDelete = async (id: string) => {
-    if (imagensProtegidas.includes(id)) {
+    const ocorrenciasNoLaudo = (figurasNoEditor || []).filter(figura => !figura.dummy && figura.id === id);
+    if (ocorrenciasNoLaudo.length === 0 && imagensProtegidas.includes(id)) {
       toast.error('Esta imagem faz parte do histórico de edição do laudo e não pode ser excluída nesta sessão.');
       return;
     }
-    if (!confirm('Deseja excluir permanentemente esta imagem?')) return;
+    const mensagemConfirmacao = ocorrenciasNoLaudo.length > 0
+      ? `Esta imagem aparece ${ocorrenciasNoLaudo.length === 1 ? '1 vez' : `${ocorrenciasNoLaudo.length} vezes`} no laudo. Ao continuar, o laWdo removerá ${ocorrenciasNoLaudo.length === 1 ? 'a ocorrência' : 'todas as ocorrências'} e salvará o laudo com as demais alterações pendentes. Deseja continuar?`
+      : 'Deseja excluir permanentemente esta imagem?';
+    if (!confirm(mensagemConfirmacao)) return;
     const removida = imagens.find(imagem => imagem.id === id);
     try {
-      if (onExcluirArquivo) await onExcluirArquivo(id);
+      if (onExcluirArquivo) {
+        const resultado = await onExcluirArquivo(id);
+        if (resultado?.preservarNoPainel) return;
+      }
       else {
         const resultado = await window.ipcAPI.ilustracoes.excluirImagem(laudoId, id);
         if (!resultado.success) throw new Error(resultado.error || 'Não foi possível excluir a imagem.');
@@ -1175,7 +1182,7 @@ export const IlustracoesPanel: React.FC<IlustracoesPanelProps> = ({
                 toast.error(erro instanceof Error ? erro.message : 'Não foi possível atualizar as figuras.');
               }).finally(() => setAtualizandoFiguras(false));
             }}>
-              <ListChecks size={16} /> {atualizandoFiguras ? 'Atualizando figuras...' : 'Atualizar Figuras'}
+              <ListChecks size={16} /> {atualizandoFiguras ? 'Atualizando figuras e legendas...' : 'Atualizar Figuras e Legendas'}
             </Button>
           </div>
           <div className="space-y-3 max-h-[300px] overflow-y-auto custom-scrollbar px-4 py-1">
@@ -1185,7 +1192,13 @@ export const IlustracoesPanel: React.FC<IlustracoesPanelProps> = ({
                 imagem={fig}
                 index={idx}
                 ativo={figuraAtivaOcorrenciaId ? fig.ocorrenciaId === figuraAtivaOcorrenciaId : fig.id === figuraAtivaId}
-                onDelete={(id, indice) => { void handleDeleteFiguraEditor(id, indice); }}
+                onDelete={(id, indice) => {
+                  if (!fig.dummy) {
+                    void handleDelete(id);
+                    return;
+                  }
+                  if (confirm('Deseja remover esta figura do laudo?')) void handleDeleteFiguraEditor(id, indice);
+                }}
                 onUpdateLegenda={(id, legenda) => {
                   void Promise.resolve(onUpdateLegendaInEditor?.(id, legenda, fig.ocorrenciaId)).catch((erro: unknown) => {
                     toast.error(erro instanceof Error ? erro.message : 'Não foi possível atualizar a legenda.');
