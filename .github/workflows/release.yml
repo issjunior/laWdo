@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       notas_atualizacao:
-        description: Resumo final exibido no aplicativo e assinado no manifesto
+        description: "Notas finais assinadas no manifesto e exibidas no aplicativo. Campo de linha única: use \\n para quebrar linhas, '- ' para itens e a linha 'Correções:' para separar as correções. A prévia formatada aparece no resumo da execução de Validar solicitação."
         required: true
         type: string
       incluir_windows:
