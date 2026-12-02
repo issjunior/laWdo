@@ -4,6 +4,42 @@
   StrCpy $isForceCurrentInstall "1"
 !macroend
 
+!macro customHeader
+  !ifndef BUILD_UNINSTALLER
+    ShowInstDetails show
+  !endif
+!macroend
+
+!macro customPageAfterChangeDir
+  Function mostrarDetalhesInicio
+    SetDetailsPrint both
+    DetailPrint "Preparando a instalação do laWdo ${VERSION}."
+    DetailPrint "Local de instalação: $INSTDIR"
+    DetailPrint "Copiando os arquivos do programa. Esta etapa pode levar alguns instantes."
+  FunctionEnd
+
+  !define MUI_PAGE_HEADER_TEXT "Instalando o laWdo ${VERSION}"
+  !define MUI_PAGE_HEADER_SUBTEXT "Aguarde. Laudos, imagens e configurações locais não serão alterados."
+  !define MUI_PAGE_CUSTOMFUNCTION_SHOW mostrarDetalhesInicio
+  !define MUI_INSTFILESPAGE_FINISHHEADER_TEXT "laWdo ${VERSION} instalado"
+  !define MUI_INSTFILESPAGE_FINISHHEADER_SUBTEXT "Os arquivos do programa foram instalados com sucesso."
+  !define MUI_FINISHPAGE_TITLE "laWdo ${VERSION} instalado"
+  !define MUI_FINISHPAGE_TEXT "A instalação foi concluída.$\r$\n$\r$\nA instalação não altera seus laudos, imagens, credenciais e configurações locais.$\r$\n$\r$\nClique em Concluir para fechar o instalador."
+!macroend
+
+!macro customInstall
+  SetDetailsPrint both
+  DetailPrint "Arquivos do programa instalados."
+  ${if} ${FileExists} "$newStartMenuLink"
+    DetailPrint "Atalho criado no menu Iniciar."
+  ${endif}
+  ${if} ${FileExists} "$newDesktopLink"
+    DetailPrint "Atalho criado na área de trabalho."
+  ${endif}
+  DetailPrint "Dados locais do laWdo mantidos sem alteração."
+  DetailPrint "Instalação concluída."
+!macroend
+
 !macro customInit
   ${ifNot} ${isUpdated}
     ReadRegStr $R0 HKCU "${UNINSTALL_REGISTRY_KEY}" "DisplayVersion"

@@ -12,6 +12,16 @@ O serviço consulta o feed estável por plataforma e arquitetura, com timeout, v
 
 Antes da instalação imediata, o processo principal recebe a autorização de reinício do mesmo webContents; alterações pendentes impedem o avanço. Durante uma pendência agendada, a validação do pacote local é repetida. NSIS instala silenciosamente; AppImage substitui e reabre quando aplicável; DEB, DMG e ZIP permanecem instalação manual.
 
+## Instalador Windows (NSIS)
+
+`electron-builder.yml` gera um instalador assistido, por usuário, sem elevação nem escolha de diretório, e inclui `build/installer.nsh`, que concentra as customizações:
+
+- recusa downgrade e versão instalada inválida; a mesma versão pede confirmação de reparo (essas verificações não se aplicam ao fluxo de atualização);
+- exibe os detalhes da instalação, com versão, destino, atalhos encontrados e aviso de que os dados locais são mantidos; cabeçalhos e página final são textos próprios;
+- na desinstalação, oferece uma seção separada que exclui todos os dados locais; em modo silencioso exige `--delete-app-data`, e a atualização aborta se receber essa opção.
+
+Os textos que afirmam a preservação dos dados dependem de a instalação continuar sem tocar em `userData`.
+
 ## Transação de recuperação de dados
 
 `RecuperacaoAtualizacaoService`, em `src/main/services/recuperacao-atualizacao.service.ts`, substitui o backup pré-atualização usado pelo fluxo automático. Antes de executar o instalador, ele cria uma transação com identificador aleatório e marcador atômico `recuperacao-atualizacao-pendente.json`. O marcador inclui versões de origem e destino, schema de origem, diretório do snapshot e o estado `preparada` ou `iniciada`.
