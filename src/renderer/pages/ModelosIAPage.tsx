@@ -174,6 +174,10 @@ const obterMensagemErroConexaoIa = (erro: string | undefined, provedor: string):
       titulo: 'Conexão segura bloqueada',
       mensagem: `Não foi possível validar o certificado de segurança do ${provedor}. Confira a data do computador e se proxy, antivírus ou rede corporativa inspeciona conexões HTTPS.`,
     },
+    PROXY_AUTENTICACAO: {
+      titulo: 'Proxy exige autenticação',
+      mensagem: `O proxy da rede não autorizou o acesso ao ${provedor}. Confirme se o Windows está autenticado na rede ou procure o suporte de TI.`,
+    },
     SEM_CONEXAO: {
       titulo: 'Não foi possível acessar o provedor',
       mensagem: `O laWdo não conseguiu iniciar a comunicação com o ${provedor}. Verifique a internet e possíveis bloqueios de proxy, VPN, firewall ou antivírus.`,
