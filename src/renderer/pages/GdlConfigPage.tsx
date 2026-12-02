@@ -126,6 +126,26 @@ function validarCpf(valor: string): boolean {
   return true;
 }
 
+function formatarCPF(v: string): string {
+  const d = v.replace(/\D/g, '').slice(0, 11);
+  if (d.length <= 3) return d;
+  if (d.length <= 6) return `${d.slice(0, 3)}.${d.slice(3)}`;
+  if (d.length <= 9) return `${d.slice(0, 3)}.${d.slice(3, 6)}.${d.slice(6)}`;
+  return `${d.slice(0, 3)}.${d.slice(3, 6)}.${d.slice(6, 9)}-${d.slice(9)}`;
+}
+
+interface CredenciaisGdlSalvas { login: string; senha: string; cpfUsuario: string }
+
+async function lerCredenciaisSalvas(ambiente: string): Promise<CredenciaisGdlSalvas | null> {
+  const resposta: unknown = await window.ipcAPI.gdl.obterCredenciais(ambiente === 'homologacao' ? 'homologacao' : 'producao');
+  if (!resposta || typeof resposta !== 'object' || !('success' in resposta) || resposta.success !== true || !('data' in resposta)) return null;
+  const dados: unknown = resposta.data;
+  if (!dados || typeof dados !== 'object') return null;
+  const { login, senha, cpfUsuario } = dados as Record<string, unknown>;
+  if (typeof login !== 'string' || typeof senha !== 'string' || typeof cpfUsuario !== 'string') return null;
+  return { login, senha, cpfUsuario };
+}
+
 export const GdlConfigPage: React.FC = () => {
   const { resumo: conexaoCompartilhada } = useConexaoGdl();
   const [ambiente, setAmbiente] = useState('producao');
@@ -145,6 +165,7 @@ export const GdlConfigPage: React.FC = () => {
   const [erroListagem, setErroListagem] = useState<string | null>(null);
   const [credenciaisSalvas, setCredenciaisSalvas] = useState(false);
   const [cpfSalvoValido, setCpfSalvoValido] = useState(false);
+  const [erroLeituraCredenciais, setErroLeituraCredenciais] = useState<string | null>(null);
   const [login, setLogin] = useState('');
   const [senha, setSenha] = useState('');
   const [cpfUsuario, setCpfUsuario] = useState('');
@@ -185,6 +206,18 @@ export const GdlConfigPage: React.FC = () => {
       if (!resposta.success || !resposta.data) throw new Error(resposta.error || 'Não foi possível consultar o estado das credenciais.');
       setCredenciaisSalvas(resposta.data.configuradas);
       setCpfSalvoValido(resposta.data.cpfValido);
+      setErroLeituraCredenciais(null);
+      if (resposta.data.configuradas) {
+        const salvas = await lerCredenciaisSalvas(amb).catch(() => null);
+        if (carregamento !== carregamentoCredenciaisAtual.current || ambienteAtualRef.current !== amb) return;
+        if (salvas) {
+          setLogin(atual => atual || salvas.login);
+          setSenha(atual => atual || salvas.senha);
+          setCpfUsuario(atual => atual || formatarCPF(salvas.cpfUsuario));
+        } else {
+          setErroLeituraCredenciais('Não foi possível ler as credenciais salvas. Informe-as novamente e salve.');
+        }
+      }
       setAmbienteCredenciais(amb);
       setEstadoCredenciais('pronto');
     } catch (falha: unknown) {
@@ -297,14 +330,6 @@ export const GdlConfigPage: React.FC = () => {
 
   const credenciaisProntas = estadoPreferencias === 'pronto' && estadoCredenciais === 'pronto' && ambienteCredenciais === ambiente;
   const validacaoPronta = estadoPreferencias === 'pronto' && estadoValidacao === 'pronto' && ambienteValidacao === ambiente;
-
-  const formatarCPF = (v: string) => {
-    const d = v.replace(/\D/g, '').slice(0, 11);
-    if (d.length <= 3) return d;
-    if (d.length <= 6) return `${d.slice(0, 3)}.${d.slice(3)}`;
-    if (d.length <= 9) return `${d.slice(0, 3)}.${d.slice(3, 6)}.${d.slice(6)}`;
-    return `${d.slice(0, 3)}.${d.slice(3, 6)}.${d.slice(6, 9)}-${d.slice(9)}`;
-  };
 
   const handleSalvar = async () => {
     if (!credenciaisProntas) return;
@@ -620,8 +645,14 @@ export const GdlConfigPage: React.FC = () => {
               </AlertDescription>
             </Alert>
           )}
-          {credenciaisProntas && credenciaisSalvas && !login && !senha && (
-            <p className="text-sm text-muted-foreground">Há credenciais salvas para este ambiente. Preencha os campos para substituí-las.</p>
+          {credenciaisProntas && credenciaisSalvas && erroLeituraCredenciais && (
+            <Alert>
+              <AlertTriangle className="h-4 w-4" />
+              <AlertDescription>{erroLeituraCredenciais}</AlertDescription>
+            </Alert>
+          )}
+          {credenciaisProntas && credenciaisSalvas && !erroLeituraCredenciais && (
+            <p className="text-sm text-muted-foreground">Credenciais salvas carregadas para este ambiente. Altere os campos e salve para substituí-las.</p>
           )}
           {credenciaisProntas && !credenciaisSalvas && !login && !senha && (
             <p className="text-sm text-muted-foreground">Não há credenciais salvas para este ambiente.</p>

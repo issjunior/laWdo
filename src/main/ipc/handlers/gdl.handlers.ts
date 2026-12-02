@@ -130,6 +130,16 @@ export const registerGdlHandlers = (): void => {
       return { success: false, error: erro instanceof Error ? erro.message : 'Não foi possível consultar o estado das credenciais.' };
     }
   });
+  ipcMain.handle('gdl:obter-credenciais', async (event, ambiente: unknown) => {
+    try {
+      authSessaoService.exigir(event.sender.id);
+      if (ambiente !== 'producao' && ambiente !== 'homologacao') throw new Error('Ambiente GDL inválido.');
+      const credenciais = await configuracaoService.obterCredenciaisGdl(ambiente);
+      return { success: true, data: credenciais ? { login: credenciais.login, senha: credenciais.senha, cpfUsuario: credenciais.cpfUsuario } : null };
+    } catch (erro: unknown) {
+      return { success: false, error: erro instanceof Error && erro.message === 'Ambiente GDL inválido.' ? erro.message : 'Não foi possível ler as credenciais salvas. Informe-as novamente e salve.' };
+    }
+  });
   ipcMain.handle('gdl:salvar-credenciais', async (event, ambiente: unknown, credenciais: unknown) => {
     try {
       authSessaoService.exigir(event.sender.id);
