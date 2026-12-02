@@ -3,8 +3,10 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'nod
 import path from 'node:path';
 
 const aplicativo = vi.hoisted(() => ({ isPackaged: false, setPath: vi.fn(), on: vi.fn() }));
-vi.mock('electron', () => ({ app: aplicativo }));
+const sessoes = vi.hoisted(() => ({ fromPartition: vi.fn() }));
+vi.mock('electron', () => ({ app: aplicativo, session: sessoes }));
 import { prepararIsolamentoTesteCarga } from '../../main/utils/teste-carga';
+import { buscarRedeExterna } from '../../main/utils/rede-externa';
 
 let diretorio: string;
 const fetchOriginal = globalThis.fetch;
@@ -64,5 +66,20 @@ describe('isolamento do teste de carga', () => {
     const responder = vi.fn();
     onBeforeRequest.mock.calls[0][1]({}, responder);
     expect(responder).toHaveBeenCalledWith({ cancel: true });
+  });
+
+  it('mantém o bloqueio na sessão de rede externa', async () => {
+    prepararIsolamentoTesteCarga();
+    const sessaoCriada = aplicativo.on.mock.calls.find(([evento]) => evento === 'session-created')?.[1];
+    const webRequest = { onBeforeRequest: vi.fn(), onBeforeSendHeaders: vi.fn() };
+    sessoes.fromPartition.mockImplementation(() => {
+      const sessao = { webRequest, fetch: vi.fn(async () => new Response('')) };
+      sessaoCriada(sessao);
+      return sessao;
+    });
+
+    await buscarRedeExterna('https://example.invalid', { signal: AbortSignal.timeout(1_000) });
+
+    expect(webRequest.onBeforeRequest).toHaveBeenCalledTimes(1);
   });
 });
