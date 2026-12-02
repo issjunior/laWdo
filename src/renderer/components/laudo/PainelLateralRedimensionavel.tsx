@@ -236,7 +236,7 @@ export function PainelLateralRedimensionavel({
         />}
         <BotaoTrilho
           titulo="Reindexar seções"
-          dica="Reindexar"
+          dica="Reindexar Seções"
           ativo={false}
           desabilitado={operacaoEmAndamento}
           icone={ListRestart}
