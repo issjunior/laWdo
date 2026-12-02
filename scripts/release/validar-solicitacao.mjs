@@ -1,3 +1,6 @@
+import { appendFile } from 'node:fs/promises';
+
+import { gerarSecoesNotas, normalizarTextoNotas } from './notas-release.mjs';
 import { lerVersaoProjeto } from './versao-projeto.mjs';
 
 function obterBooleano(nome) {
@@ -16,7 +19,7 @@ async function validarSolicitacao() {
   };
   const confirmacao = process.env.CONFIRMACAO_PLATAFORMAS_OMITIDAS?.trim().toUpperCase();
   const modo = process.env.MODO?.trim();
-  const notasAtualizacao = process.env.NOTAS_ATUALIZACAO?.trim() ?? '';
+  const notasAtualizacao = normalizarTextoNotas(process.env.NOTAS_ATUALIZACAO ?? '');
 
   if (process.env.GITHUB_REF !== 'refs/heads/main') {
     falhar('A criação de release deve ser iniciada exclusivamente a partir da branch main.');
@@ -46,6 +49,11 @@ async function validarSolicitacao() {
       .map(([plataforma]) => plataforma)
       .join(', ')}.\n`
   );
+
+  const resumoExecucao = process.env.GITHUB_STEP_SUMMARY;
+  if (resumoExecucao) {
+    await appendFile(resumoExecucao, `## Prévia das notas da release\n\n${gerarSecoesNotas(notasAtualizacao)}\n`, 'utf8');
+  }
 }
 
 validarSolicitacao().catch(erro => {

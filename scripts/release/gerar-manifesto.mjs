@@ -7,6 +7,7 @@ import {
   normalizarManifesto,
   serializarCanonico,
 } from './manifesto.mjs';
+import { normalizarTextoNotas } from './notas-release.mjs';
 
 function falhar(mensagem) {
   throw new Error(mensagem);
@@ -72,7 +73,7 @@ async function gerarManifesto() {
   const versaoSchema = Number(argumentos.get('versao-schema'));
   const urlRelease = argumentos.get('url-release');
   const chavePrivada = process.env.CHAVE_PRIVADA_ASSINATURA;
-  const notas = process.env.NOTAS_ATUALIZACAO?.trim() ?? '';
+  const notas = normalizarTextoNotas(process.env.NOTAS_ATUALIZACAO ?? '');
 
   if (!versao || !commit || !urlRelease || !chavePrivada || !notas) {
     falhar('Informe --versao, --commit, --url-release, NOTAS_ATUALIZACAO e o secret CHAVE_PRIVADA_ASSINATURA.');
