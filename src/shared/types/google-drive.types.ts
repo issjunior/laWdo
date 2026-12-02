@@ -23,6 +23,7 @@ export interface EstadoGoogleDrive {
   filaAguardaCorrecao?: boolean;
   filaAguardaEspaco?: boolean;
   protecaoChave?: 'protegida' | 'aguardando_primeiro_envio' | 'migracao_pendente' | 'reconexao_necessaria' | 'indisponivel';
+  conexaoPendente?: { iniciadaEm: string };
   aviso?: string;
 }
 
@@ -76,6 +77,7 @@ export interface ApiGoogleDrive {
   resumoCache: () => Promise<RespostaGoogleDrive<ResumoGoogleDrive | null>>;
   resumo: (forcarAtualizacao?: boolean) => Promise<RespostaGoogleDrive<ResumoGoogleDrive>>;
   conectar: () => Promise<RespostaGoogleDrive<EstadoGoogleDrive>>;
+  cancelarConexao: () => Promise<RespostaGoogleDrive>;
   desconectar: () => Promise<RespostaGoogleDrive<{ revogacaoRemota: boolean }>>;
   abrirPasta: () => Promise<RespostaGoogleDrive>;
   definirEnvioAutomatico: (ativo: boolean) => Promise<RespostaGoogleDrive<EstadoGoogleDrive>>;

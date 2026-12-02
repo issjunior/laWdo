@@ -1,6 +1,6 @@
 import { app, session, shell } from 'electron';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
-import { createServer } from 'node:http';
+import { createServer, type ServerResponse } from 'node:http';
 import { createReadStream, createWriteStream } from 'node:fs';
 import { mkdtemp, open, readFile, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
@@ -28,6 +28,7 @@ const VERSAO_VALIDACAO_FILA = 2;
 const DURACAO_CACHE_RESUMO_MS = 5 * 60 * 1000;
 const LIMITE_BACKUPS_BYTES = 10 * 1024 ** 3;
 const TEMPO_LIMITE_REQUISICAO_MS = 45_000;
+const TEMPO_LIMITE_AUTORIZACAO_MS = 60_000;
 const MARGEM_RENOVACAO_TOKEN_MS = 90_000;
 const TEMPO_LIMITE_INATIVIDADE_DOWNLOAD_MS = 90_000;
 const TAMANHO_BLOCO_UPLOAD = 8 * 1024 * 1024;
@@ -165,11 +166,36 @@ async function obterLogoRetornoOAuth(): Promise<string | null> {
   return null;
 }
 
-function paginaRetornoOAuth(logo: string | null, sucesso: boolean): string {
-  const titulo = sucesso ? 'Autorização recebida' : 'Não foi possível concluir a autorização';
-  const mensagem = sucesso
-    ? 'O laWdo recebeu a resposta do Google e está concluindo a conexão. Confira o resultado no aplicativo.'
-    : 'Volte ao laWdo e tente conectar a conta novamente.';
+const MENSAGEM_AUTORIZACAO_RECUSADA = 'A autorização foi recusada ou bloqueada pelo Google. Se a conta escolhida não for institucional, use a conta institucional e tente novamente.';
+const MENSAGEM_TEMPO_LIMITE_AUTORIZACAO = 'Não recebemos a resposta do Google a tempo. Se a conta escolhida não for institucional, o Google pode ter bloqueado a conexão. Tente novamente com a conta institucional.';
+
+type FinalizadorRetornoOAuth = (sucesso: boolean, erro?: unknown) => Promise<void>;
+
+function mensagemRetornoOAuth(erro: unknown): string {
+  return erro instanceof ErroGoogleDrive ? erro.message : 'Não foi possível concluir a conexão com o Google Drive. Tente novamente.';
+}
+
+function escaparHtml(texto: string): string {
+  return texto.replace(/[&<>"']/g, caractere => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[caractere] ?? caractere));
+}
+
+async function enviarPaginaRetornoOAuth(resposta: ServerResponse, sucesso: boolean, erro?: unknown): Promise<void> {
+  if (resposta.writableEnded) return;
+  const pagina = paginaRetornoOAuth(await obterLogoRetornoOAuth(), sucesso, sucesso || erro === undefined ? undefined : mensagemRetornoOAuth(erro));
+  resposta.writeHead(sucesso ? 200 : 400, {
+    'Content-Type': 'text/html; charset=utf-8',
+    'Cache-Control': 'no-store',
+    Pragma: 'no-cache',
+    'Referrer-Policy': 'no-referrer',
+  });
+  resposta.end(pagina);
+}
+
+function paginaRetornoOAuth(logo: string | null, sucesso: boolean, mensagemPersonalizada?: string): string {
+  const titulo = sucesso ? 'Conexão concluída' : 'Não foi possível concluir a autorização';
+  const mensagem = escaparHtml(mensagemPersonalizada ?? (sucesso
+    ? 'A conta Google foi conectada ao laWdo.'
+    : 'Volte ao laWdo e tente conectar a conta novamente.'));
   const marca = logo ? `<img src="${logo}" alt="laWdo" class="logo">` : '<span class="marca-texto">laWdo</span>';
   return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${titulo} · laWdo</title><style>
     :root { color-scheme: light; font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
@@ -178,14 +204,15 @@ function paginaRetornoOAuth(logo: string | null, sucesso: boolean): string {
     .cartao { position:relative; z-index:1; width:min(100%,560px); padding:42px 44px; text-align:center; background:rgba(255,255,255,.86); border:1px solid rgba(37,99,235,.16); border-radius:24px; box-shadow:0 22px 52px rgba(30,64,175,.16); backdrop-filter:blur(14px); }
     .logo { width:min(280px,100%); height:auto; margin:0 auto 30px; display:block; } .marca-texto { display:block; margin-bottom:30px; font-size:40px; font-weight:800; letter-spacing:-2px; color:#1d4ed8; }
     .sucesso { width:56px; height:56px; border-radius:999px; margin:0 auto 18px; display:grid; place-items:center; color:#fff; background:#16a34a; box-shadow:0 10px 24px rgba(22,163,74,.25); font-size:31px; font-weight:700; }
-    .erro { background:#dc2626; box-shadow:0 10px 24px rgba(220,38,38,.22); } h1 { margin:0 0 12px; font-size:26px; line-height:1.25; letter-spacing:-.5px; } p { margin:0 auto; max-width:430px; color:#475569; font-size:16px; line-height:1.6; } .aviso { margin-top:28px; padding:14px 16px; border-radius:12px; background:#eff6ff; color:#1e40af; font-size:14px; line-height:1.45; } .acoes { margin-top:20px; display:flex; justify-content:center; } .fechar { border:0; border-radius:10px; padding:11px 22px; color:#fff; background:#1d4ed8; font:600 14px inherit; cursor:pointer; box-shadow:0 8px 18px rgba(29,78,216,.22); } .fechar:hover { background:#1e40af; } .fechar:focus-visible { outline:3px solid rgba(59,130,246,.35); outline-offset:3px; } .rodape { margin-top:22px; color:#64748b; font-size:13px; }
-  </style></head><body><main class="cartao">${marca}<div class="sucesso ${sucesso ? '' : 'erro'}" aria-hidden="true">${sucesso ? '✓' : '!'}</div><h1>${titulo}</h1><p>${mensagem}</p><div class="aviso">Você já pode fechar esta aba e retornar ao aplicativo.</div><div class="acoes"><button class="fechar" type="button" onclick="window.close()">Fechar aba</button></div><div class="rodape">laWdo · Polícia Científica do Paraná</div></main></body></html>`;
+    .erro { background:#dc2626; box-shadow:0 10px 24px rgba(220,38,38,.22); } h1 { margin:0 0 12px; font-size:26px; line-height:1.25; letter-spacing:-.5px; } p { margin:0 auto; max-width:430px; color:#475569; font-size:16px; line-height:1.6; } .aviso { margin-top:28px; padding:14px 16px; border-radius:12px; background:#eff6ff; color:#1e40af; font-size:14px; line-height:1.45; } .rodape { margin-top:22px; color:#64748b; font-size:13px; }
+  </style></head><body><main class="cartao">${marca}<div class="sucesso ${sucesso ? '' : 'erro'}" aria-hidden="true">${sucesso ? '✓' : '!'}</div><h1>${titulo}</h1><p>${mensagem}</p><div class="aviso">Você já pode fechar esta aba e retornar ao aplicativo.</div><div class="rodape">laWdo</div></main></body></html>`;
 }
 
 class GoogleDriveService {
   private readonly processamentosFila = new Map<string, Promise<void>>();
   private readonly temporizadoresFila = new Map<string, NodeJS.Timeout>();
-  private readonly conexoesEmAndamento = new Map<string, Promise<EstadoGoogleDrive>>();
+  private readonly conexoesEmAndamento = new Map<string, { promessa: Promise<EstadoGoogleDrive>; versao: number; iniciadaEm: string }>();
+  private readonly esperasAutorizacao = new Map<string, { versao: number; cancelar: (erro: Error) => void }>();
   private readonly renovacoesTokens = new Map<string, Promise<string>>();
   private readonly versoesConexao = new Map<string, number>();
   private readonly tokensTemporarios = new Map<string, { versao: number; tokens: Tokens }>();
@@ -452,24 +479,44 @@ class GoogleDriveService {
   }
 
   async conectar(usuarioId: string): Promise<EstadoGoogleDrive> {
-    const emAndamento = this.conexoesEmAndamento.get(usuarioId);
-    if (emAndamento) return emAndamento;
+    await this.cancelarConexao(usuarioId);
     const versao = (this.versoesConexao.get(usuarioId) ?? 0) + 1;
     this.versoesConexao.set(usuarioId, versao);
     const operacao = this.conectarConta(usuarioId, versao).finally(() => {
-      if (this.conexoesEmAndamento.get(usuarioId) === operacao) this.conexoesEmAndamento.delete(usuarioId);
+      if (this.conexoesEmAndamento.get(usuarioId)?.promessa === operacao) this.conexoesEmAndamento.delete(usuarioId);
+      if (this.esperasAutorizacao.get(usuarioId)?.versao === versao) this.esperasAutorizacao.delete(usuarioId);
       const temporario = this.tokensTemporarios.get(usuarioId);
       if (temporario?.versao === versao) this.tokensTemporarios.delete(usuarioId);
     });
-    this.conexoesEmAndamento.set(usuarioId, operacao);
+    this.conexoesEmAndamento.set(usuarioId, { promessa: operacao, versao, iniciadaEm: new Date().toISOString() });
     return operacao;
   }
 
+  async cancelarConexao(usuarioId: string): Promise<void> {
+    if (!this.conexoesEmAndamento.has(usuarioId)) return;
+    this.versoesConexao.set(usuarioId, (this.versoesConexao.get(usuarioId) ?? 0) + 1);
+    const espera = this.esperasAutorizacao.get(usuarioId);
+    this.esperasAutorizacao.delete(usuarioId);
+    espera?.cancelar(new ErroGoogleDrive('trocar_codigo_oauth', 'A conexão com o Google Drive foi cancelada.', 'conexao_cancelada'));
+  }
+
   private async conectarConta(usuarioId: string, versao: number): Promise<EstadoGoogleDrive> {
+    const retornoOAuth: { finalizar?: FinalizadorRetornoOAuth } = {};
+    try {
+      const estado = await this.executarConexao(usuarioId, versao, finalizador => { retornoOAuth.finalizar = finalizador; });
+      await retornoOAuth.finalizar?.(true);
+      return estado;
+    } catch (erro) {
+      await retornoOAuth.finalizar?.(false, erro);
+      throw erro;
+    }
+  }
+
+  private async executarConexao(usuarioId: string, versao: number, registrarFinalizador: (finalizador: FinalizadorRetornoOAuth) => void): Promise<EstadoGoogleDrive> {
     if (!safeStorageService.isSecurelyAvailable()) throw new ErroGoogleDrive('trocar_codigo_oauth', 'A proteção local de credenciais não está disponível neste dispositivo.', 'protecao_local_indisponivel');
     const clientSecret = await this.obterSegredoClienteObrigatorio('trocar_codigo_oauth');
     const servidor = createServer();
-    const retorno = await new Promise<{ codigo: string; redirectUri: string; nonce: string }>((resolve, reject) => {
+    const retorno = await new Promise<{ codigo: string; redirectUri: string; nonce: string; finalizar: FinalizadorRetornoOAuth }>((resolve, reject) => {
       const state = base64Url(randomBytes(32));
       const nonce = base64Url(randomBytes(32));
       const verifier = base64Url(randomBytes(64));
@@ -483,42 +530,47 @@ class GoogleDriveService {
         servidor.close();
         reject(erro);
       };
-      const tempo = setTimeout(() => encerrarComErro(new Error('A autorização do Google Drive expirou.')), 300_000);
+      this.esperasAutorizacao.set(usuarioId, { versao, cancelar: encerrarComErro });
+      const tempo = setTimeout(() => encerrarComErro(new ErroGoogleDrive('trocar_codigo_oauth', MENSAGEM_TEMPO_LIMITE_AUTORIZACAO, 'tempo_limite_autorizacao')), TEMPO_LIMITE_AUTORIZACAO_MS);
       servidor.once('error', () => encerrarComErro(new Error('Não foi possível iniciar a autorização segura.')));
       servidor.on('request', async (requisicao, resposta) => {
         const origem = new URL(redirectUri);
         const url = new URL(requisicao.url ?? '/', redirectUri);
-        const autorizado = !concluido
+        const codigo = url.searchParams.get('code');
+        const erroGoogle = url.searchParams.get('error');
+        const valida = !concluido
           && requisicao.method === 'GET'
           && requisicao.headers.host === origem.host
           && url.pathname === '/oauth2callback'
           && url.searchParams.get('state') === state
-          && Boolean(url.searchParams.get('code'));
-        const pagina = paginaRetornoOAuth(await obterLogoRetornoOAuth(), autorizado);
-        resposta.writeHead(autorizado ? 200 : 400, {
-          'Content-Type': 'text/html; charset=utf-8',
-          'Cache-Control': 'no-store',
-          Pragma: 'no-cache',
-          'Referrer-Policy': 'no-referrer',
-        });
-        resposta.end(pagina);
-        if (!autorizado) return;
+          && Boolean(codigo || erroGoogle);
+        if (!valida) {
+          await enviarPaginaRetornoOAuth(resposta, false);
+          return;
+        }
         concluido = true;
         clearTimeout(tempo);
-        resolve({ codigo: url.searchParams.get('code')!, redirectUri, nonce });
         servidor.close();
+        if (erroGoogle) {
+          const erro = new ErroGoogleDrive('trocar_codigo_oauth', MENSAGEM_AUTORIZACAO_RECUSADA, 'autorizacao_recusada');
+          await enviarPaginaRetornoOAuth(resposta, false, erro);
+          reject(erro);
+          return;
+        }
+        resolve({ codigo: codigo!, redirectUri, nonce, finalizar: (sucesso, erro) => enviarPaginaRetornoOAuth(resposta, sucesso, erro) });
       });
       servidor.listen(0, '127.0.0.1', () => {
         const porta = (servidor.address() as import('node:net').AddressInfo).port;
         redirectUri = `http://127.0.0.1:${porta}/oauth2callback`;
         const url = new URL('https://accounts.google.com/o/oauth2/v2/auth');
-        url.search = new URLSearchParams({ client_id: CLIENT_ID, redirect_uri: redirectUri, response_type: 'code', scope: ESCOPO, state, nonce, code_challenge: challenge, code_challenge_method: 'S256', access_type: 'offline', prompt: 'consent' }).toString();
+        url.search = new URLSearchParams({ client_id: CLIENT_ID, redirect_uri: redirectUri, response_type: 'code', scope: ESCOPO, state, nonce, code_challenge: challenge, code_challenge_method: 'S256', access_type: 'offline', prompt: 'consent', hd: DOMINIO_INSTITUCIONAL }).toString();
         void shell.openExternal(url.toString());
       });
       void verifier;
       // O verifier é necessário no escopo da callback; associa-o sem expô-lo ao renderer.
       (servidor as unknown as { verifier?: string }).verifier = verifier;
     });
+    registrarFinalizador(retorno.finalizar);
     const verifier = (servidor as unknown as { verifier?: string }).verifier;
     if (!verifier) throw new Error('Não foi possível iniciar a autorização segura.');
     let resposta: Response;
@@ -1066,7 +1118,13 @@ class GoogleDriveService {
   }
 
   async estadoRapido(usuarioId: string): Promise<EstadoGoogleDrive> {
-    const automatico = (await configuracaoService.obter(chave('automatico', usuarioId))) === 'true';
+    const estado = await this.calcularEstadoRapido(usuarioId);
+    const pendente = this.conexoesEmAndamento.get(usuarioId);
+    return pendente ? { ...estado, conexaoPendente: { iniciadaEm: pendente.iniciadaEm } } : estado;
+  }
+
+  private async calcularEstadoRapido(usuarioId: string): Promise<EstadoGoogleDrive> {
+    const automatico =(await configuracaoService.obter(chave('automatico', usuarioId))) === 'true';
     const fila = await this.obterFila(usuarioId);
     const pendencias = fila.length;
     const falhaFila = fila.find(item => item.ultimoErro)?.ultimoErro;

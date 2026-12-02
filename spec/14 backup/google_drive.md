@@ -27,7 +27,24 @@ A conexão abre uma autorização OAuth local e solicita identidade, `drive.file
 
 Toda chamada ao Google (token, revogação, Drive e chaves públicas JWKS da validação do `id_token`) usa `fetchGoogle()`, que delega a `session.defaultSession.fetch`: a pilha de rede do Chromium respeita o proxy e os certificados confiáveis do sistema, o que o `fetch` do Node não faz. No upload retomável, cada bloco é lido do pacote para a memória por `lerBlocoArquivo()` e enviado sem `Content-Length` manual; se o arquivo mudar durante o envio, falha com "O pacote foi alterado durante o envio.". `classificarErroRede()` converte falhas de transporte em códigos `rede_<codigo>` (ou `rede_tempo_limite`, `rede_indisponivel`); a mensagem ao usuário pede verificar conexão, proxy ou certificado e traz o código, enquanto o detalhe técnico vai ao log sem tokens.
 
-PKCE S256 usa loopback exclusivo em `127.0.0.1`, porta aleatória, `Host` esperado e resposta sem cache; o callback aceita apenas `GET` com `state` válido. A renovação começa cerca de 90 segundos antes da expiração e é deduplicada por usuário. `invalid_grant` limpa a conexão local e exige reconexão.
+PKCE S256 usa loopback exclusivo em `127.0.0.1`, porta aleatória, `Host` esperado e resposta sem cache; o callback aceita apenas `GET` com `state` válido acompanhado de `code` ou `error`. Requisições inválidas recebem a página de falha sem encerrar a espera. A renovação começa cerca de 90 segundos antes da expiração e é deduplicada por usuário. `invalid_grant` limpa a conexão local e exige reconexão.
+
+### Tentativa de conexão, cancelamento e retorno no navegador
+
+A URL de autorização envia `hd` com o domínio institucional apenas como indicação ao seletor de contas do Google; a exigência efetiva continua sendo a validação do `id_token`.
+
+| Situação | Comportamento atual |
+| --- | --- |
+| Sem resposta do Google em 60 segundos | encerra o servidor local com `tempo_limite_autorizacao`; a mensagem indica a possibilidade de conta não institucional |
+| Callback com `error` | `autorizacao_recusada`, com orientação para usar a conta institucional |
+| Novo pedido de conexão | cancela a tentativa anterior do usuário e inicia outra; não reaproveita a promessa em andamento |
+| `google-drive:cancelar-conexao` | invalida a versão da tentativa e encerra a espera com `conexao_cancelada`; sem tentativa em andamento, não faz nada |
+
+O limite de 60 segundos cobre somente a espera pelo callback. Depois dele, o cancelamento tem efeito apenas nas verificações de versão anteriores à gravação da conexão e não aborta requisições já enviadas. Um cancelamento anterior ao registro da espera também não impede a abertura do navegador: a tentativa só falha na verificação de versão.
+
+A aba do navegador fica sem resposta até a conexão terminar (troca do código, validação da identidade e preparação da pasta). Só então mostra "Conexão concluída" ou a falha. A mensagem de `ErroGoogleDrive` é escapada antes de entrar no HTML; outros erros usam texto genérico. A página orienta fechar a aba e não tem botão de fechamento.
+
+Enquanto houver tentativa, `estadoRapido` inclui `conexaoPendente.iniciadaEm`. Esse estado vive somente em memória no main. A página mostra a espera e o botão "Cancelar", mantém "Conectar" disponível para reiniciar e ignora a resposta de uma tentativa substituída ou cancelada. Ao ser remontada com uma tentativa pendente, consulta `estadoRapido` a cada 2 segundos e recarrega quando ela termina, sem reapresentar o erro da tentativa.
 
 A raiz visível é `Meu Drive/laWdo`; a chave de recuperação do pacote permanece na área privada do aplicativo do Drive. Antes de permitir cópias, o serviço verifica essa chave. Cópias existentes sem chave impedem novos envios: criar outra chave não recuperaria o conteúdo já publicado. A página pode mostrar uma lista de até cinco minutos em cache quando a atualização remota falha, sinalizando que ela está desatualizada; ações de conteúdo continuam conferindo o Drive.
 
@@ -51,4 +68,4 @@ Excluir não apaga a chave privada nem arquivos compartilhados: envia para a Lix
 
 Os canais `google-drive:*` são wrappers específicos do preload; cada resposta segue `RespostaGoogleDrive` e devolve diagnóstico de etapa/código em falha. Adicionar uma ação exige manter alinhados handler, lista permitida, wrapper, `ApiGoogleDrive`, declaração de `window.ipcAPI`, página e testes. Mudanças no formato do pacote ou na importação exigem revisar esta spec junto de `laudo-bkp.service.ts` e da documentação de backup local.
 
-A cobertura atual está em `src/__tests__/main/google-drive.service.test.ts` e `src/__tests__/main/google-drive.handlers.test.ts`; ela usa respostas simuladas e não acessa contas nem arquivos reais do Drive.
+A cobertura atual está em `src/__tests__/main/google-drive.service.test.ts`, `src/__tests__/main/google-drive.handlers.test.ts` e nos testes de página, diálogo e indicadores do Drive em `src/__tests__/renderer/`; ela usa respostas simuladas e não acessa contas nem arquivos reais do Drive. Cancelamento, tempo limite, recusa pelo Google, `conexaoPendente` e a página de retorno após a conclusão não têm teste dedicado.
