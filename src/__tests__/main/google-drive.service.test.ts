@@ -16,7 +16,7 @@ const mocks = vi.hoisted(() => ({
   executarBanco: vi.fn(),
 }));
 
-vi.mock('electron', () => ({ app: { getPath: vi.fn(() => os.tmpdir()), isPackaged: false, getAppPath: vi.fn(() => os.tmpdir()) }, shell: { openExternal: vi.fn() } }));
+vi.mock('electron', () => ({ app: { getPath: vi.fn(() => os.tmpdir()), isPackaged: false, getAppPath: vi.fn(() => os.tmpdir()) }, shell: { openExternal: vi.fn() }, session: { defaultSession: { fetch: (url: string, init?: RequestInit) => globalThis.fetch(url, init) } } }));
 vi.mock('../../main/database/sqlite', () => ({ executeQuery: mocks.consultarBanco, executeNonQuery: mocks.executarBanco, withTransaction: async <T>(operacao: () => Promise<T>) => operacao() }));
 vi.mock('../../main/services/configuracao.service', () => ({ configuracaoService: { obter: mocks.obterConfiguracao, salvar: mocks.salvarConfiguracao } }));
 vi.mock('../../main/services/safe-storage.service', () => ({ safeStorageService: { isSecurelyAvailable: vi.fn(() => true) } }));
@@ -24,7 +24,7 @@ vi.mock('../../main/services/google-drive-oauth.service', () => ({ CLIENT_ID_GOO
 vi.mock('../../main/services/laudo-bkp.service', () => ({ exportarBkpLaudo: mocks.exportarBkp, lerBkpLaudo: mocks.lerBkp }));
 vi.mock('../../main/services/google-drive-pacote.service', () => ({ cifrarPacoteGoogleDrive: mocks.cifrar, decifrarPacoteGoogleDrive: mocks.decifrar, criarChavePacoteGoogleDrive: vi.fn(() => Buffer.alloc(32, 1)) }));
 vi.mock('../../main/utils/logger', () => ({ getLogger: vi.fn(() => ({ warn: vi.fn(), info: vi.fn(), error: vi.fn() })) }));
-vi.mock('jose', () => ({ createRemoteJWKSet: vi.fn(() => 'chaves-google'), jwtVerify: mocks.validarJwt }));
+vi.mock('jose', () => ({ createRemoteJWKSet: vi.fn(() => 'chaves-google'), customFetch: Symbol('customFetch'), jwtVerify: mocks.validarJwt }));
 
 import { ErroGoogleDrive, googleDriveService } from '../../main/services/google-drive.service';
 

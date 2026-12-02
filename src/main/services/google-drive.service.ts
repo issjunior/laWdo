@@ -1,12 +1,12 @@
-import { app, shell } from 'electron';
+import { app, session, shell } from 'electron';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
 import { createReadStream, createWriteStream } from 'node:fs';
-import { mkdtemp, readFile, rm, stat } from 'node:fs/promises';
+import { mkdtemp, open, readFile, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import { createRemoteJWKSet, jwtVerify } from 'jose';
+import { createRemoteJWKSet, customFetch, jwtVerify } from 'jose';
 import { configuracaoService } from './configuracao.service.js';
 import { exportarBkpLaudo, lerBkpLaudo } from './laudo-bkp.service.js';
 import { cifrarPacoteGoogleDrive, criarChavePacoteGoogleDrive, decifrarPacoteGoogleDrive } from './google-drive-pacote.service.js';
@@ -34,7 +34,35 @@ const TAMANHO_BLOCO_UPLOAD = 8 * 1024 * 1024;
 const TENTATIVAS_RECUPERACAO_UPLOAD = 3;
 const ESPERA_PADRAO_RECUPERACAO_MS = 1_000;
 const ESPERA_MAXIMA_RECUPERACAO_MS = 30_000;
-const CHAVES_PUBLICAS_GOOGLE = createRemoteJWKSet(new URL('https://www.googleapis.com/oauth2/v3/certs'));
+
+// A pilha de rede do Chromium respeita o proxy e os certificados confiáveis do sistema, como o navegador.
+// O fetch do Node ignora ambos e falha em redes com proxy corporativo ou inspeção TLS.
+function fetchGoogle(url: string | URL, init?: RequestInit): Promise<Response> {
+  return session.defaultSession.fetch(String(url), init);
+}
+
+let chavesPublicasGoogle: ReturnType<typeof createRemoteJWKSet> | undefined;
+function obterChavesPublicasGoogle() {
+  chavesPublicasGoogle ??= createRemoteJWKSet(new URL('https://www.googleapis.com/oauth2/v3/certs'), { [customFetch]: fetchGoogle });
+  return chavesPublicasGoogle;
+}
+
+const PADRAO_CODIGO_REDE = /^(?:E[A-Z]+|ERR_[A-Z_]+|UND_ERR_[A-Z_]+|UNABLE_TO_[A-Z_]+|SELF_SIGNED_[A-Z_]+|DEPTH_ZERO_[A-Z_]+|CERT_[A-Z_]+)$/;
+function classificarErroRede(erro: unknown): string {
+  if (erro instanceof Error && (erro.name === 'TimeoutError' || erro.name === 'AbortError')) return 'rede_tempo_limite';
+  const candidatos: unknown[] = [];
+  if (erro && typeof erro === 'object') {
+    candidatos.push((erro as { code?: unknown }).code);
+    const causa = (erro as { cause?: unknown }).cause;
+    if (causa && typeof causa === 'object') candidatos.push((causa as { code?: unknown }).code);
+  }
+  if (erro instanceof Error) candidatos.push(/net::(ERR_[A-Z_]+)/.exec(erro.message)?.[1]);
+  const codigo = candidatos.find((valor): valor is string => typeof valor === 'string' && PADRAO_CODIGO_REDE.test(valor));
+  return codigo ? `rede_${codigo.toLowerCase()}` : 'rede_indisponivel';
+}
+function mensagemFalhaRede(mensagem: string, codigo: string): string {
+  return `${mensagem} Verifique a conexão, o proxy ou o certificado da rede e tente novamente. (Código: ${codigo})`;
+}
 
 interface Tokens { access_token: string; refresh_token?: string; expires_at: number; escopos?: string[] }
 interface ArquivoDrive { id: string; name: string; mimeType?: string; modifiedTime?: string; size?: string; version?: string; appProperties?: Record<string, string>; parents?: string[] }
@@ -86,6 +114,21 @@ function escoposAutorizados(valor: unknown): string[] {
 }
 function temEscoposObrigatorios(escopos: string[]): boolean {
   return escopos.includes(ESCOPO_DRIVE_ARQUIVOS) && escopos.includes(ESCOPO_DADOS_APP);
+}
+async function lerBlocoArquivo(caminho: string, inicio: number, tamanho: number): Promise<Uint8Array<ArrayBuffer>> {
+  const arquivo = await open(caminho, 'r');
+  try {
+    const bloco = new Uint8Array(new ArrayBuffer(tamanho));
+    let lidos = 0;
+    while (lidos < tamanho) {
+      const { bytesRead } = await arquivo.read(bloco, lidos, tamanho - lidos, inicio + lidos);
+      if (bytesRead === 0) throw new Error('O pacote foi alterado durante o envio.');
+      lidos += bytesRead;
+    }
+    return bloco;
+  } finally {
+    await arquivo.close();
+  }
 }
 async function hashArquivo(caminho: string): Promise<string> {
   const hash = createHash('sha256');
@@ -182,13 +225,14 @@ class GoogleDriveService {
     }
     let payload: Record<string, unknown>;
     try {
-      const resultado = await jwtVerify(idToken, CHAVES_PUBLICAS_GOOGLE, {
+      const resultado = await jwtVerify(idToken, obterChavesPublicasGoogle(), {
         algorithms: ['RS256'],
         audience: CLIENT_ID,
         issuer: ['https://accounts.google.com', 'accounts.google.com'],
       });
       payload = resultado.payload;
-    } catch {
+    } catch (erro) {
+      log.warn('Falha ao validar a identidade da conta Google.', { erro: erro instanceof Error ? erro.name : 'desconhecido', codigo: classificarErroRede(erro) });
       throw new ErroGoogleDrive('validar_conta_institucional', 'Não foi possível validar a identidade da conta Google autorizada.', 'id_token_invalido');
     }
     const email = payload.email;
@@ -358,14 +402,16 @@ class GoogleDriveService {
     const clientSecret = await this.obterSegredoClienteObrigatorio('renovar_token');
     let resposta: Response;
     try {
-      resposta = await fetch('https://oauth2.googleapis.com/token', {
+      resposta = await fetchGoogle('https://oauth2.googleapis.com/token', {
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
         body: new URLSearchParams({ client_id: CLIENT_ID, client_secret: clientSecret, grant_type: 'refresh_token', refresh_token: tokens.refresh_token! }),
         signal: AbortSignal.timeout(TEMPO_LIMITE_REQUISICAO_MS),
       });
-    } catch {
-      throw new ErroGoogleDrive('renovar_token', 'Não foi possível renovar a autorização do Google Drive.', 'rede_indisponivel');
+    } catch (erro) {
+      const codigo = classificarErroRede(erro);
+      log.warn('Falha de rede ao renovar a autorização do Google Drive.', { codigo });
+      throw new ErroGoogleDrive('renovar_token', mensagemFalhaRede('Não foi possível renovar a autorização do Google Drive.', codigo), codigo);
     }
     const dados: unknown = await resposta.json().catch(() => null);
     if (!resposta.ok || !dados || typeof dados !== 'object' || typeof (dados as Record<string, unknown>).access_token !== 'string') {
@@ -390,7 +436,7 @@ class GoogleDriveService {
       const prazo = new AbortController();
       const temporizador = setTimeout(() => prazo.abort(), TEMPO_LIMITE_REQUISICAO_MS);
       const sinal = init.signal ? AbortSignal.any([init.signal, prazo.signal]) : prazo.signal;
-      try { return await fetch(url, { ...init, signal: sinal, headers: { ...init.headers, Authorization: `Bearer ${tokenAtual}` } }); }
+      try { return await fetchGoogle(url, { ...init, signal: sinal, headers: { ...init.headers, Authorization: `Bearer ${tokenAtual}` } }); }
       catch (erro) {
         if (init.signal?.aborted) throw new ErroGoogleDrive('verificar_pacote', 'A conferência de integridade foi cancelada.', 'verificacao_cancelada');
         if (prazo.signal.aborted) throw new ErroGoogleDrive('verificar_pacote', 'O Google Drive demorou demais para iniciar a resposta. Tente novamente.', 'tempo_limite_drive');
@@ -476,8 +522,12 @@ class GoogleDriveService {
     const verifier = (servidor as unknown as { verifier?: string }).verifier;
     if (!verifier) throw new Error('Não foi possível iniciar a autorização segura.');
     let resposta: Response;
-    try { resposta = await fetch('https://oauth2.googleapis.com/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ client_id: CLIENT_ID, client_secret: clientSecret, code: retorno.codigo, code_verifier: verifier, redirect_uri: retorno.redirectUri, grant_type: 'authorization_code' }), signal: AbortSignal.timeout(TEMPO_LIMITE_REQUISICAO_MS) }); }
-    catch { throw new ErroGoogleDrive('trocar_codigo_oauth', 'Não foi possível concluir a autorização com o Google.', 'rede_indisponivel'); }
+    try { resposta = await fetchGoogle('https://oauth2.googleapis.com/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ client_id: CLIENT_ID, client_secret: clientSecret, code: retorno.codigo, code_verifier: verifier, redirect_uri: retorno.redirectUri, grant_type: 'authorization_code' }), signal: AbortSignal.timeout(TEMPO_LIMITE_REQUISICAO_MS) }); }
+    catch (erro) {
+      const codigo = classificarErroRede(erro);
+      log.warn('Falha de rede ao concluir a autorização do Google Drive.', { codigo });
+      throw new ErroGoogleDrive('trocar_codigo_oauth', mensagemFalhaRede('Não foi possível concluir a autorização com o Google.', codigo), codigo);
+    }
     const dados: unknown = await resposta.json().catch(() => null);
     if (!resposta.ok || !dados || typeof dados !== 'object' || typeof (dados as Record<string, unknown>).access_token !== 'string') throw new ErroGoogleDrive('trocar_codigo_oauth', 'O Google não concluiu a autorização. Confira a configuração da integração e tente novamente.', codigoErroOAuth(dados, resposta.status));
     const bruto = dados as Record<string, unknown>;
@@ -516,14 +566,15 @@ class GoogleDriveService {
     let revogacaoRemota = !tokenRevogacao;
     if (tokenRevogacao) {
       try {
-        const resposta = await fetch('https://oauth2.googleapis.com/revoke', {
+        const resposta = await fetchGoogle('https://oauth2.googleapis.com/revoke', {
           method: 'POST',
           headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
           body: new URLSearchParams({ token: tokenRevogacao }),
           signal: AbortSignal.timeout(TEMPO_LIMITE_REQUISICAO_MS),
         });
         revogacaoRemota = resposta.ok;
-      } catch {
+      } catch (erro) {
+        log.warn('Falha de rede ao revogar a autorização do Google Drive.', { codigo: classificarErroRede(erro) });
         revogacaoRemota = false;
       }
     }
@@ -806,9 +857,9 @@ class GoogleDriveService {
   }
 
   private async consultarEnvioResumivel(destino: string, token: string, tamanho: number): Promise<Response> {
-    return fetch(destino, {
+    return fetchGoogle(destino, {
       method: 'PUT',
-      headers: { Authorization: `Bearer ${token}`, 'Content-Length': '0', 'Content-Range': `bytes */${tamanho}` },
+      headers: { Authorization: `Bearer ${token}`, 'Content-Range': `bytes */${tamanho}` },
       redirect: 'error',
     });
   }
@@ -841,14 +892,14 @@ class GoogleDriveService {
         const token = await this.tokenValido(usuarioId);
         let resposta: Response | undefined;
         try {
-          const fluxo = Readable.toWeb(createReadStream(caminho, { start: proximoByte, end: fim }));
-          resposta = await fetch(destino, {
+          // O bloco é limitado a TAMANHO_BLOCO_UPLOAD; enviá-lo em memória deixa a pilha de rede definir o Content-Length.
+          const bloco = await lerBlocoArquivo(caminho, proximoByte, fim - proximoByte + 1);
+          resposta = await fetchGoogle(destino, {
             method: 'PUT',
-            headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/octet-stream', 'Content-Length': String(fim - proximoByte + 1), 'Content-Range': `bytes ${proximoByte}-${fim}/${size}` },
-            body: fluxo as unknown as BodyInit,
-            duplex: 'half',
+            headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/octet-stream', 'Content-Range': `bytes ${proximoByte}-${fim}/${size}` },
+            body: bloco,
             redirect: 'error',
-          } as RequestInit & { duplex: 'half' });
+          });
         } catch {
           // A consulta de status abaixo determina se o Drive recebeu parte do bloco.
         }
