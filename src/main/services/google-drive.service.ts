@@ -479,7 +479,8 @@ class GoogleDriveService {
   }
 
   async conectar(usuarioId: string): Promise<EstadoGoogleDrive> {
-    await this.cancelarConexao(usuarioId);
+    // Sem await entre interromper a tentativa anterior e registrar a nova: pedidos próximos não podem coexistir.
+    this.cancelarConexao(usuarioId);
     const versao = (this.versoesConexao.get(usuarioId) ?? 0) + 1;
     this.versoesConexao.set(usuarioId, versao);
     const operacao = this.conectarConta(usuarioId, versao).finally(() => {
@@ -492,7 +493,7 @@ class GoogleDriveService {
     return operacao;
   }
 
-  async cancelarConexao(usuarioId: string): Promise<void> {
+  cancelarConexao(usuarioId: string): void {
     if (!this.conexoesEmAndamento.has(usuarioId)) return;
     this.versoesConexao.set(usuarioId, (this.versoesConexao.get(usuarioId) ?? 0) + 1);
     const espera = this.esperasAutorizacao.get(usuarioId);
@@ -515,6 +516,7 @@ class GoogleDriveService {
   private async executarConexao(usuarioId: string, versao: number, registrarFinalizador: (finalizador: FinalizadorRetornoOAuth) => void): Promise<EstadoGoogleDrive> {
     if (!safeStorageService.isSecurelyAvailable()) throw new ErroGoogleDrive('trocar_codigo_oauth', 'A proteção local de credenciais não está disponível neste dispositivo.', 'protecao_local_indisponivel');
     const clientSecret = await this.obterSegredoClienteObrigatorio('trocar_codigo_oauth');
+    this.confirmarConexaoAtiva(usuarioId, versao);
     const servidor = createServer();
     const retorno = await new Promise<{ codigo: string; redirectUri: string; nonce: string; finalizar: FinalizadorRetornoOAuth }>((resolve, reject) => {
       const state = base64Url(randomBytes(32));
@@ -560,6 +562,8 @@ class GoogleDriveService {
         resolve({ codigo: codigo!, redirectUri, nonce, finalizar: (sucesso, erro) => enviarPaginaRetornoOAuth(resposta, sucesso, erro) });
       });
       servidor.listen(0, '127.0.0.1', () => {
+        // O cancelamento pode chegar antes de o servidor começar a escutar.
+        if (concluido) { servidor.close(); return; }
         const porta = (servidor.address() as import('node:net').AddressInfo).port;
         redirectUri = `http://127.0.0.1:${porta}/oauth2callback`;
         const url = new URL('https://accounts.google.com/o/oauth2/v2/auth');

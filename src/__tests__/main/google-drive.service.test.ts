@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
+import { get } from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { shell } from 'electron';
@@ -60,7 +61,7 @@ type ServicoInterno = {
 };
 
 const servico = googleDriveService as unknown as ServicoInterno;
-const metodosSubstituidos = ['obterRaiz', 'listarCopias', 'obterRevisoes', 'obterChavePacote', 'conferirCotaAntesDoEnvio', 'criarPasta', 'enviarArquivo', 'baixarArquivo', 'registrarRevisao', 'invalidarCacheResumo', 'listarDescendentes', 'requisitar', 'registrarVerificacaoConcluida', 'obterVerificacoes', 'lerPacoteCopia', 'estadoRapido', 'obterCacheResumo', 'verificarAcessoDadosApp', 'migrarControleLegado', 'estado', 'listar', 'obterArquivoDrive', 'listarCopiasDoLaudo', 'tokenValido'] as const;
+const metodosSubstituidos = ['obterRaiz', 'listarCopias', 'obterRevisoes', 'obterChavePacote', 'conferirCotaAntesDoEnvio', 'criarPasta', 'enviarArquivo', 'baixarArquivo', 'registrarRevisao', 'invalidarCacheResumo', 'listarDescendentes', 'requisitar', 'registrarVerificacaoConcluida', 'obterVerificacoes', 'lerPacoteCopia', 'estadoRapido', 'obterCacheResumo', 'verificarAcessoDadosApp', 'migrarControleLegado', 'estado', 'listar', 'obterArquivoDrive', 'listarCopiasDoLaudo', 'tokenValido', 'validarIdentidadeGoogle', 'salvarConexao', 'confirmarConexaoAtiva'] as const;
 
 beforeEach(() => {
   mocks.consultarBanco.mockReset().mockResolvedValue([{ id: 'laudo-1', status: 'Concluído', data_conclusao: '2026-02-03T12:00:00.000Z', versao: 2, numero: '2026/00109026' }]);
@@ -310,5 +311,145 @@ describe('GoogleDriveService', () => {
 
     expect(resultado.previa).toMatchObject({ numeroRep: '109.026-26', tipoExame: 'T — Teste' });
     expect(registrar).toHaveBeenCalledWith('usuario-1', 'r1');
+  });
+});
+
+function proximaAutorizacao(): Promise<URL> {
+  return new Promise(resolve => vi.mocked(shell.openExternal).mockImplementationOnce(async url => resolve(new URL(url))));
+}
+
+function chamarRetorno(autorizacao: URL, parametros: Record<string, string>): Promise<{ status: number; corpo: string }> {
+  const destino = new URL(autorizacao.searchParams.get('redirect_uri') ?? '');
+  destino.search = new URLSearchParams({ state: autorizacao.searchParams.get('state') ?? '', ...parametros }).toString();
+  return new Promise((resolve, reject) => {
+    get(destino, { agent: false }, resposta => {
+      let corpo = '';
+      resposta.setEncoding('utf8');
+      resposta.on('data', parte => { corpo += parte; });
+      resposta.on('end', () => resolve({ status: resposta.statusCode ?? 0, corpo }));
+    }).on('error', reject);
+  });
+}
+
+function simularTrocaDoCodigo(autorizacao: URL): void {
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ access_token: 'acesso', refresh_token: 'renovacao', id_token: 'identidade', expires_in: 3600, scope: autorizacao.searchParams.get('scope') }), { status: 200 })));
+}
+
+describe('GoogleDriveService: tentativa de conexão', () => {
+  const cancelada = { codigo: 'conexao_cancelada' } satisfies Partial<ErroGoogleDrive>;
+
+  it('não abre o navegador quando o cancelamento chega logo após o pedido', async () => {
+    const conexao = googleDriveService.conectar('cancela-cedo');
+    googleDriveService.cancelarConexao('cancela-cedo');
+
+    await expect(conexao).rejects.toMatchObject(cancelada);
+    expect(shell.openExternal).not.toHaveBeenCalled();
+  });
+
+  it('não abre o navegador quando o cancelamento chega antes de o servidor local escutar', async () => {
+    const interno = googleDriveService as unknown as { confirmarConexaoAtiva: (usuarioId: string, versao: number) => void };
+    vi.spyOn(interno, 'confirmarConexaoAtiva').mockImplementationOnce(() => {
+      queueMicrotask(() => googleDriveService.cancelarConexao('cancela-na-escuta'));
+    });
+
+    await expect(googleDriveService.conectar('cancela-na-escuta')).rejects.toMatchObject(cancelada);
+    await new Promise(resolve => setTimeout(resolve, 50));
+    expect(shell.openExternal).not.toHaveBeenCalled();
+  });
+
+  it('mantém apenas o pedido mais recente quando há dois seguidos', async () => {
+    const aberta = proximaAutorizacao();
+    const primeira = expect(googleDriveService.conectar('pedido-duplo')).rejects.toMatchObject(cancelada);
+    const segunda = expect(googleDriveService.conectar('pedido-duplo')).rejects.toMatchObject(cancelada);
+    await primeira;
+    await aberta;
+
+    expect(shell.openExternal).toHaveBeenCalledTimes(1);
+    googleDriveService.cancelarConexao('pedido-duplo');
+    await segunda;
+  });
+
+  it('informa a conexão pendente somente enquanto aguarda a autorização', async () => {
+    const aberta = proximaAutorizacao();
+    const resultado = expect(googleDriveService.conectar('pendente')).rejects.toMatchObject(cancelada);
+    const autorizacao = await aberta;
+
+    expect(autorizacao.searchParams.get('hd')).toBe('policiacientifica.pr.gov.br');
+    await expect(googleDriveService.estadoRapido('pendente')).resolves.toMatchObject({ conexaoPendente: { iniciadaEm: expect.any(String) } });
+    googleDriveService.cancelarConexao('pendente');
+    await resultado;
+    expect((await googleDriveService.estadoRapido('pendente')).conexaoPendente).toBeUndefined();
+  });
+
+  it('encerra a espera após 60 segundos sem resposta do Google', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const aberta = proximaAutorizacao();
+      const falha = vi.fn();
+      const conexao = googleDriveService.conectar('sem-resposta').catch(falha);
+      await aberta;
+
+      await vi.advanceTimersByTimeAsync(59_999);
+      expect(falha).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      await conexao;
+      expect(falha).toHaveBeenCalledWith(expect.objectContaining({ codigo: 'tempo_limite_autorizacao' }));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('trata a recusa do Google na conexão e na página de retorno', async () => {
+    const aberta = proximaAutorizacao();
+    const resultado = expect(googleDriveService.conectar('recusado')).rejects.toMatchObject({ codigo: 'autorizacao_recusada' });
+    const pagina = await chamarRetorno(await aberta, { error: 'access_denied' });
+
+    await resultado;
+    expect(pagina.status).toBe(400);
+    expect(pagina.corpo).toContain('recusada ou bloqueada pelo Google');
+  });
+
+  it('só confirma o sucesso no navegador depois de concluir a conexão', async () => {
+    let liberar!: () => void;
+    let iniciarPreparacao!: () => void;
+    const preparando = new Promise<void>(resolve => { iniciarPreparacao = resolve; });
+    Object.assign(servico, {
+      validarIdentidadeGoogle: vi.fn(async () => ({ email: 'perito@policiacientifica.pr.gov.br', sub: 'conta' })),
+      obterRaiz: vi.fn(async () => 'raiz'),
+      verificarAcessoDadosApp: vi.fn(() => new Promise<void>(resolve => { liberar = resolve; iniciarPreparacao(); })),
+      migrarControleLegado: vi.fn(async () => undefined),
+      salvarConexao: vi.fn(async () => undefined),
+      invalidarCacheResumo: vi.fn(async () => undefined),
+      estado: vi.fn(async () => ({ conectado: true, envioAutomatico: false, pendencias: 0 })),
+    });
+    const aberta = proximaAutorizacao();
+    const conexao = googleDriveService.conectar('sucesso');
+    const autorizacao = await aberta;
+    simularTrocaDoCodigo(autorizacao);
+    const respondida = vi.fn();
+    const pagina = chamarRetorno(autorizacao, { code: 'codigo' }).then(resposta => { respondida(); return resposta; });
+
+    await preparando;
+    expect(respondida).not.toHaveBeenCalled();
+    liberar();
+
+    await expect(conexao).resolves.toMatchObject({ conectado: true });
+    await expect(pagina).resolves.toMatchObject({ status: 200, corpo: expect.stringContaining('Conexão concluída') });
+  });
+
+  it('mostra no navegador, com HTML escapado, a falha ocorrida após o retorno', async () => {
+    Object.assign(servico, {
+      validarIdentidadeGoogle: vi.fn(async () => { throw new ErroGoogleDrive('validar_conta_institucional', 'Conta <recusada>', 'conta_institucional_nao_confirmada'); }),
+    });
+    const aberta = proximaAutorizacao();
+    const resultado = expect(googleDriveService.conectar('falha-posterior')).rejects.toMatchObject({ codigo: 'conta_institucional_nao_confirmada' });
+    const autorizacao = await aberta;
+    simularTrocaDoCodigo(autorizacao);
+    const pagina = await chamarRetorno(autorizacao, { code: 'codigo' });
+
+    await resultado;
+    expect(pagina.status).toBe(400);
+    expect(pagina.corpo).toContain('Conta &lt;recusada&gt;');
+    expect(pagina.corpo).not.toContain('Conexão concluída');
   });
 });
