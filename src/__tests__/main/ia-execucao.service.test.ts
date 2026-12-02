@@ -758,6 +758,26 @@ describe('ia-execucao.service — descrição de imagem', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 
+  it.each([
+    ['nunca foi salva', null],
+    ['está corrompida', '{invalido'],
+  ])('gera a legenda quando a preferência de privacidade %s', async (_cenario, privacidade) => {
+    prepararDescricaoImagem()
+    configuracaoObterMock.mockImplementation(async (chave: string) => {
+      const configuracoes: Record<string, string | null> = {
+        provedor_ia: 'gemini',
+        api_key_gemini: 'chave-teste',
+        modelo_gemini_padrao: 'gemini-2.5-flash',
+        privacidade_ia: privacidade,
+      }
+      return configuracoes[chave] ?? null
+    })
+
+    await expect(new IaExecucaoService().descreverImagem({ ...solicitacao, modo: 'legenda' }))
+      .resolves.toEqual(expect.objectContaining({ descricao: 'Objeto metálico sobre uma superfície clara.' }))
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
   it('deve bloquear descrição de imagem enquanto o modo protegido estiver ativo', async () => {
     configuracaoObterMock.mockImplementation(async (chave: string) => {
       const configuracoes: Record<string, string> = {

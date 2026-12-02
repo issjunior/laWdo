@@ -52,9 +52,8 @@ import { tabelaMarkdownParaHtmlSeguro } from '@/lib/ia-resposta-formatada';
 import { navegarParaEvidenciaIa as navegarParaEvidenciaNoEditor } from '@/lib/ia-evidencia-navegacao';
 import { listarModelosIa, obterModeloPadraoIa } from '@shared/catalogos/modelos-ia.catalogo';
 import {
-  CONFIGURACAO_PRIVACIDADE_IA_PADRAO,
-  configuracaoPrivacidadeIaValida,
   deveMascararConteudoIa,
+  interpretarPrivacidadeIa,
   respostaConsultaIaValida,
   type AcaoIa,
   type BlocoContextoIa,
@@ -416,17 +415,9 @@ const calcularFingerprintIa = async (tipo: AlvoIaCapturado['tipo'], html: string
 };
 
 const obterMascaramentoIa = async (): Promise<boolean> => {
-  const privacidadeResposta = await window.ipcAPI.configuracao.obter('privacidade_ia');
-  let configuracao = CONFIGURACAO_PRIVACIDADE_IA_PADRAO;
-  if (privacidadeResposta.success && typeof privacidadeResposta.data === 'string') {
-    try {
-      const valor: unknown = JSON.parse(privacidadeResposta.data);
-      if (configuracaoPrivacidadeIaValida(valor)) configuracao = valor;
-    } catch {
-      configuracao = CONFIGURACAO_PRIVACIDADE_IA_PADRAO;
-    }
-  }
-  return deveMascararConteudoIa(configuracao);
+  const resposta = await window.ipcAPI.configuracao.obter('privacidade_ia');
+  const valor = resposta.success && typeof resposta.data === 'string' ? resposta.data : null;
+  return deveMascararConteudoIa(interpretarPrivacidadeIa(valor));
 };
 
 type LaudoItem = LaudoResumoLista;
@@ -744,6 +735,15 @@ export const LaudosPage: React.FC = () => {
   const [figuraAtivaId, setFiguraAtivaId] = useState<string | null>(null);
   const [figuraAtivaOcorrenciaId, setFiguraAtivaOcorrenciaId] = useState<string | null>(null);
   const [imagemSelecionadaIaId, setImagemSelecionadaIaId] = useState<string | null>(null);
+  const [legendaIaBloqueada, setLegendaIaBloqueada] = useState(false);
+
+  useEffect(() => {
+    let ativo = true;
+    void obterMascaramentoIa()
+      .then(bloqueada => { if (ativo) setLegendaIaBloqueada(bloqueada); })
+      .catch((error: unknown) => console.error('Falha ao consultar a privacidade da IA', error));
+    return () => { ativo = false; };
+  }, [editando?.id, iluminacoesPanelOpen]);
 
   const [ilustracoesKey, setIlustracoesKey] = useState(0);
   const [ilustracoesRemounting, setIlustracoesRemounting] = useState(false);
@@ -2019,6 +2019,7 @@ export const LaudosPage: React.FC = () => {
         syncEnabled,
         figuraAtivaId,
         figuraAtivaOcorrenciaId,
+        legendaIaBloqueada,
         tema: document.body.classList.contains('dark') ? 'dark' : 'light',
         resultadoAtualizacao,
         resultadoOperacao,
@@ -2103,11 +2104,12 @@ export const LaudosPage: React.FC = () => {
         syncEnabled,
         figuraAtivaId,
         figuraAtivaOcorrenciaId,
+        legendaIaBloqueada,
         tema: document.body.classList.contains('dark') ? 'dark' : 'light',
       });
     }, 100);
     return () => clearTimeout(timer);
-  }, [panelPoppedOut, sessaoEditor, extrairFigurasDoEditor, obterFigurasDevolvidas, obterImagensProtegidas, syncEnabled, figuraAtivaId, figuraAtivaOcorrenciaId, revisaoFiguras]);
+  }, [panelPoppedOut, sessaoEditor, extrairFigurasDoEditor, obterFigurasDevolvidas, obterImagensProtegidas, syncEnabled, figuraAtivaId, figuraAtivaOcorrenciaId, legendaIaBloqueada, revisaoFiguras]);
 
   useEffect(() => {
     if (!panelPoppedOut) return;
@@ -2226,7 +2228,10 @@ export const LaudosPage: React.FC = () => {
           }
           break;
         case 'generateCaption':
-          if (isString(args[0])) void cbs.onGerarLegenda(args[0]);
+          if (isString(args[0])) {
+            void cbs.onGerarLegenda(args[0])
+              .catch((erro: unknown) => toast.error(obterMensagemErro(erro, 'Não foi possível gerar a legenda.')));
+          }
           break;
         case 'ready': cbs.syncCurrentState(); break;
         case 'popIn':
@@ -4095,13 +4100,12 @@ export const LaudosPage: React.FC = () => {
         modo: 'legenda',
       });
       if (!resposta.success || !resposta.data?.descricao.trim()) {
-        setIaError(obterMensagemErroIa(resposta.error));
-        return null;
+        throw new Error(resposta.error || 'RESPOSTA_VAZIA');
       }
       return resposta.data.descricao.trim().replace(/\s+/g, ' ');
     } catch (error: unknown) {
-      setIaError(obterMensagemErroIa(error));
-      return null;
+      // Quem chamou exibe a falha: o painel de ilustrações não mostra o estado de erro do assistente.
+      throw new Error(obterMensagemErroIa(error));
     }
   };
 
@@ -4529,6 +4533,7 @@ export const LaudosPage: React.FC = () => {
         onReplaceImage={panelCallbacksRef.current.onReplaceImage}
         onEditImage={panelCallbacksRef.current.onEditImage}
         onGerarLegenda={gerarLegendaImagemIa}
+        legendaIaBloqueada={legendaIaBloqueada}
         figuraSubstituicaoSolicitada={figuraSubstituicaoSolicitada}
         ocorrenciaSubstituicaoSolicitada={ocorrenciaSubstituicaoSolicitada}
         onFiguraSubstituicaoSolicitadaConsumida={() => { setFiguraSubstituicaoSolicitada(null); setOcorrenciaSubstituicaoSolicitada(null); }}

@@ -19,6 +19,7 @@ const IlustracoesPanelWindow: React.FC = () => {
   const [syncEnabled, setSyncEnabled] = useState(true);
   const [figuraAtivaId, setFiguraAtivaId] = useState<string | null>(null);
   const [figuraAtivaOcorrenciaId, setFiguraAtivaOcorrenciaId] = useState<string | null>(null);
+  const [legendaIaBloqueada, setLegendaIaBloqueada] = useState(false);
   const [ready, setReady] = useState(false);
   const operacoesPendentesRef = useRef(new Map<string, {
     resolver: (valor: ResultadoOperacaoPainelFiguras['valor']) => void;
@@ -37,6 +38,7 @@ const IlustracoesPanelWindow: React.FC = () => {
       setSyncEnabled(data.syncEnabled ?? true);
       setFiguraAtivaId(data.figuraAtivaId ?? null);
       setFiguraAtivaOcorrenciaId(data.figuraAtivaOcorrenciaId ?? null);
+      setLegendaIaBloqueada(data.legendaIaBloqueada ?? false);
       setReady(true);
       const resultado = data.resultadoOperacao;
       if (resultado && typeof resultado.solicitacaoId === 'string' && typeof resultado.sucesso === 'boolean') {
@@ -211,6 +213,7 @@ const IlustracoesPanelWindow: React.FC = () => {
             onReplaceImage={handleReplaceImage}
             onEditImage={handleEditImage}
             onGerarLegenda={handleGerarLegenda}
+            legendaIaBloqueada={legendaIaBloqueada}
             figurasNoEditor={figurasNoEditor}
             figurasDevolvidas={figurasDevolvidas}
             imagensProtegidas={imagensProtegidas}

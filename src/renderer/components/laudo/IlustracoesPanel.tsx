@@ -65,6 +65,7 @@ import {
   type AjusteVisualParFiguras,
 } from '@shared/figura/enquadramento';
 import { ehResultadoInsercaoFiguras } from '@shared/figura/painel';
+import { MENSAGEM_LEGENDA_IA_BLOQUEADA } from '@shared/types/ia.types';
 import { GdlImagensRepModal } from '@/components/laudo/GdlImagensRepModal';
 import { SeletorFiguraDialog } from '@/components/laudo/SeletorFiguraDialog';
 import { EditorFiguraDialog, type AjustesFigura } from '@/components/laudo/EditorFiguraDialog';
@@ -125,6 +126,7 @@ interface IlustracoesPanelProps {
   onCancelarAlturaPar?: (indice: number, ocorrenciaId?: string) => void;
   onDefinirAjusteVisualPar?: (indice: number, ajusteVisual: AjusteVisualParFiguras, ocorrenciaId?: string) => Promise<boolean> | boolean | void;
   onGerarLegenda?: (imageId: string) => Promise<string | null>;
+  legendaIaBloqueada?: boolean;
   figuraSubstituicaoSolicitada?: string | null;
   ocorrenciaSubstituicaoSolicitada?: string | null;
   onFiguraSubstituicaoSolicitadaConsumida?: () => void;
@@ -271,6 +273,7 @@ interface FiguraEditorItemProps {
   onReplaceImage?: (id: string) => void;
   onEditImage?: () => void;
   onGerarLegenda?: (id: string) => Promise<string | null>;
+  legendaIaBloqueada?: boolean;
   onPrevisualizarAlturaPar?: (alturaPercentual: number) => void;
   onConfirmarAlturaPar?: (alturaPercentual: number) => Promise<boolean> | boolean | void;
   onCancelarAlturaPar?: () => void;
@@ -288,6 +291,7 @@ const FiguraEditorItem: React.FC<FiguraEditorItemProps> = ({
   onReplaceImage,
   onEditImage,
   onGerarLegenda,
+  legendaIaBloqueada = false,
   onPrevisualizarAlturaPar,
   onConfirmarAlturaPar,
   onCancelarAlturaPar,
@@ -413,24 +417,30 @@ const FiguraEditorItem: React.FC<FiguraEditorItemProps> = ({
             </Button>
           )}
           {onGerarLegenda && (
-            <Button
-              variant="ghost"
-              size="icon"
-              className="h-5 w-5 shrink-0 text-primary hover:text-primary"
-              onClick={() => void (async () => {
-                setGerandoLegenda(true);
-                try {
-                  const novaLegenda = await onGerarLegenda(imagem.id);
-                  if (novaLegenda) setLegenda(novaLegenda);
-                } finally {
-                  setGerandoLegenda(false);
-                }
-              })()}
-              disabled={gerandoLegenda}
-              title="Gerar legenda com IA"
-            >
-              <Sparkles size={13} className={gerandoLegenda ? 'animate-pulse' : undefined} />
-            </Button>
+            // O botão desabilitado não recebe o ponteiro; o aviso precisa ficar no elemento externo.
+            <span className="inline-flex shrink-0" title={legendaIaBloqueada ? MENSAGEM_LEGENDA_IA_BLOQUEADA : undefined}>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="h-5 w-5 text-primary hover:text-primary"
+                onClick={() => void (async () => {
+                  setGerandoLegenda(true);
+                  try {
+                    const novaLegenda = await onGerarLegenda(imagem.id);
+                    if (novaLegenda) setLegenda(novaLegenda);
+                  } catch (error: unknown) {
+                    toast.error(error instanceof Error ? error.message : 'Não foi possível gerar a legenda.');
+                  } finally {
+                    setGerandoLegenda(false);
+                  }
+                })()}
+                disabled={legendaIaBloqueada || gerandoLegenda}
+                title={legendaIaBloqueada ? undefined : 'Gerar legenda com IA'}
+                aria-label={legendaIaBloqueada ? MENSAGEM_LEGENDA_IA_BLOQUEADA : 'Gerar legenda com IA'}
+              >
+                <Sparkles size={13} className={gerandoLegenda ? 'animate-pulse' : undefined} />
+              </Button>
+            </span>
           )}
           {onReplaceImage && (
             <Button
@@ -540,6 +550,7 @@ export const IlustracoesPanel: React.FC<IlustracoesPanelProps> = ({
   onCancelarAlturaPar,
   onDefinirAjusteVisualPar,
   onGerarLegenda,
+  legendaIaBloqueada,
   figuraSubstituicaoSolicitada,
   ocorrenciaSubstituicaoSolicitada,
   onFiguraSubstituicaoSolicitadaConsumida,
@@ -1219,6 +1230,7 @@ export const IlustracoesPanel: React.FC<IlustracoesPanelProps> = ({
                 onCancelarAlturaPar={onCancelarAlturaPar ? () => fig.ocorrenciaId ? onCancelarAlturaPar(idx, fig.ocorrenciaId) : onCancelarAlturaPar(idx) : undefined}
                 onDefinirAjusteVisualPar={onDefinirAjusteVisualPar ? ajuste => fig.ocorrenciaId ? onDefinirAjusteVisualPar(idx, ajuste, fig.ocorrenciaId) : onDefinirAjusteVisualPar(idx, ajuste) : undefined}
                 onGerarLegenda={onGerarLegenda}
+                legendaIaBloqueada={legendaIaBloqueada}
               />
             ))}
           </div>
@@ -1279,6 +1291,7 @@ export const IlustracoesPanel: React.FC<IlustracoesPanelProps> = ({
         onSelecionar={setImagemSubstituicaoId}
         onBuscarGdl={() => { setSeletorInsercaoAberto(false); setModalGdlAberto(true); }}
         onGerarLegenda={onGerarLegenda}
+        legendaIaBloqueada={legendaIaBloqueada}
         onExcluirFigura={async () => {
           const indice = figuraSubstituicaoIndice;
           const figura = figurasNoEditor?.find(item => figuraSubstituicaoOcorrencia ? item.ocorrenciaId === figuraSubstituicaoOcorrencia : item.id === figuraSubstituicaoId);
@@ -1338,6 +1351,7 @@ export const IlustracoesPanel: React.FC<IlustracoesPanelProps> = ({
         onSelecionar={setImagemSubstituicaoId}
         onBuscarGdl={() => { setSeletorSubstituicaoAberto(false); setModalGdlAberto(true); }}
         onGerarLegenda={onGerarLegenda}
+        legendaIaBloqueada={legendaIaBloqueada}
         onCarregarArquivo={async arquivo => {
           const [imagem] = await carregarArquivosLocais([arquivo]);
           if (imagem) setImagemSubstituicaoId(imagem.id);

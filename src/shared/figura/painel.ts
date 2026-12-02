@@ -28,6 +28,7 @@ export interface EstadoPainelFiguras {
   syncEnabled: boolean;
   figuraAtivaId: string | null;
   figuraAtivaOcorrenciaId?: string | null;
+  legendaIaBloqueada?: boolean;
   tema?: string;
   resultadoAtualizacao?: ResultadoAtualizacaoFiguras;
   resultadoOperacao?: ResultadoOperacaoPainelFiguras;
@@ -73,6 +74,7 @@ export function ehEstadoPainelFiguras(valor: unknown): valor is EstadoPainelFigu
     || (valor.imagensProtegidas !== undefined && (!Array.isArray(valor.imagensProtegidas) || !valor.imagensProtegidas.every(texto)))
     || typeof valor.syncEnabled !== 'boolean' || !(valor.figuraAtivaId === null || texto(valor.figuraAtivaId))
     || !(valor.figuraAtivaOcorrenciaId === undefined || valor.figuraAtivaOcorrenciaId === null || texto(valor.figuraAtivaOcorrenciaId))
+    || !(valor.legendaIaBloqueada === undefined || typeof valor.legendaIaBloqueada === 'boolean')
     || !opcionalTexto(valor.tema)) return false;
   const atualizacao = valor.resultadoAtualizacao;
   if (atualizacao !== undefined && !ehResultadoAtualizacaoFiguras(atualizacao)) return false;

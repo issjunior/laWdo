@@ -28,6 +28,12 @@ describe('contrato do painel de figuras', () => {
     expect(ehResultadoExclusaoArquivoImagem({ preservarNoPainel: 'sim' })).toBe(false);
   });
 
+  it('transporta o bloqueio da legenda com IA somente como booleano', () => {
+    const estado = { figurasNoEditor: [figura], syncEnabled: true, figuraAtivaId: null };
+    expect(ehEstadoPainelFiguras({ ...estado, legendaIaBloqueada: true })).toBe(true);
+    expect(ehEstadoPainelFiguras({ ...estado, legendaIaBloqueada: 'sim' })).toBe(false);
+  });
+
   it('valida operações e a sessão obrigatória das solicitações confirmadas', () => {
     expect(ehAcaoPainelFiguras('ready', [])).toBe(true);
     expect(ehAcaoPainelFiguras('deleteFile', ['figura-1'])).toBe(true);
