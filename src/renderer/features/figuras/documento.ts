@@ -59,6 +59,10 @@ const ATRIBUTO_TABELA_SEM_BORDA = 'data-tabela-sem-borda';
 const ATRIBUTO_QUADRO_IMAGEM = 'data-quadro-figura';
 const ATRIBUTO_CONTÊINER_QUADRO = 'data-conteiner-quadro-figura';
 
+export function obterTabelaParFigura(figura: Element): HTMLTableElement | null {
+  return figura.closest<HTMLTableElement>(`table[${ATRIBUTO_LAYOUT_TABELA}]`);
+}
+
 export function obterAtributosObservadosFiguras(): string[] {
   return [
     'src', 'style', 'data-image-id', 'data-image-original-id', 'data-dummy',

@@ -821,7 +821,8 @@
         "src/__tests__/main/atualizacao.service.test.ts",
         ".github/workflows/promover-release.yml",
         "scripts/release/manifesto.mjs",
-        "scripts/release/gerar-feed.mjs"
+        "scripts/release/gerar-feed.mjs",
+        "build/installer.nsh"
       ]
     },
     {

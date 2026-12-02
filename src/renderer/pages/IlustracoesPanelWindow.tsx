@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useSearchParams } from 'react-router';
 import { IlustracoesPanel, type ImagemLaudo } from '@/components/laudo/IlustracoesPanel';
 import type { AjusteVisualParFiguras } from '@shared/figura/enquadramento';
-import { ehEstadoPainelFiguras, ehResultadoAtualizacaoFiguras, ehResultadoInsercaoFiguras } from '@shared/figura/painel';
+import { ehEstadoPainelFiguras, ehResultadoAtualizacaoFiguras, ehResultadoExclusaoArquivoImagem, ehResultadoInsercaoFiguras } from '@shared/figura/painel';
 import { Button } from '@/components/ui/button';
 import { PanelRightOpen } from 'lucide-react';
 import type { OperacaoPainelFiguras, ResultadoAtualizacaoFiguras, ResultadoOperacaoPainelFiguras } from '@shared/types/imagem-laudo.types';
@@ -19,6 +19,7 @@ const IlustracoesPanelWindow: React.FC = () => {
   const [syncEnabled, setSyncEnabled] = useState(true);
   const [figuraAtivaId, setFiguraAtivaId] = useState<string | null>(null);
   const [figuraAtivaOcorrenciaId, setFiguraAtivaOcorrenciaId] = useState<string | null>(null);
+  const [legendaIaBloqueada, setLegendaIaBloqueada] = useState(false);
   const [ready, setReady] = useState(false);
   const operacoesPendentesRef = useRef(new Map<string, {
     resolver: (valor: ResultadoOperacaoPainelFiguras['valor']) => void;
@@ -37,6 +38,7 @@ const IlustracoesPanelWindow: React.FC = () => {
       setSyncEnabled(data.syncEnabled ?? true);
       setFiguraAtivaId(data.figuraAtivaId ?? null);
       setFiguraAtivaOcorrenciaId(data.figuraAtivaOcorrenciaId ?? null);
+      setLegendaIaBloqueada(data.legendaIaBloqueada ?? false);
       setReady(true);
       const resultado = data.resultadoOperacao;
       if (resultado && typeof resultado.solicitacaoId === 'string' && typeof resultado.sucesso === 'boolean') {
@@ -102,7 +104,10 @@ const IlustracoesPanelWindow: React.FC = () => {
   ), [solicitarOperacao]);
 
   const handleExcluirArquivo = useCallback(async (imageId: string) => {
-    if (await solicitarOperacao('deleteFile', imageId) !== true) throw new Error('O editor não confirmou a exclusão da imagem.');
+    const resultado = await solicitarOperacao('deleteFile', imageId);
+    if (resultado === undefined) return;
+    if (!ehResultadoExclusaoArquivoImagem(resultado)) throw new Error('O editor não confirmou a exclusão da imagem.');
+    return resultado;
   }, [solicitarOperacao]);
 
   const handleUpdateLegenda = useCallback(async (id: string, legenda: string, ocorrenciaId?: string) => {
@@ -208,6 +213,7 @@ const IlustracoesPanelWindow: React.FC = () => {
             onReplaceImage={handleReplaceImage}
             onEditImage={handleEditImage}
             onGerarLegenda={handleGerarLegenda}
+            legendaIaBloqueada={legendaIaBloqueada}
             figurasNoEditor={figurasNoEditor}
             figurasDevolvidas={figurasDevolvidas}
             imagensProtegidas={imagensProtegidas}

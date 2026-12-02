@@ -10,6 +10,7 @@ import { Label } from '@/components/ui/label';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import type { ImagemLaudo } from '@/components/laudo/IlustracoesPanel';
 import { EditorFiguraDialog, type AjustesFigura } from '@/components/laudo/EditorFiguraDialog';
+import { MENSAGEM_LEGENDA_IA_BLOQUEADA } from '@shared/types/ia.types';
 
 interface SeletorFiguraDialogProps {
   modo?: 'substituir' | 'inserir';
@@ -24,6 +25,7 @@ interface SeletorFiguraDialogProps {
   onBuscarGdl: () => void;
   onCarregarArquivo?: (arquivo: File) => Promise<void>;
   onGerarLegenda?: (imagemId: string) => Promise<string | null>;
+  legendaIaBloqueada?: boolean;
   onExcluirFigura?: () => Promise<boolean> | boolean;
 }
 
@@ -60,6 +62,7 @@ export function SeletorFiguraDialog({
   onBuscarGdl,
   onCarregarArquivo,
   onGerarLegenda,
+  legendaIaBloqueada = false,
   onExcluirFigura,
 }: SeletorFiguraDialogProps) {
   const imagemSelecionada = imagens.find(imagem => imagem.id === imagemSelecionadaId) || null;
@@ -175,7 +178,7 @@ export function SeletorFiguraDialog({
                 </div>
 
                 <div className="space-y-2 border-t pt-4">
-                  <div className="flex items-center justify-between gap-3"><Label htmlFor="legenda-substituicao">Legenda da nova figura</Label><Button type="button" variant="outline" size="sm" onClick={() => void gerarLegenda()} disabled={!imagemSelecionada || gerandoLegenda}>{gerandoLegenda ? <LoaderCircle className="mr-2 h-3.5 w-3.5 animate-spin" /> : <Sparkles className="mr-2 h-3.5 w-3.5" />}{gerandoLegenda ? 'Gerando' : 'Descrição com IA'}</Button></div>
+                  <div className="flex items-center justify-between gap-3"><Label htmlFor="legenda-substituicao">Legenda da nova figura</Label><span className="inline-flex" title={legendaIaBloqueada ? MENSAGEM_LEGENDA_IA_BLOQUEADA : undefined}><Button type="button" variant="outline" size="sm" onClick={() => void gerarLegenda()} disabled={legendaIaBloqueada || !imagemSelecionada || gerandoLegenda}>{gerandoLegenda ? <LoaderCircle className="mr-2 h-3.5 w-3.5 animate-spin" /> : <Sparkles className="mr-2 h-3.5 w-3.5" />}{gerandoLegenda ? 'Gerando' : 'Descrição com IA'}</Button></span></div>
                   <Input id="legenda-substituicao" value={legenda} onChange={(event) => setLegenda(event.target.value)} disabled={!imagemSelecionada || gerandoLegenda} placeholder="Descreva a figura..." />
                   <p className="text-xs text-muted-foreground">A legenda original é o ponto de partida. Você pode editar ou gerar uma descrição com IA para a imagem selecionada.</p>
                   {erroLegenda && <Alert variant="destructive" className="py-3"><AlertTitle>Descrição indisponível</AlertTitle><AlertDescription>{erroLegenda}</AlertDescription></Alert>}

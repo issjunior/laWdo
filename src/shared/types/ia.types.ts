@@ -161,6 +161,19 @@ export function deveMascararConteudoIa(configuracao: ConfiguracaoPrivacidadeIa):
   return !configuracao.enviarConteudoIntegral;
 }
 
+export const MENSAGEM_LEGENDA_IA_BLOQUEADA = 'Legenda com IA desativada no Modo protegido. Ative o Conteúdo integral em Modelos de IA.';
+
+// Main e renderer precisam do mesmo padrão: divergir faz a interface liberar o que o main bloqueia.
+export function interpretarPrivacidadeIa(valor: string | null | undefined): ConfiguracaoPrivacidadeIa {
+  if (!valor) return CONFIGURACAO_PRIVACIDADE_IA_PADRAO;
+  try {
+    const configuracao: unknown = JSON.parse(valor);
+    return configuracaoPrivacidadeIaValida(configuracao) ? configuracao : CONFIGURACAO_PRIVACIDADE_IA_PADRAO;
+  } catch {
+    return CONFIGURACAO_PRIVACIDADE_IA_PADRAO;
+  }
+}
+
 export type QualidadeImagemIa = 'original' | 'alta' | 'equilibrada' | 'economica' | 'muito_economica';
 
 export interface ConfiguracaoImagemIa {

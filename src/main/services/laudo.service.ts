@@ -100,6 +100,46 @@ export async function compactarFigurasParaEditor(laudoId: string, conteudo: stri
   return partes.join('')
 }
 
+interface ReferenciaFiguraPersistivel {
+  imagemId: string;
+  posicao: number;
+}
+
+function extrairReferenciasFigurasPersistiveis(conteudo: string): ReferenciaFiguraPersistivel[] {
+  const documento = parseDocument(conteudo)
+  const figuras = DomUtils.findAll(no => no.type === 'tag' && no.name === 'figure'
+    && (no.attribs.class || '').split(/\s+/).includes('laudo-figure')
+    && no.attribs['data-dummy'] !== 'true', documento.children)
+  const referencias: ReferenciaFiguraPersistivel[] = []
+  for (let indice = 0; indice < figuras.length; indice++) {
+    const figura = figuras[indice]
+    const imagemId = figura.attribs['data-image-id']?.trim()
+    const imagem = DomUtils.findOne(no => no.type === 'tag' && no.name === 'img', figura.children)
+    if (!imagemId || !imagem) {
+      throw new Error(`A figura na posição ${indice + 1} possui uma referência incompleta. Revise ou substitua a imagem antes de salvar.`)
+    }
+    referencias.push({ imagemId, posicao: indice + 1 })
+  }
+  return referencias
+}
+
+export function validarReferenciasFigurasPersistiveis(conteudo: string): void {
+  extrairReferenciasFigurasPersistiveis(conteudo)
+}
+
+async function validarExistenciaFigurasPersistiveis(laudoId: string, referencias: ReferenciaFiguraPersistivel[]): Promise<void> {
+  if (referencias.length === 0) return
+  const registros = await executeQuery<{ id: string }>(
+    'SELECT id FROM imagens_laudo WHERE laudo_id = ?',
+    [laudoId],
+  )
+  const existentes = new Set(registros.map(registro => registro.id))
+  const ausente = referencias.find(referencia => !existentes.has(referencia.imagemId))
+  if (ausente) {
+    throw new Error(`A imagem da figura na posição ${ausente.posicao} não está mais disponível. Revise ou substitua a imagem antes de salvar.`)
+  }
+}
+
 class LaudoService extends BaseService<LaudoRow> {
   constructor() {
     super('laudos', 'id');
@@ -241,15 +281,19 @@ class LaudoService extends BaseService<LaudoRow> {
 
   async updateConteudo(id: string, conteudo: string): Promise<LaudoRow> {
     try {
-      const conteudoPersistido = await compactarFigurasParaEditor(id, conteudo);
+      const referencias = extrairReferenciasFigurasPersistiveis(conteudo);
       const sql = `
         UPDATE laudos
         SET conteudo = ?, updated_at = CURRENT_TIMESTAMP
         WHERE id = ?
       `;
-      await executeNonQuery(sql, [conteudoPersistido, id]);
-      const rows = await executeQuery<LaudoRow>('SELECT * FROM laudos WHERE id = ?', [id]);
-      return rows[0];
+      return await withTransaction(async () => {
+        await validarExistenciaFigurasPersistiveis(id, referencias);
+        const conteudoPersistido = await compactarFigurasParaEditor(id, conteudo);
+        await executeNonQuery(sql, [conteudoPersistido, id]);
+        const rows = await executeQuery<LaudoRow>('SELECT * FROM laudos WHERE id = ?', [id]);
+        return rows[0];
+      });
     } catch (error) {
       log.error('Erro ao salvar conteúdo do laudo', error);
       throw error;

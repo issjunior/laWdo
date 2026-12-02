@@ -28,7 +28,7 @@ import { MARCADOR_QUEBRA_PAGINA } from '@shared/utils/quebra-pagina';
 import { URL_FIGURA_DUMMY } from '@shared/figura/html';
 import { atualizarOrigemImagemFigura, criarFiguraLaudoHtml } from '@/features/figuras/documento';
 import { prepararImagemParaEditor } from '@/features/figuras/editor';
-import { cancelarPrevisualizacaoAlturaParFiguras, definirAjusteVisualParFiguras, definirAlturaParFiguras, previsualizarAlturaParFiguras, atualizarNumeroFigura, localizarFiguraImagemSelecionada, normalizarParesFiguras, obterFiguraEmProcessamento, removerOcorrenciaFigura, substituirImagemOcorrencia } from '@/lib/figuras';
+import { cancelarPrevisualizacaoAlturaParFiguras, definirAjusteVisualParFiguras, definirAlturaParFiguras, previsualizarAlturaParFiguras, atualizarNumeroFigura, normalizarParesFiguras, obterFiguraEmProcessamento, registrarProtecaoEstruturaFiguras, removerOcorrenciaFigura, substituirImagemOcorrencia } from '@/lib/figuras';
 import type { AjusteVisualParFiguras } from '@shared/figura/enquadramento';
 import {
   aplicarRecuoPrimeiraLinha,
@@ -1242,16 +1242,7 @@ export const TinyMceEditor: React.FC<TinyMceEditorProps & Omit<React.HTMLAttribu
 
           // ─── Placeholder personalizado e Proxy de ContextMenu ─────
           setup: (editor: TinyMceEditorInstance) => {
-            editor.on('keydown', evento => {
-              if ((evento.key !== 'Delete' && evento.key !== 'Backspace') || editor.mode.isReadOnly()) return;
-              const figura = localizarFiguraImagemSelecionada(editor);
-              const imagemId = figura?.getAttribute('data-image-id');
-              const ocorrenciaId = figura?.getAttribute('data-figure-id');
-              if (!imagemId || !ocorrenciaId || !aoSolicitarExclusaoFiguraRef.current) return;
-              evento.preventDefault();
-              evento.stopPropagation();
-              aoSolicitarExclusaoFiguraRef.current(imagemId, ocorrenciaId);
-            });
+            registrarProtecaoEstruturaFiguras(editor, { obterSolicitacaoExclusao: () => aoSolicitarExclusaoFiguraRef.current });
             const atualizarPreviaFigura = (figura: HTMLElement) => {
               if (!laudoId || figura.getAttribute('data-imagem-previa') !== 'true') return;
               const imagem = figura.querySelector<HTMLImageElement>('img');

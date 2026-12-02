@@ -268,6 +268,7 @@ export interface IpcAPI {
   // GDL
   gdl: ApiCredenciaisGdl & {
     obterEstadoCredenciais: (ambiente: 'producao' | 'homologacao') => Promise<RespostaGdl<{ configuradas: boolean; cpfValido: boolean }>>;
+    obterCredenciais: (ambiente: 'producao' | 'homologacao') => Promise<RespostaGdl<{ login: string; senha: string; cpfUsuario: string } | null>>;
     salvarCredenciais: (ambiente: 'producao' | 'homologacao', credenciais: { login: string; senha: string; cpfUsuario: string }) => Promise<RespostaGdl>;
     obterEstadoConexao: () => Promise<RespostaGdl<EstadoConexaoGdl>>;
     verificarConexao: () => Promise<RespostaGdl<EstadoConexaoGdl>>;
@@ -364,7 +365,7 @@ export interface IpcAPI {
     sincronizarSecoes: (laudoId: string) => Promise<UserResponse>;
   };
 
-  googleDrive: Pick<ApiGoogleDrive, 'estadoRapido' | 'estado' | 'resumoCache' | 'resumo' | 'conectar' | 'desconectar' | 'abrirPasta' | 'definirEnvioAutomatico' | 'listarCopias' | 'listarLaudosConcluidos' | 'enviarLaudo' | 'verificar' | 'cancelarVerificacao' | 'onProgressoVerificacao' | 'prepararVisualizacao' | 'analisarRestauracao' | 'confirmarRestauracao' | 'cancelarRestauracao' | 'moverParaLixeira'>;
+  googleDrive: Pick<ApiGoogleDrive, 'estadoRapido' | 'estado' | 'resumoCache' | 'resumo' | 'conectar' | 'cancelarConexao' | 'desconectar' | 'abrirPasta' | 'definirEnvioAutomatico' | 'listarCopias' | 'listarLaudosConcluidos' | 'enviarLaudo' | 'verificar' | 'cancelarVerificacao' | 'onProgressoVerificacao' | 'prepararVisualizacao' | 'analisarRestauracao' | 'confirmarRestauracao' | 'cancelarRestauracao' | 'moverParaLixeira'>;
 
   // Wizard
   wizard: {
@@ -629,6 +630,7 @@ const ALLOWED_CHANNELS = new Set([
   // GDL
   'gdl:excluir-credenciais',
   'gdl:obter-estado-credenciais',
+  'gdl:obter-credenciais',
   'gdl:salvar-credenciais',
   'gdl:obter-preferencia-listagem',
   'gdl:obter-estado-conexao',
@@ -721,6 +723,7 @@ const ALLOWED_CHANNELS = new Set([
   'google-drive:estado-rapido',
   'google-drive:resumo',
   'google-drive:conectar',
+  'google-drive:cancelar-conexao',
   'google-drive:desconectar',
   'google-drive:abrir-pasta',
   'google-drive:definir-envio-automatico',
@@ -1637,6 +1640,7 @@ contextBridge.exposeInMainWorld('ipcAPI', {
 
   gdl: {
     obterEstadoCredenciais: (ambiente: 'producao' | 'homologacao') => invocarComDiagnostico('gdl:obter-estado-credenciais', ambiente),
+    obterCredenciais: (ambiente: 'producao' | 'homologacao') => invocarComDiagnostico('gdl:obter-credenciais', ambiente),
     salvarCredenciais: (ambiente: 'producao' | 'homologacao', credenciais: { login: string; senha: string; cpfUsuario: string }) => invocarComDiagnostico('gdl:salvar-credenciais', ambiente, credenciais),
     excluirCredenciais: (ambiente: 'producao' | 'homologacao'): Promise<UserResponse> => invocarComDiagnostico('gdl:excluir-credenciais', ambiente),
     obterEstadoConexao: (): Promise<UserResponse<EstadoConexaoGdl>> => invocarComDiagnostico('gdl:obter-estado-conexao'),
@@ -1823,6 +1827,7 @@ contextBridge.exposeInMainWorld('ipcAPI', {
     resumoCache: () => invocarComDiagnostico('google-drive:resumo-cache'),
     resumo: (forcarAtualizacao = false) => invocarComDiagnostico('google-drive:resumo', forcarAtualizacao),
     conectar: () => invocarComDiagnostico('google-drive:conectar'),
+    cancelarConexao: () => invocarComDiagnostico('google-drive:cancelar-conexao'),
     desconectar: () => invocarComDiagnostico('google-drive:desconectar'),
     abrirPasta: () => invocarComDiagnostico('google-drive:abrir-pasta'),
     definirEnvioAutomatico: (ativo: boolean) => invocarComDiagnostico('google-drive:definir-envio-automatico', ativo),

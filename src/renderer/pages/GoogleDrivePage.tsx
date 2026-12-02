@@ -75,6 +75,7 @@ export function GoogleDrivePage() {
   const urlPdf = useRef<string | null>(null);
   const operacaoIntegridade = useRef<string | null>(null);
   const cancelamentoIntegridade = useRef(false);
+  const tentativaConexao = useRef(0);
 
   const aplicarResumo = useCallback((resumo: ResumoGoogleDrive) => {
     setEstado(resumo.estado); setCopias(resumo.copias);
@@ -108,14 +109,41 @@ export function GoogleDrivePage() {
     if (progresso.operacaoId === operacaoIntegridade.current) setProgressoDownload({ recebidos: progresso.recebidos, total: progresso.total });
   }), []);
 
+  const conexaoPendenteRemota = Boolean(estado?.conexaoPendente) && !conectando;
+  useEffect(() => {
+    if (!conexaoPendenteRemota) return;
+    const temporizador = window.setInterval(() => {
+      void window.ipcAPI.googleDrive.estadoRapido().then(resposta => {
+        if (!resposta.success || !resposta.data || resposta.data.conexaoPendente) return;
+        window.clearInterval(temporizador);
+        void carregar();
+      });
+    }, 2000);
+    return () => window.clearInterval(temporizador);
+  }, [conexaoPendenteRemota, carregar]);
   const conectar = async () => {
+    const tentativa = ++tentativaConexao.current;
     setConectando(true);
     try {
       const resposta = await window.ipcAPI.googleDrive.conectar();
+      if (tentativa !== tentativaConexao.current) return;
       if (!resposta.success) { toast.error(resposta.error ?? 'Não foi possível conectar a conta.'); return; }
       window.dispatchEvent(new Event('google-drive:estado-alterado'));
       toast.success('Conta Google Drive conectada. Nenhum laudo foi enviado.'); await carregar();
-    } finally { setConectando(false); }
+    } finally {
+      if (tentativa === tentativaConexao.current) {
+        setConectando(false);
+        setEstado(atual => atual?.conexaoPendente ? { ...atual, conexaoPendente: undefined } : atual);
+      }
+    }
+  };
+  const cancelarConexao = async () => {
+    tentativaConexao.current++;
+    setConectando(false);
+    setEstado(atual => atual?.conexaoPendente ? { ...atual, conexaoPendente: undefined } : atual);
+    const resposta = await window.ipcAPI.googleDrive.cancelarConexao();
+    if (!resposta.success) { toast.error(resposta.error ?? 'Não foi possível cancelar a autorização.'); return; }
+    toast.info('Autorização cancelada. Você pode conectar novamente.');
   };
   const desconectar = async () => {
     setDesconectando(true);
@@ -308,7 +336,7 @@ export function GoogleDrivePage() {
               {estado?.conectado ? <CheckCircle2 className="h-3.5 w-3.5" /> : <AlertTriangle className="h-3.5 w-3.5" />}
               {estado?.conectado ? 'Conectada' : 'Não conectada'}
             </Badge>
-            {estado?.conectado ? <Button variant="outline" onClick={() => setConfirmacaoDesconexaoAberta(true)} disabled={desconectando || bloqueado}><Unplug className="mr-2 h-4 w-4" />Desconectar conta</Button> : <Button onClick={() => void conectar()} disabled={conectando}>{conectando && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}{estado?.protecaoChave === 'reconexao_necessaria' ? 'Reconectar conta institucional' : 'Conectar conta institucional'}</Button>}
+            {estado?.conectado ? <Button variant="outline" onClick={() => setConfirmacaoDesconexaoAberta(true)} disabled={desconectando || bloqueado}><Unplug className="mr-2 h-4 w-4" />Desconectar conta</Button> : <div className="flex flex-wrap items-center gap-2">{(conectando || estado?.conexaoPendente) && <span className="text-sm text-muted-foreground">Aguardando autorização no navegador…</span>}{(conectando || estado?.conexaoPendente) && <Button variant="outline" onClick={() => void cancelarConexao()}>Cancelar</Button>}<Button onClick={() => void conectar()}>{conectando && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}{estado?.protecaoChave === 'reconexao_necessaria' ? 'Reconectar conta institucional' : 'Conectar conta institucional'}</Button></div>}
           </div>
         </div>
       </CardContent>

@@ -40,6 +40,16 @@ class ConfiguracaoService {
     return { configuradas: Boolean(login && senha), cpfValido: Boolean(cpfUsuario && validarCpf(cpfUsuario)) };
   }
 
+  async obterCredenciaisGdl(ambiente: AmbienteGdl): Promise<{ login: string; senha: string; cpfUsuario: string } | null> {
+    const [login, senha, cpfUsuario] = await Promise.all([
+      this.obter(`gdl_login_${ambiente}`),
+      this.obter(`gdl_senha_${ambiente}`),
+      this.obter(`gdl_cpf_usuario_${ambiente}`),
+    ]);
+    if (!login || !senha) return null;
+    return { login, senha, cpfUsuario: cpfUsuario ?? '' };
+  }
+
   async salvarCredenciaisGdl(ambiente: AmbienteGdl, credenciais: { login: string; senha: string; cpfUsuario: string }): Promise<void> {
     await Promise.all([
       this.salvar(`gdl_login_${ambiente}`, credenciais.login, 'senha', `Login GDL (${ambiente})`),

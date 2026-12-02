@@ -210,6 +210,47 @@ describe('rolagem do painel de ilustrações', () => {
     expect(cabecalho).toHaveClass('shrink-0')
   })
 
+  it('oferece remoção guiada e salvamento quando a imagem ainda aparece no laudo', async () => {
+    listarImagens.mockResolvedValue({ success: true, data: [{
+      id: figura.id, laudoId: 'laudo-1', nomeArquivo: 'foto.jpg', mimeType: 'image/jpeg', tamanho: 10,
+      sha256: 'hash', legenda: figura.legenda, origem: 'local', sequencia: 1, createdAt: figura.created_at,
+    }] })
+    obterMiniaturas.mockResolvedValue({ success: true, data: [{ id: figura.id, thumbnailDataUri: figura.thumbnailUrl }] })
+    Object.defineProperty(window, 'ipcAPI', { value: { ...window.ipcAPI,
+      ilustracoes: { ...window.ipcAPI.ilustracoes,
+        reconciliarImagens: vi.fn().mockResolvedValue({ success: true, data: {} }),
+        listarEstagio: vi.fn().mockResolvedValue({ success: true, data: [] }),
+      } }, writable: true })
+    const confirmar = vi.spyOn(window, 'confirm').mockReturnValue(true)
+    const excluir = vi.fn().mockResolvedValue({ preservarNoPainel: true })
+
+    render(<IlustracoesPanel laudoId="laudo-1" onInsertImage={vi.fn()} onRefreshHtml={vi.fn()}
+      onExcluirArquivo={excluir} imagensProtegidas={[figura.id]}
+      figurasNoEditor={[{ ...figura, ocorrenciaId: 'ocorrencia-1' }, { ...figura, ocorrenciaId: 'ocorrencia-2' }]} />)
+
+    const botoesRemocao = await screen.findAllByLabelText('Remover imagem em uso Figura de teste')
+    fireEvent.click(botoesRemocao[0])
+    await waitFor(() => expect(excluir).toHaveBeenCalledWith(figura.id))
+    expect(confirmar).toHaveBeenCalledWith(expect.stringContaining('2 vezes'))
+    expect(confirmar).toHaveBeenCalledWith(expect.stringContaining('salvará o laudo'))
+    expect(screen.getAllByLabelText('Remover imagem em uso Figura de teste')).toHaveLength(2)
+  })
+
+  it('remove figura de exemplo pelo documento sem tentar excluir arquivo', async () => {
+    const confirmar = vi.spyOn(window, 'confirm').mockReturnValue(true)
+    const removerDoDocumento = vi.fn().mockResolvedValue(true)
+    const excluirArquivo = vi.fn()
+
+    render(<IlustracoesPanel laudoId="laudo-1" onInsertImage={vi.fn()} onRefreshHtml={vi.fn()}
+      onDeleteImage={removerDoDocumento} onExcluirArquivo={excluirArquivo}
+      figurasNoEditor={[{ ...figura, dummy: true, ocorrenciaId: 'dummy-1' }]} />)
+
+    fireEvent.click(await screen.findByLabelText('Remover figura de exemplo 1'))
+    await waitFor(() => expect(removerDoDocumento).toHaveBeenCalledWith(figura.id, 0, 'dummy-1'))
+    expect(confirmar).toHaveBeenCalledWith('Deseja remover esta figura do laudo?')
+    expect(excluirArquivo).not.toHaveBeenCalled()
+  })
+
   it('previsualiza e confirma a altura contínua do par ativo por ocorrência', () => {
     const aoPrevisualizar = vi.fn()
     const aoConfirmar = vi.fn()

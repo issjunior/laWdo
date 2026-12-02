@@ -4,7 +4,9 @@ import {
   atualizacaoPainelIaValida,
   comandoPainelIaValido,
   configuracaoImagemIaValida,
+  deveMascararConteudoIa,
   estadoPainelIaValido,
+  interpretarPrivacidadeIa,
   perfilRespostaIaValido,
   qualidadeImagemIaValida,
   progressoConsultaIaValido,
@@ -14,6 +16,19 @@ import {
 } from '../../shared/types/ia.types';
 
 describe('contratos compartilhados de IA', () => {
+  it.each([
+    ['ausente', null],
+    ['vazia', ''],
+    ['com JSON inválido', '{invalido'],
+    ['em formato desconhecido', '{"versao":2}'],
+  ])('mantém o conteúdo integral quando a privacidade está %s', (_cenario, valor) => {
+    expect(deveMascararConteudoIa(interpretarPrivacidadeIa(valor))).toBe(false);
+  });
+
+  it('respeita o modo protegido salvo', () => {
+    expect(deveMascararConteudoIa(interpretarPrivacidadeIa('{"versao":1,"enviarConteudoIntegral":false}'))).toBe(true);
+  });
+
   it('valida perfil e solicitação textual sem aceitar fronteiras malformadas', () => {
     expect(perfilRespostaIaValido({
       versao: 1,

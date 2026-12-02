@@ -189,10 +189,14 @@ export interface ResultadoInsercaoFiguras {
   falhas: Array<{ imagemId: string; mensagem: string }>
 }
 
+export interface ResultadoExclusaoArquivoImagem {
+  preservarNoPainel: boolean
+}
+
 export interface ResultadoOperacaoPainelFiguras {
   solicitacaoId: string
   sucesso: boolean
-  valor?: boolean | string | string[] | ResultadoInsercaoFiguras | ResultadoAtualizacaoFiguras | null
+  valor?: boolean | string | string[] | ResultadoInsercaoFiguras | ResultadoAtualizacaoFiguras | ResultadoExclusaoArquivoImagem | null
   erro?: string
 }
 

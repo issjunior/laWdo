@@ -6,11 +6,10 @@ import { planejarExecucaoIa, recomporFragmentosPlanejadosIa } from '../../shared
 import { calcularOrcamentoEntradaIa, listarModelosIa, obterModeloIa } from '../../shared/catalogos/modelos-ia.catalogo.js';
 import {
   CONFIGURACAO_IMAGEM_IA_PADRAO,
-  CONFIGURACAO_PRIVACIDADE_IA_PADRAO,
   configuracaoImagemIaValida,
   PERFIL_RESPOSTA_IA_PADRAO,
-  configuracaoPrivacidadeIaValida,
   deveMascararConteudoIa,
+  interpretarPrivacidadeIa,
   perfilRespostaIaValido,
 } from '../../shared/types/ia.types.js';
 import type {
@@ -438,14 +437,7 @@ export class IaExecucaoService {
   }
 
   private async deveMascararConteudo(): Promise<boolean> {
-    const valor = await configuracaoService.obter('privacidade_ia');
-    if (!valor) return true;
-    try {
-      const configuracao: unknown = JSON.parse(valor);
-      return deveMascararConteudoIa(configuracaoPrivacidadeIaValida(configuracao) ? configuracao : CONFIGURACAO_PRIVACIDADE_IA_PADRAO);
-    } catch {
-      return true;
-    }
+    return deveMascararConteudoIa(interpretarPrivacidadeIa(await configuracaoService.obter('privacidade_ia')));
   }
 
   private async obterConfiguracaoImagem(): Promise<ConfiguracaoImagemIa> {

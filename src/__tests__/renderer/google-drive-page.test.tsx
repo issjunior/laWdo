@@ -10,6 +10,8 @@ const resumo = vi.fn();
 const listarLaudosConcluidos = vi.fn();
 const analisarRestauracao = vi.fn();
 const confirmarRestauracao = vi.fn();
+const conectar = vi.fn();
+const cancelarConexao = vi.fn();
 const onProgressoVerificacao = vi.fn(() => () => undefined);
 const ipcApiOriginal = window.ipcAPI;
 
@@ -25,6 +27,8 @@ beforeEach(() => {
   listarLaudosConcluidos.mockReset().mockResolvedValue({ success: true, data: [] });
   analisarRestauracao.mockReset();
   confirmarRestauracao.mockReset();
+  conectar.mockReset().mockImplementation(() => new Promise(() => undefined));
+  cancelarConexao.mockReset().mockResolvedValue({ success: true });
   onProgressoVerificacao.mockClear();
   window.ipcAPI = {
     ...ipcApiOriginal,
@@ -37,6 +41,8 @@ beforeEach(() => {
       analisarRestauracao,
       confirmarRestauracao,
       onProgressoVerificacao,
+      conectar,
+      cancelarConexao,
     },
   };
 });
@@ -107,5 +113,47 @@ describe('GoogleDrivePage', () => {
     expect(screen.getAllByText('1,5 MB')).toHaveLength(2);
     expect(screen.getByRole('button', { name: 'Ver lista do status' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Abrir no editor' })).toBeInTheDocument();
+  });
+
+  it('permite cancelar a autorização e ignora a resposta da tentativa cancelada', async () => {
+    let concluir!: (resultado: unknown) => void;
+    conectar.mockImplementation(() => new Promise(resolve => { concluir = resolve; }));
+    render(<MemoryRouter><TooltipProvider><GoogleDrivePage /></TooltipProvider></MemoryRouter>);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Conectar conta institucional' }));
+    expect(screen.getByText('Aguardando autorização no navegador…')).toBeInTheDocument();
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Cancelar' })); });
+
+    expect(cancelarConexao).toHaveBeenCalledOnce();
+    expect(screen.queryByText('Aguardando autorização no navegador…')).not.toBeInTheDocument();
+
+    estadoRapido.mockClear();
+    await act(async () => { concluir({ success: true, data: estadoConectado }); });
+    expect(estadoRapido).not.toHaveBeenCalled();
+  });
+
+  it('mantém a espera da tentativa nova quando a substituída responde', async () => {
+    const respostas: Array<(resultado: unknown) => void> = [];
+    conectar.mockImplementation(() => new Promise(resolve => { respostas.push(resolve); }));
+    render(<MemoryRouter><TooltipProvider><GoogleDrivePage /></TooltipProvider></MemoryRouter>);
+
+    const botao = await screen.findByRole('button', { name: 'Conectar conta institucional' });
+    fireEvent.click(botao);
+    fireEvent.click(botao);
+    await act(async () => { respostas[0]({ success: false, error: 'A conexão com o Google Drive foi cancelada.' }); });
+
+    expect(conectar).toHaveBeenCalledTimes(2);
+    expect(screen.getByText('Aguardando autorização no navegador…')).toBeInTheDocument();
+  });
+
+  it('acompanha a tentativa já pendente ao abrir a página e recarrega quando termina', async () => {
+    estadoRapido
+      .mockResolvedValueOnce({ success: true, data: { conectado: false, envioAutomatico: false, pendencias: 0, conexaoPendente: { iniciadaEm: '2026-12-02T12:00:00.000Z' } } })
+      .mockResolvedValue({ success: true, data: estadoConectado });
+    render(<MemoryRouter><TooltipProvider><GoogleDrivePage /></TooltipProvider></MemoryRouter>);
+
+    expect(await screen.findByText('Aguardando autorização no navegador…')).toBeInTheDocument();
+    expect(await screen.findByText('Ainda não há cópias no Drive.', undefined, { timeout: 4000 })).toBeInTheDocument();
+    expect(screen.queryByText('Aguardando autorização no navegador…')).not.toBeInTheDocument();
   });
 });

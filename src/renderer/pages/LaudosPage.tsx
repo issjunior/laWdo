@@ -52,9 +52,8 @@ import { tabelaMarkdownParaHtmlSeguro } from '@/lib/ia-resposta-formatada';
 import { navegarParaEvidenciaIa as navegarParaEvidenciaNoEditor } from '@/lib/ia-evidencia-navegacao';
 import { listarModelosIa, obterModeloPadraoIa } from '@shared/catalogos/modelos-ia.catalogo';
 import {
-  CONFIGURACAO_PRIVACIDADE_IA_PADRAO,
-  configuracaoPrivacidadeIaValida,
   deveMascararConteudoIa,
+  interpretarPrivacidadeIa,
   respostaConsultaIaValida,
   type AcaoIa,
   type BlocoContextoIa,
@@ -92,7 +91,7 @@ import type { SolicitacaoIdentificacaoProjetilB601 } from '@/lib/b601-campos-pro
 import { aplicarAjustePar, atualizarNumeroFigura, centralizarFigurasSozinhasHtml, corrigirMolduraVaziaLocalNecropsia, extrairDescricaoFigura, legendaFiguraAusente, observarEstruturaFiguras, renumerarFigurasNasSecoes, renumerarFigurasNosEditores, restaurarLegendaFigura } from '@/lib/figuras';
 import { ajusteVisualParFigurasValido, alturaParFigurasValida, type AjusteVisualParFiguras } from '@shared/figura/enquadramento';
 import { ehImagemLaudoPainel as isImagemLaudo } from '@shared/figura/painel';
-import type { ResultadoAtualizacaoFiguras, ResultadoInsercaoFiguras, ResultadoOperacaoPainelFiguras } from '@shared/types/imagem-laudo.types';
+import type { ResultadoAtualizacaoFiguras, ResultadoExclusaoArquivoImagem, ResultadoInsercaoFiguras, ResultadoOperacaoPainelFiguras } from '@shared/types/imagem-laudo.types';
 import type { LaudoConteudo, LaudoResumoLista } from '@shared/types/laudo.types';
 import {
   Dialog,
@@ -171,6 +170,7 @@ import { obterNomeArquivoLaudo } from '@shared/utils/nomes-documentos-rep';
 import { atualizarOrigemImagemFigura, criarFigurasLaudoHtml, prepararIdentidadesFigurasHtml } from '@/features/figuras/documento';
 import { extrairFigurasDoHtml } from '@/features/figuras/extracao';
 import { useControleFigurasLaudo } from '@/features/figuras/useControleFigurasLaudo';
+import { executarExclusaoGuiadaImagem } from '@/features/figuras/exclusao-guiada-imagem';
 import { ErroPreparacaoImagemPdf, resolverImagensImpressaoLaudo } from '@/lib/imagens-impressao-laudo';
 import { conteudoHtmlEhVazio, removerIlustracoesVazias } from '@/lib/ilustracoes-secoes';
 
@@ -415,17 +415,9 @@ const calcularFingerprintIa = async (tipo: AlvoIaCapturado['tipo'], html: string
 };
 
 const obterMascaramentoIa = async (): Promise<boolean> => {
-  const privacidadeResposta = await window.ipcAPI.configuracao.obter('privacidade_ia');
-  let configuracao = CONFIGURACAO_PRIVACIDADE_IA_PADRAO;
-  if (privacidadeResposta.success && typeof privacidadeResposta.data === 'string') {
-    try {
-      const valor: unknown = JSON.parse(privacidadeResposta.data);
-      if (configuracaoPrivacidadeIaValida(valor)) configuracao = valor;
-    } catch {
-      configuracao = CONFIGURACAO_PRIVACIDADE_IA_PADRAO;
-    }
-  }
-  return deveMascararConteudoIa(configuracao);
+  const resposta = await window.ipcAPI.configuracao.obter('privacidade_ia');
+  const valor = resposta.success && typeof resposta.data === 'string' ? resposta.data : null;
+  return deveMascararConteudoIa(interpretarPrivacidadeIa(valor));
 };
 
 type LaudoItem = LaudoResumoLista;
@@ -535,6 +527,8 @@ export const LaudosPage: React.FC = () => {
   editorModeAtualRef.current = editorMode;
   laudoAtualRef.current = editando?.id;
   const [singleEditorHtml, setSingleEditorHtml] = useState('');
+  const [remocaoGuiadaEmAndamento, setRemocaoGuiadaEmAndamento] = useState(false);
+  const remocaoGuiadaEmAndamentoRef = useRef(false);
   const singleHtmlAtualRef = useRef(singleEditorHtml);
   singleHtmlAtualRef.current = singleEditorHtml;
   const [versaoMontagemEditor, setVersaoMontagemEditor] = useState(0);
@@ -741,6 +735,15 @@ export const LaudosPage: React.FC = () => {
   const [figuraAtivaId, setFiguraAtivaId] = useState<string | null>(null);
   const [figuraAtivaOcorrenciaId, setFiguraAtivaOcorrenciaId] = useState<string | null>(null);
   const [imagemSelecionadaIaId, setImagemSelecionadaIaId] = useState<string | null>(null);
+  const [legendaIaBloqueada, setLegendaIaBloqueada] = useState(false);
+
+  useEffect(() => {
+    let ativo = true;
+    void obterMascaramentoIa()
+      .then(bloqueada => { if (ativo) setLegendaIaBloqueada(bloqueada); })
+      .catch((error: unknown) => console.error('Falha ao consultar a privacidade da IA', error));
+    return () => { ativo = false; };
+  }, [editando?.id, iluminacoesPanelOpen]);
 
   const [ilustracoesKey, setIlustracoesKey] = useState(0);
   const [ilustracoesRemounting, setIlustracoesRemounting] = useState(false);
@@ -1508,7 +1511,7 @@ export const LaudosPage: React.FC = () => {
   const panelCallbacksRef = useRef<{
     onInsertImage: (url: string, id: string, legenda: string) => Promise<boolean> | boolean;
     onDeleteImage: (imageId: string, indice?: number, ocorrenciaId?: string) => Promise<boolean>;
-    onExcluirArquivo: (imageId: string) => Promise<void>;
+    onExcluirArquivo: (imageId: string) => Promise<ResultadoExclusaoArquivoImagem | undefined>;
     onUpdateLegenda: (id: string, legenda: string, ocorrenciaId?: string) => Promise<void> | void;
     onReorder: (imagens: ImagemLaudo[]) => void;
     onRefreshHtml: (restaurarLegendas?: boolean) => Promise<ResultadoAtualizacaoFiguras>;
@@ -1526,7 +1529,7 @@ export const LaudosPage: React.FC = () => {
   }>({
     onInsertImage: () => false,
     onDeleteImage: async () => false,
-    onExcluirArquivo: async () => {},
+    onExcluirArquivo: async () => undefined,
     onUpdateLegenda: () => {},
     onReorder: () => {},
     onRefreshHtml: async () => ({ restauradas: 0, semDescricao: 0, falhasConsulta: 0 }),
@@ -1576,7 +1579,60 @@ export const LaudosPage: React.FC = () => {
       const sessao = obterSessao();
       const idsEditores = editorMode === 'single' ? ['laudo-single-editor'] : secoesAtuaisRef.current.map((_, indice) => `secao-${indice}`);
       for (const id of idsEditores) editoresFigurasAlteradosRef.current.add(id);
-      extrairFigurasDoEditor();
+      const ocorrencias = extrairFigurasDoEditor().filter(figura => !figura.dummy && figura.id === imageId);
+      if (ocorrencias.length > 0) {
+        if (remocaoGuiadaEmAndamentoRef.current) throw new Error('Aguarde a conclusão da remoção em andamento.');
+        remocaoGuiadaEmAndamentoRef.current = true;
+        setRemocaoGuiadaEmAndamento(true);
+        try {
+        const checkpoint = obterSecoesAtuaisDoEditor().map(secao => ({ ...secao }));
+        const restaurarCheckpoint = () => {
+          secoesAtuaisRef.current = checkpoint;
+          setSecoes(checkpoint);
+          if (editorMode === 'single') {
+            const html = buildSingleHtmlFromSecoes(checkpoint);
+            const editor = obterEditorTinyMce('laudo-single-editor');
+            if (editor) editor.undoManager.transact(() => editor.setContent(html));
+            setSingleEditorHtml(html);
+          } else {
+            checkpoint.forEach((secao, indice) => {
+              const editor = obterEditorTinyMce(`secao-${indice}`);
+              if (editor) editor.undoManager.transact(() => editor.setContent(secao.conteudo));
+            });
+          }
+          registrarAlteracao('usuario');
+        };
+        const resultado = await executarExclusaoGuiadaImagem({
+          obterOcorrencias: () => extrairFigurasDoEditor()
+            .map((figura, indice) => ({ figura, indice }))
+            .filter(item => !item.figura.dummy && item.figura.id === imageId)
+            .map(item => ({ indice: item.indice, ocorrenciaId: item.figura.ocorrenciaId })),
+          removerOcorrencia: ocorrencia => operacoesFigurasRef.current.onDeleteImage(
+            imageId,
+            ocorrencia.indice,
+            ocorrencia.ocorrenciaId,
+          ),
+          salvar: async () => {
+            let persistido = false;
+            const semPendencias = await handleSalvar({
+              permitirOperacaoFiguraPendente: true,
+              aoPersistir: () => { persistido = true; },
+            });
+            return { persistido, semPendencias };
+          },
+          restaurarCheckpoint,
+        });
+        if (resultado.salvoSemPendencias) {
+          toast.success('Imagem removida do laudo e salva. Ela permanecerá no painel nesta sessão para permitir recuperação.');
+        } else {
+          toast.info('A remoção da imagem foi salva. Há outras alterações pendentes no laudo.');
+        }
+        return { preservarNoPainel: true };
+        } finally {
+          remocaoGuiadaEmAndamentoRef.current = false;
+          setRemocaoGuiadaEmAndamento(false);
+        }
+      }
       if (obterImagensProtegidas().includes(imageId)) throw new Error('Esta imagem faz parte do histórico de edição do laudo e não pode ser excluída nesta sessão.');
       const exclusao = await window.ipcAPI.ilustracoes.excluirImagem(editando.id, imageId);
       if (!exclusao.success) throw new Error(exclusao.error || 'Não foi possível excluir a imagem.');
@@ -1963,6 +2019,7 @@ export const LaudosPage: React.FC = () => {
         syncEnabled,
         figuraAtivaId,
         figuraAtivaOcorrenciaId,
+        legendaIaBloqueada,
         tema: document.body.classList.contains('dark') ? 'dark' : 'light',
         resultadoAtualizacao,
         resultadoOperacao,
@@ -1977,7 +2034,7 @@ export const LaudosPage: React.FC = () => {
     const sessao = obterSessao();
     return executarOperacaoFigura(async () => {
       if (!sessaoAtual(sessao)) throw new Error('A sessão do laudo foi encerrada.');
-      await operacoesFigurasRef.current.onExcluirArquivo(...args);
+      return await operacoesFigurasRef.current.onExcluirArquivo(...args);
     });
   };
   callbacksFiguras.onInsertImage = (...args) => {
@@ -2047,11 +2104,12 @@ export const LaudosPage: React.FC = () => {
         syncEnabled,
         figuraAtivaId,
         figuraAtivaOcorrenciaId,
+        legendaIaBloqueada,
         tema: document.body.classList.contains('dark') ? 'dark' : 'light',
       });
     }, 100);
     return () => clearTimeout(timer);
-  }, [panelPoppedOut, sessaoEditor, extrairFigurasDoEditor, obterFigurasDevolvidas, obterImagensProtegidas, syncEnabled, figuraAtivaId, figuraAtivaOcorrenciaId, revisaoFiguras]);
+  }, [panelPoppedOut, sessaoEditor, extrairFigurasDoEditor, obterFigurasDevolvidas, obterImagensProtegidas, syncEnabled, figuraAtivaId, figuraAtivaOcorrenciaId, legendaIaBloqueada, revisaoFiguras]);
 
   useEffect(() => {
     if (!panelPoppedOut) return;
@@ -2073,8 +2131,7 @@ export const LaudosPage: React.FC = () => {
               return await cbs.onDeleteImage(parametros[0], typeof parametros[1] === 'number' ? parametros[1] : undefined, isString(parametros[2]) ? parametros[2] : undefined);
             }
             if (operacao === 'deleteFile' && isString(parametros[0])) {
-              await cbs.onExcluirArquivo(parametros[0]);
-              return true;
+              return await cbs.onExcluirArquivo(parametros[0]);
             }
             if (operacao === 'updateLegenda' && isString(parametros[0]) && isString(parametros[1])) {
               await cbs.onUpdateLegenda(parametros[0], parametros[1], isString(parametros[2]) ? parametros[2] : undefined);
@@ -2171,7 +2228,10 @@ export const LaudosPage: React.FC = () => {
           }
           break;
         case 'generateCaption':
-          if (isString(args[0])) void cbs.onGerarLegenda(args[0]);
+          if (isString(args[0])) {
+            void cbs.onGerarLegenda(args[0])
+              .catch((erro: unknown) => toast.error(obterMensagemErro(erro, 'Não foi possível gerar a legenda.')));
+          }
           break;
         case 'ready': cbs.syncCurrentState(); break;
         case 'popIn':
@@ -3032,8 +3092,11 @@ export const LaudosPage: React.FC = () => {
     });
   }, []);
 
-  const handleSalvar = async (): Promise<boolean> => {
-    if (haOperacoesPendentes()) {
+  const handleSalvar = async (opcoes: {
+    permitirOperacaoFiguraPendente?: boolean;
+    aoPersistir?: () => void;
+  } = {}): Promise<boolean> => {
+    if (!opcoes.permitirOperacaoFiguraPendente && haOperacoesPendentes()) {
       toast.info('Aguarde a conclusão das operações de figuras antes de salvar.');
       return false;
     }
@@ -3056,6 +3119,7 @@ export const LaudosPage: React.FC = () => {
       const conteudoFinal = removerFormatacaoPlaceholders(htmlReindexado);
 
       const r = await window.ipcAPI.laudo.updateConteudo(editando.id, conteudoFinal);
+      if (r.success) opcoes.aoPersistir?.();
       if (!sessaoAtual(sessao)) return false;
       if (r.success) {
         const conteudoSalvoComparavel = normalizarConteudoComparavel(conteudoFinal);
@@ -4036,13 +4100,12 @@ export const LaudosPage: React.FC = () => {
         modo: 'legenda',
       });
       if (!resposta.success || !resposta.data?.descricao.trim()) {
-        setIaError(obterMensagemErroIa(resposta.error));
-        return null;
+        throw new Error(resposta.error || 'RESPOSTA_VAZIA');
       }
       return resposta.data.descricao.trim().replace(/\s+/g, ' ');
     } catch (error: unknown) {
-      setIaError(obterMensagemErroIa(error));
-      return null;
+      // Quem chamou exibe a falha: o painel de ilustrações não mostra o estado de erro do assistente.
+      throw new Error(obterMensagemErroIa(error));
     }
   };
 
@@ -4390,7 +4453,7 @@ export const LaudosPage: React.FC = () => {
 
   // Modo editor com múltiplas seções
   if (editando) {
-    const operacaoEmAndamento = inicializando || salvando || carregandoPreview || exportando;
+    const operacaoEmAndamento = inicializando || salvando || remocaoGuiadaEmAndamento || carregandoPreview || exportando;
     const mensagensPainelIa = imagemSelecionadaIaId
       ? (chatMessages[chaveChatImagemIa(imagemSelecionadaIaId)] || [])
       : iaSheetSecaoIdx === -1
@@ -4470,6 +4533,7 @@ export const LaudosPage: React.FC = () => {
         onReplaceImage={panelCallbacksRef.current.onReplaceImage}
         onEditImage={panelCallbacksRef.current.onEditImage}
         onGerarLegenda={gerarLegendaImagemIa}
+        legendaIaBloqueada={legendaIaBloqueada}
         figuraSubstituicaoSolicitada={figuraSubstituicaoSolicitada}
         ocorrenciaSubstituicaoSolicitada={ocorrenciaSubstituicaoSolicitada}
         onFiguraSubstituicaoSolicitadaConsumida={() => { setFiguraSubstituicaoSolicitada(null); setOcorrenciaSubstituicaoSolicitada(null); }}
@@ -4635,6 +4699,7 @@ export const LaudosPage: React.FC = () => {
                         editorId="laudo-single-editor"
                         diagnosticoLaudo={{ sessao: sessaoEditor, montagem: versaoMontagemEditor, modo: editorMode }}
                         initialValue={singleEditorHtml}
+                        somenteLeitura={remocaoGuiadaEmAndamento}
                         agruparAlteracoes
                         onAlteracaoPendente={() => registrarAlteracao('usuario')}
                         onChange={(html: string, origem) => {
@@ -4770,6 +4835,7 @@ export const LaudosPage: React.FC = () => {
                                     editorId={`secao-${idx}`}
                                     diagnosticoLaudo={{ sessao: sessaoEditor, montagem: versaoMontagemEditor, modo: editorMode }}
                                     initialValue={secao.conteudo}
+                                    somenteLeitura={remocaoGuiadaEmAndamento}
                                     agruparAlteracoes
                                     onAlteracaoPendente={() => registrarAlteracao('usuario')}
                                     onChange={(txt, origem) => {

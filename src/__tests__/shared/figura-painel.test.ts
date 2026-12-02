@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ehAcaoPainelFiguras, ehEstadoPainelFiguras, ehResultadoInsercaoFiguras } from '../../shared/figura/painel';
+import { ehAcaoPainelFiguras, ehEstadoPainelFiguras, ehResultadoExclusaoArquivoImagem, ehResultadoInsercaoFiguras } from '../../shared/figura/painel';
 
 const figura = {
   id: 'figura-1', url: 'data:image/png;base64,AA==', thumbnailUrl: 'data:image/png;base64,AA==',
@@ -13,6 +13,11 @@ describe('contrato do painel de figuras', () => {
       syncEnabled: true, figuraAtivaId: 'figura-1', figuraAtivaOcorrenciaId: 'ocorrencia-1',
       resultadoOperacao: { solicitacaoId: 'pedido-1', sucesso: true, valor: { inseridas: ['figura-1'], falhas: [] } },
     })).toBe(true);
+    expect(ehEstadoPainelFiguras({
+      figurasNoEditor: [figura], syncEnabled: true, figuraAtivaId: null,
+      resultadoOperacao: { solicitacaoId: 'pedido-2', sucesso: true, valor: { preservarNoPainel: true } },
+    })).toBe(true);
+    expect(ehResultadoExclusaoArquivoImagem({ preservarNoPainel: true })).toBe(true);
   });
 
   it('rejeita estado e resultados malformados nas fronteiras IPC', () => {
@@ -20,6 +25,13 @@ describe('contrato do painel de figuras', () => {
     expect(ehEstadoPainelFiguras({ figurasNoEditor: [{ ...figura, url: 1 }], syncEnabled: true, figuraAtivaId: null })).toBe(false);
     expect(ehResultadoInsercaoFiguras({ inseridas: ['a', 'a'], falhas: [] })).toBe(false);
     expect(ehResultadoInsercaoFiguras({ inseridas: ['fora'], falhas: [] }, ['esperada'])).toBe(false);
+    expect(ehResultadoExclusaoArquivoImagem({ preservarNoPainel: 'sim' })).toBe(false);
+  });
+
+  it('transporta o bloqueio da legenda com IA somente como booleano', () => {
+    const estado = { figurasNoEditor: [figura], syncEnabled: true, figuraAtivaId: null };
+    expect(ehEstadoPainelFiguras({ ...estado, legendaIaBloqueada: true })).toBe(true);
+    expect(ehEstadoPainelFiguras({ ...estado, legendaIaBloqueada: 'sim' })).toBe(false);
   });
 
   it('valida operações e a sessão obrigatória das solicitações confirmadas', () => {

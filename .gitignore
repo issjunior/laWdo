@@ -13,6 +13,7 @@ coverage/
 release/
 !scripts/release/
 !scripts/release/*.mjs
+laWdo.code-workspace
 *.exe
 *.dmg
 *.AppImage
@@ -71,3 +72,4 @@ worktrees/
 tmp/
 temp/
 google-drive-cache-*
+LaudoPericial.code-workspace

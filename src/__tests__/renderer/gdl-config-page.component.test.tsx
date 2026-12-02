@@ -19,6 +19,11 @@ const obterEstadoCredenciais = vi.fn<(ambiente: string) => Promise<{ success: bo
     cpfValido: Boolean(configuracoes.get(`gdl_cpf_usuario_${ambiente}`) === '52998224725'),
   },
 }))
+const obterCredenciais = vi.fn(async (ambiente: string) => {
+  const login = configuracoes.get(`gdl_login_${ambiente}`)
+  const senha = configuracoes.get(`gdl_senha_${ambiente}`)
+  return { success: true, data: login && senha ? { login, senha, cpfUsuario: configuracoes.get(`gdl_cpf_usuario_${ambiente}`) ?? '' } : null }
+})
 const salvarCredenciais = vi.fn(async (ambiente: string, credenciais: { login: string; senha: string; cpfUsuario: string }) => {
   configuracoes.set(`gdl_login_${ambiente}`, credenciais.login)
   configuracoes.set(`gdl_senha_${ambiente}`, credenciais.senha)
@@ -41,6 +46,7 @@ describe('GdlConfigPage', () => {
       },
     }))
     salvarCredenciais.mockClear()
+    obterCredenciais.mockClear()
     Object.defineProperty(window, 'ipcAPI', {
       value: {
         ...ipcApiOriginal,
@@ -52,6 +58,7 @@ describe('GdlConfigPage', () => {
             rede: 'desconhecida', redeVerificadaEm: null, credenciais: 'pendentes', credenciaisValidadasEm: null, web: 'desconhecida', verificando: false } }),
           verificarConexao: vi.fn().mockResolvedValue({ success: false }),
           obterEstadoCredenciais,
+          obterCredenciais,
           salvarCredenciais,
           excluirCredenciais: vi.fn().mockResolvedValue({ success: true }),
           obterPreferenciaListagem: vi.fn().mockResolvedValue({ success: true, data: { habilitada: false } }),
@@ -147,8 +154,8 @@ describe('GdlConfigPage', () => {
     fireEvent.click(screen.getByRole('button', { name: /^Excluir$/ }))
     expect(await screen.findByText('Banco indisponível')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /^Excluir$/ })).toBeEnabled()
-    expect(screen.getByLabelText('Login')).toHaveValue('')
-    expect(screen.getByLabelText('Senha')).toHaveValue('')
+    expect(screen.getByLabelText('Login')).toHaveValue('usuario')
+    expect(screen.getByLabelText('Senha')).toHaveValue('senha')
   })
 
   it('inicia com Homologação desabilitada quando não há configuração salva', async () => {
@@ -249,6 +256,29 @@ describe('GdlConfigPage', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Ativar listagem' })).toBeEnabled())
   })
 
+  it('preenche login, senha e CPF com as credenciais salvas do ambiente', async () => {
+    configuracoes.set('gdl_login_producao', 'perito.gdl')
+    configuracoes.set('gdl_senha_producao', 'segredo')
+    configuracoes.set('gdl_cpf_usuario_producao', '52998224725')
+    render(<GdlConfigPage />)
+
+    await waitFor(() => expect(screen.getByLabelText('Login')).toHaveValue('perito.gdl'))
+    expect(screen.getByLabelText('Senha')).toHaveValue('segredo')
+    expect(screen.getByLabelText('Senha')).toHaveAttribute('type', 'password')
+    expect(screen.getByLabelText(/CPF/)).toHaveValue('529.982.247-25')
+    expect(obterCredenciais).toHaveBeenCalledWith('producao')
+  })
+
+  it('orienta novo cadastro quando as credenciais salvas não podem ser lidas', async () => {
+    configuracoes.set('gdl_login_producao', 'perito.gdl')
+    configuracoes.set('gdl_senha_producao', 'segredo')
+    obterCredenciais.mockResolvedValueOnce({ success: false, data: null })
+    render(<GdlConfigPage />)
+
+    expect(await screen.findByText('Não foi possível ler as credenciais salvas. Informe-as novamente e salve.')).toBeInTheDocument()
+    expect(screen.getByLabelText('Login')).toHaveValue('')
+  })
+
   it('falha ao ler o estado das credenciais e preserva edição na nova tentativa', async () => {
     obterEstadoCredenciais.mockResolvedValueOnce({ success: false, error: 'Falha de leitura' })
     render(<GdlConfigPage />)
@@ -280,6 +310,8 @@ describe('GdlConfigPage', () => {
 
   it('ignora estado de credenciais e validação atrasados do ambiente anterior', async () => {
     configuracoes.set('gdl_homologacao_habilitada', 'true')
+    configuracoes.set('gdl_login_producao', 'usuario')
+    configuracoes.set('gdl_senha_producao', 'senha')
     let concluirEstadoHomologacao: ((valor: { success: boolean; data: { configuradas: boolean; cpfValido: boolean } }) => void) | undefined
     obterEstadoCredenciais.mockImplementation((ambiente: string) => ambiente === 'homologacao'
       ? new Promise(resolve => { concluirEstadoHomologacao = resolve })
@@ -290,7 +322,7 @@ describe('GdlConfigPage', () => {
       ? new Promise(resolve => { concluirValidacaoHomologacao = resolve })
       : Promise.resolve({ success: true, data: { ambiente: 'Produção', validado: false } }))
     render(<GdlConfigPage />)
-    await waitFor(() => expect(screen.getByText(/Há credenciais salvas/)).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText(/Credenciais salvas carregadas/)).toBeInTheDocument())
 
     fireEvent.click(screen.getByRole('button', { name: /Homologação.*Ambiente de testes/s }))
     await waitFor(() => expect(concluirEstadoHomologacao).toBeDefined())
@@ -299,7 +331,7 @@ describe('GdlConfigPage', () => {
     concluirEstadoHomologacao?.({ success: true, data: { configuradas: false, cpfValido: false } })
     concluirValidacaoHomologacao?.({ success: true, data: { ambiente: 'Homologação', validado: true } })
 
-    await waitFor(() => expect(screen.getByText(/Há credenciais salvas/)).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText(/Credenciais salvas carregadas/)).toBeInTheDocument())
     expect(screen.getByText('Pendente')).toBeInTheDocument()
     expect(screen.queryByText('Validada')).not.toBeInTheDocument()
   })
