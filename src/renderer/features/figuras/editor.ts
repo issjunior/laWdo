@@ -109,17 +109,6 @@ export function removerFiguraComNumeracao(
   return !raiz.contains(figura);
 }
 
-export function localizarFiguraImagemSelecionada(editor: TinyMceEditorInstance): HTMLElement | null {
-  let imagem: Element | null = editor.selection.getNode();
-  if (imagem.tagName !== 'IMG') {
-    const intervalo = editor.selection.getRng();
-    if (intervalo.collapsed || intervalo.startContainer !== intervalo.endContainer || intervalo.endOffset !== intervalo.startOffset + 1) return null;
-    const selecionado = intervalo.startContainer.childNodes[intervalo.startOffset];
-    imagem = selecionado?.nodeType === 1 && (selecionado as Element).tagName === 'IMG' ? selecionado as Element : null;
-  }
-  return imagem?.closest<HTMLElement>('figure.laudo-figure[data-image-id][data-figure-id]') ?? null;
-}
-
 export function obterFiguraEmProcessamento(editor: TinyMceEditorInstance, ocorrenciaId: string, imagemId: string): HTMLElement | null {
   if (editor.removed || editor.destroyed) return null;
   const raiz = editor.getBody();
