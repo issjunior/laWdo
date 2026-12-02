@@ -4,6 +4,7 @@ import { configuracaoService } from '../../services/configuracao.service.js';
 import { authSessaoService } from '../../services/auth-sessao.service.js';
 import { ErroExecucaoIa, iaExecucaoService } from '../../services/ia-execucao.service.js';
 import { carregarDimensoesJanela, observarDimensoesJanela } from '../../utils/dimensoes-janela.js';
+import { buscarRedeExterna, respostaPareceBloqueio } from '../../utils/rede-externa.js';
 import { obterModeloIa } from '../../../shared/catalogos/modelos-ia.catalogo.js';
 import {
   atualizacaoPainelIaValida,
@@ -19,6 +20,7 @@ import type {
 
 const GROQ_API_URL = 'https://api.groq.com/openai/v1/chat/completions';
 const GEMINI_API_URL = 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions';
+const TEMPO_LIMITE_REQUISICAO_IA_MS = 120_000;
 
 function solicitacaoDescricaoImagemValida(valor: unknown): valor is SolicitacaoDescricaoImagemIa {
   if (!valor || typeof valor !== 'object') return false;
@@ -72,8 +74,10 @@ async function chamarGroq(
 
   const modeloFinal = modelo ? obterModeloIa('groq', modelo).id : modeloPadrao;
 
-  const resposta = await fetch(GROQ_API_URL, {
+  const resposta = await buscarRedeExterna(GROQ_API_URL, {
     method: 'POST',
+    redirect: 'error',
+    signal: AbortSignal.timeout(TEMPO_LIMITE_REQUISICAO_IA_MS),
     headers: {
       'Authorization': `Bearer ${apiKey}`,
       'Content-Type': 'application/json',
@@ -86,9 +90,9 @@ async function chamarGroq(
     }),
   });
 
-  if (!resposta.ok) {
-    const erroTexto = await resposta.text();
-    throw new Error(`Erro da API Groq (${resposta.status}): ${erroTexto}`);
+  // O corpo do erro pode ser a página do proxy; não segue para o renderer.
+  if (!resposta.ok || respostaPareceBloqueio(resposta)) {
+    throw new Error(`Erro da API Groq (${resposta.status})`);
   }
 
   const json = (await resposta.json()) as { choices?: Array<{ message?: { content?: string } }> };
@@ -107,8 +111,10 @@ async function chamarGemini(
 
   const modeloFinal = modelo ? obterModeloIa('gemini', modelo).id : modeloPadrao;
 
-  const resposta = await fetch(GEMINI_API_URL, {
+  const resposta = await buscarRedeExterna(GEMINI_API_URL, {
     method: 'POST',
+    redirect: 'error',
+    signal: AbortSignal.timeout(TEMPO_LIMITE_REQUISICAO_IA_MS),
     headers: {
       'Authorization': `Bearer ${apiKey}`,
       'Content-Type': 'application/json',
@@ -121,9 +127,8 @@ async function chamarGemini(
     }),
   });
 
-  if (!resposta.ok) {
-    const erroTexto = await resposta.text();
-    throw new Error(`Erro da API Gemini (${resposta.status}): ${erroTexto}`);
+  if (!resposta.ok || respostaPareceBloqueio(resposta)) {
+    throw new Error(`Erro da API Gemini (${resposta.status})`);
   }
 
   const json = (await resposta.json()) as { choices?: Array<{ message?: { content?: string } }> };

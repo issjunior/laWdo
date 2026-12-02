@@ -268,6 +268,12 @@ const obterMensagemErroIa = (erro: unknown): string => {
     ENTRADA_INVALIDA: 'O provedor recusou esta solicitação. Tente reduzir o escopo ou selecionar outro modelo.',
     LIMITE_EXCEDIDO: 'O conteúdo selecionado excede o limite do modelo. Reduza o escopo e tente novamente.',
     SEM_CONEXAO: 'Não foi possível conectar ao provedor de IA. Verifique sua conexão e tente novamente.',
+    DNS_INDISPONIVEL: 'O endereço do provedor de IA não foi encontrado. Verifique a internet, o DNS, a VPN ou o proxy e tente novamente.',
+    REDE_INDISPONIVEL: 'O computador está sem rota até o provedor de IA. Verifique a conexão e tente novamente.',
+    CONEXAO_RECUSADA: 'A conexão com o provedor de IA foi recusada ou bloqueada. Verifique o proxy, o firewall ou um bloqueio da rede.',
+    CONEXAO_INTERROMPIDA: 'A comunicação com o provedor de IA foi interrompida antes da resposta. Tente novamente.',
+    CERTIFICADO_TLS_INVALIDO: 'Não foi possível validar o certificado de segurança do provedor de IA. Confira a data do computador e a inspeção HTTPS da rede.',
+    PROXY_AUTENTICACAO: 'O proxy da rede exige autenticação. Confirme se o Windows está autenticado na rede ou procure o suporte de TI.',
     LIMITE_REQUISICOES: 'O provedor respondeu HTTP 429. Verifique o aviso para os detalhes informados.',
     TIMEOUT: 'A IA demorou mais que o esperado para responder. Tente novamente ou reduza o escopo.',
     PROVEDOR_INDISPONIVEL: 'O provedor de IA está temporariamente indisponível. Tente novamente em alguns instantes.',
@@ -3620,7 +3626,7 @@ export const LaudosPage: React.FC = () => {
           : obterMensagemErroIa(r.error));
         const codigo = (r.error || '').split(':')[0];
         if (codigo === 'LIMITE_REQUISICOES') setAvisoLimiteIa(obterAvisoLimiteIa(r.limiteRequisicoes));
-        if (!r.retomada && mensagemId && ['SEM_CONEXAO', 'LIMITE_REQUISICOES', 'TIMEOUT', 'PROVEDOR_INDISPONIVEL'].includes(codigo)) {
+        if (!r.retomada && mensagemId && ['SEM_CONEXAO', 'DNS_INDISPONIVEL', 'REDE_INDISPONIVEL', 'CONEXAO_INTERROMPIDA', 'LIMITE_REQUISICOES', 'TIMEOUT', 'PROVEDOR_INDISPONIVEL'].includes(codigo)) {
           setChatMessages(prev => ({
             ...prev,
             [chatKey]: (prev[chatKey] || []).map(mensagem => (

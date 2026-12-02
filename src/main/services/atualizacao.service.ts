@@ -3,7 +3,8 @@ import { spawn } from 'node:child_process';
 import { createHash, createPublicKey, verify } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { Readable } from 'node:stream';
+import { Readable, Transform } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import { chavePublicaRelease } from '../../shared/atualizacao/chave-publica-release.js';
 import type {
   ArtefatoAtualizacao,
@@ -19,6 +20,7 @@ import type {
   ProgressoAtualizacao,
 } from '../../shared/atualizacao/atualizacao.types.js';
 import { getLogger } from '../utils/logger.js';
+import { buscarRedeExterna, respostaPareceBloqueio } from '../utils/rede-externa.js';
 import { recuperacaoAtualizacaoService } from './recuperacao-atualizacao.service.js';
 
 const log = getLogger('atualizacao');
@@ -27,6 +29,8 @@ const UM_DIA_EM_MS = 24 * 60 * 60 * 1000;
 const HASH_SHA256 = /^[a-f0-9]{64}$/;
 const SEMVER = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/;
 const TIMEOUT_VERIFICACAO_MS = 20_000;
+const TEMPO_LIMITE_INATIVIDADE_DOWNLOAD_MS = 90_000;
+const TAMANHO_BLOCO_HASH = 1024 * 1024;
 
 class ErroRespostaHttpAtualizacao extends Error {
   constructor(readonly status: number) {
@@ -35,17 +39,19 @@ class ErroRespostaHttpAtualizacao extends Error {
   }
 }
 
+// Falha sem resposta utilizável: erro de transporte ou página de bloqueio.
+class ErroRedeAtualizacao extends Error {
+  constructor(mensagem: string) {
+    super(mensagem);
+    this.name = 'ErroRedeAtualizacao';
+  }
+}
+
 function detalheTecnico(erro: unknown): string {
   if (!(erro instanceof Error)) return 'Erro sem detalhes técnicos disponíveis.';
   const causa = erro.cause;
   const codigoCausa = causa && typeof causa === 'object' && 'code' in causa && typeof causa.code === 'string' ? ` (${causa.code})` : '';
-  return `${erro.name}: ${erro.message}${codigoCausa}`.slice(0, 500);
-}
-
-function codigoCausa(erro: unknown): string | undefined {
-  if (!erro || typeof erro !== 'object' || !('cause' in erro)) return undefined;
-  const causa = erro.cause;
-  return causa && typeof causa === 'object' && 'code' in causa && typeof causa.code === 'string' ? causa.code : undefined;
+  return `${erro.name}: ${erro.message}${codigoCausa}`.replace(/https?:\/\/\S+/gi, '[endereço]').slice(0, 500);
 }
 
 function mensagemFalha(codigo: CodigoFalhaAtualizacao): string {
@@ -69,19 +75,21 @@ function mensagemFalha(codigo: CodigoFalhaAtualizacao): string {
   }[codigo];
 }
 
-export function normalizarFalhaAtualizacao(erro: unknown, etapa: EtapaFalhaAtualizacao, acaoSugerida?: AcaoAtualizacao): FalhaAtualizacao {
+export function normalizarFalhaAtualizacao(erro: unknown, etapa: EtapaFalhaAtualizacao, acaoSugerida?: AcaoAtualizacao, sinal?: AbortSignal): FalhaAtualizacao {
   const mensagem = erro instanceof Error ? erro.message : '';
   const mensagemNormalizada = mensagem.toLowerCase();
-  const causa = codigoCausa(erro);
+  const motivoAborto: unknown = sinal?.aborted ? sinal.reason : undefined;
+  const esgotouTempo = [erro, motivoAborto].some(item => item !== null && typeof item === 'object' && 'name' in item && item.name === 'TimeoutError');
   let codigo: CodigoFalhaAtualizacao = 'ERRO_INESPERADO';
-  if (erro instanceof ErroRespostaHttpAtualizacao) codigo = erro.status === 404 ? 'RECURSO_INDISPONIVEL' : 'SERVICO_INDISPONIVEL';
-  else if (erro instanceof Error && erro.name === 'TimeoutError') codigo = 'TEMPO_ESGOTADO';
-  else if (['ENOTFOUND', 'ECONNREFUSED', 'ECONNRESET', 'EHOSTUNREACH', 'ENETUNREACH', 'UND_ERR_CONNECT_TIMEOUT'].includes(causa ?? '') || mensagemNormalizada.includes('fetch failed')) codigo = 'REDE_INDISPONIVEL';
+  if (erro instanceof ErroRespostaHttpAtualizacao && erro.status === 407) codigo = 'REDE_INDISPONIVEL';
+  else if (erro instanceof ErroRespostaHttpAtualizacao) codigo = erro.status === 404 ? 'RECURSO_INDISPONIVEL' : 'SERVICO_INDISPONIVEL';
+  else if (esgotouTempo) codigo = 'TEMPO_ESGOTADO';
+  else if (erro instanceof ErroRedeAtualizacao || (etapa !== 'download' && mensagem.includes('net::ERR_'))) codigo = 'REDE_INDISPONIVEL';
   else if (mensagemNormalizada.includes('índice de atualização indisponível')) codigo = 'SERVICO_INDISPONIVEL';
   else if (mensagemNormalizada.includes('assinatura')) codigo = 'ASSINATURA_INVALIDA';
   else if (mensagemNormalizada.includes('artefato compatível')) codigo = 'PACOTE_INCOMPATIVEL';
-  else if (mensagemNormalizada.includes('manifesto') || mensagemNormalizada.includes('json')) codigo = 'RESPOSTA_INVALIDA';
   else if (mensagemNormalizada.includes('não corresponde ao manifesto')) codigo = 'INTEGRIDADE_INVALIDA';
+  else if (mensagemNormalizada.includes('manifesto') || mensagemNormalizada.includes('json')) codigo = 'RESPOSTA_INVALIDA';
   else if (mensagemNormalizada.includes('backup')) codigo = 'BACKUP_FALHOU';
   else if (mensagemNormalizada.includes('alterações não salvas')) codigo = 'ALTERACOES_PENDENTES';
   else if (mensagemNormalizada.includes('confirmação de fechamento')) codigo = 'CONFIRMACAO_EXPIRADA';
@@ -93,7 +101,27 @@ export function normalizarFalhaAtualizacao(erro: unknown, etapa: EtapaFalhaAtual
 }
 
 function calcularHash(caminho: string): string {
-  return createHash('sha256').update(fs.readFileSync(caminho)).digest('hex');
+  const hash = createHash('sha256');
+  const bloco = Buffer.alloc(TAMANHO_BLOCO_HASH);
+  const descritor = fs.openSync(caminho, 'r');
+  try {
+    let lidos = fs.readSync(descritor, bloco, 0, bloco.length, null);
+    while (lidos > 0) {
+      hash.update(bloco.subarray(0, lidos));
+      lidos = fs.readSync(descritor, bloco, 0, bloco.length, null);
+    }
+  } finally {
+    fs.closeSync(descritor);
+  }
+  return hash.digest('hex');
+}
+
+async function consultarIndice(url: string, sinal: AbortSignal): Promise<Response> {
+  const resposta = await buscarRedeExterna(url, { signal: sinal });
+  // O 404 do GitHub Pages também é HTML e continua sendo recurso indisponível.
+  if (resposta.status !== 404 && respostaPareceBloqueio(resposta)) throw new ErroRedeAtualizacao('Endereço bloqueado pela rede.');
+  if (!resposta.ok) throw new ErroRespostaHttpAtualizacao(resposta.status);
+  return resposta;
 }
 
 interface RegistroManifestoAssinado {
@@ -242,14 +270,12 @@ export class AtualizacaoService {
     if (!manual && this.verificadoEm && Date.now() - Date.parse(this.verificadoEm) < UM_DIA_EM_MS) return this.obterEstado();
     this.definirEstado('verificando');
     this.definirProgresso(5, 'verificando', 'Consultando atualizações disponíveis.');
+    const sinal = AbortSignal.timeout(TIMEOUT_VERIFICACAO_MS);
     try {
       const plataforma = plataformaAtual();
       const arquitetura = process.arch === 'arm64' ? 'arm64' : 'x64';
       const indiceUrl = `${URL_FEED}/${plataforma}-${arquitetura}.json`;
-      const sinal = AbortSignal.timeout(TIMEOUT_VERIFICACAO_MS);
-      const [manifestoResposta, assinaturaResposta] = await Promise.all([fetch(indiceUrl, { signal: sinal }), fetch(`${indiceUrl}.sig`, { signal: sinal })]);
-      if (!manifestoResposta.ok) throw new ErroRespostaHttpAtualizacao(manifestoResposta.status);
-      if (!assinaturaResposta.ok) throw new ErroRespostaHttpAtualizacao(assinaturaResposta.status);
+      const [manifestoResposta, assinaturaResposta] = await Promise.all([consultarIndice(indiceUrl, sinal), consultarIndice(`${indiceUrl}.sig`, sinal)]);
       this.definirProgresso(45, 'validando', 'Validando a atualização encontrada.');
       const manifestoBruto = await manifestoResposta.json() as unknown;
       const assinatura = (await assinaturaResposta.text()).trim();
@@ -278,7 +304,7 @@ export class AtualizacaoService {
       this.manifestoAssinado = manifestoAssinado;
       this.definirProgresso(100, 'validando', 'Atualização pronta para baixar.');
     } catch (erro) {
-      this.definirFalha(erro, 'verificacao', 'verificar');
+      this.definirFalha(erro, 'verificacao', 'verificar', sinal);
     }
     return this.obterEstado();
   }
@@ -287,30 +313,49 @@ export class AtualizacaoService {
     if ((this.estado !== 'disponivel' && !(this.estado === 'falhou' && this.falha?.acaoSugerida === 'baixar')) || !this.atualizacaoDisponivel) throw new Error('Não há atualização disponível para download.');
     this.definirEstado('baixando');
     this.definirProgresso(0, 'baixando', 'Iniciando download do pacote.');
+    const artefato = this.atualizacaoDisponivel.artefato;
+    const destino = path.join(this.diretorioAtualizacoes, artefato.nome);
+    const temporario = `${destino}.parcial`;
+    const inatividade = new AbortController();
+    let temporizadorInatividade: NodeJS.Timeout | undefined;
+    const reiniciarInatividade = () => {
+      clearTimeout(temporizadorInatividade);
+      temporizadorInatividade = setTimeout(() => inatividade.abort(new DOMException('Download sem receber dados.', 'TimeoutError')), TEMPO_LIMITE_INATIVIDADE_DOWNLOAD_MS);
+    };
     try {
-      const resposta = await fetch(this.atualizacaoDisponivel.artefato.url);
+      reiniciarInatividade();
+      const resposta = await buscarRedeExterna(artefato.url, { signal: inatividade.signal }).catch((erro: unknown) => {
+        throw new ErroRedeAtualizacao(erro instanceof Error ? erro.message : 'Falha de rede.');
+      });
       if (!resposta.ok) throw new ErroRespostaHttpAtualizacao(resposta.status);
       if (!resposta.body) throw new Error('Não foi possível baixar o instalador.');
-      const destinoDir = path.join(app.getPath('userData'), 'atualizacoes');
-      fs.mkdirSync(destinoDir, { recursive: true });
-      const destino = path.join(destinoDir, this.atualizacaoDisponivel.artefato.nome);
-      const temporario = `${destino}.parcial`;
-      const arquivo = fs.createWriteStream(temporario, { flags: 'w' });
+      fs.mkdirSync(this.diretorioAtualizacoes, { recursive: true });
       const hash = createHash('sha256');
       let recebido = 0;
+      let ultimoPercentual = 0;
+      const medidor = new Transform({
+        transform: (bytes: Buffer, _codificacao, concluir) => {
+          recebido += bytes.length;
+          if (recebido > artefato.tamanho) {
+            concluir(new Error('Arquivo baixado não corresponde ao manifesto.'));
+            return;
+          }
+          reiniciarInatividade();
+          hash.update(bytes);
+          const percentual = Math.round((recebido / artefato.tamanho) * 95);
+          if (percentual !== ultimoPercentual) {
+            ultimoPercentual = percentual;
+            this.definirProgresso(percentual, 'baixando', 'Baixando o pacote de atualização.');
+          }
+          concluir(null, bytes);
+        },
+      });
       const corpo = resposta.body as unknown as Parameters<typeof Readable.fromWeb>[0];
-      for await (const parte of Readable.fromWeb(corpo)) {
-        const bytes = Buffer.isBuffer(parte) ? parte : Buffer.from(parte);
-        recebido += bytes.length;
-        hash.update(bytes);
-        if (!arquivo.write(bytes)) await new Promise<void>(resolve => arquivo.once('drain', resolve));
-        this.definirProgresso(Math.min(95, Math.round((recebido / this.atualizacaoDisponivel.artefato.tamanho) * 95)), 'baixando', 'Baixando o pacote de atualização.');
-      }
-      await new Promise<void>((resolve, reject) => arquivo.end((erro?: Error | null) => erro ? reject(erro) : resolve()));
-      const artefato = this.atualizacaoDisponivel.artefato;
+      // O pipeline fecha o arquivo em caso de falha, o que permite removê-lo no Windows.
+      await pipeline(Readable.fromWeb(corpo), medidor, fs.createWriteStream(temporario, { flags: 'w' }), { signal: inatividade.signal });
+      clearTimeout(temporizadorInatividade);
       this.definirProgresso(96, 'validando', 'Validando a integridade do pacote.');
       if (recebido !== artefato.tamanho || hash.digest('hex') !== artefato.hashSha256) {
-        fs.rmSync(temporario, { force: true });
         throw new Error('Arquivo baixado não corresponde ao manifesto.');
       }
       fs.renameSync(temporario, destino);
@@ -319,9 +364,21 @@ export class AtualizacaoService {
       this.definirProgresso(100, 'validando', 'Pacote baixado e validado.');
       this.definirEstado('baixada');
     } catch (erro) {
-      this.definirFalha(erro, 'download', 'baixar');
+      this.definirFalha(erro, 'download', 'baixar', inatividade.signal);
+      inatividade.abort();
+      this.removerArquivoParcial(temporario);
+    } finally {
+      clearTimeout(temporizadorInatividade);
     }
     return this.obterEstado();
+  }
+
+  private removerArquivoParcial(caminho: string): void {
+    try {
+      fs.rmSync(caminho, { force: true });
+    } catch (erro) {
+      log.warn('Não foi possível remover o download parcial.', { mensagem: erro instanceof Error ? erro.message : 'Erro inesperado.' });
+    }
   }
 
   adiar(): EstadoAtualizacaoResposta {
@@ -535,8 +592,8 @@ export class AtualizacaoService {
     }
   }
 
-  private definirFalha(erro: unknown, etapa: EtapaFalhaAtualizacao, acaoSugerida?: AcaoAtualizacao): void {
-    const falha = normalizarFalhaAtualizacao(erro, etapa, acaoSugerida);
+  private definirFalha(erro: unknown, etapa: EtapaFalhaAtualizacao, acaoSugerida?: AcaoAtualizacao, sinal?: AbortSignal): void {
+    const falha = normalizarFalhaAtualizacao(erro, etapa, acaoSugerida, sinal);
     this.estado = 'falhou';
     this.falha = falha;
     log.warn('Falha na atualização.', { codigo: falha.codigo, etapa, detalheTecnico: falha.detalheTecnico });

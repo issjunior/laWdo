@@ -2,6 +2,8 @@ import { createHash, randomUUID } from 'node:crypto';
 import { configuracaoService } from './configuracao.service.js';
 import { obterImagemLaudoPorId, obterMiniaturasImagensLaudo } from './imagem-laudo.service.js';
 import { getLogger } from '../utils/logger.js';
+import { buscarRedeExterna, classificarErroRedeExterna, respostaPareceBloqueio } from '../utils/rede-externa.js';
+import type { FalhaRedeExterna } from '../utils/rede-externa.js';
 import { planejarExecucaoIa, recomporFragmentosPlanejadosIa } from '../../shared/ia-planejamento.js';
 import { calcularOrcamentoEntradaIa, listarModelosIa, obterModeloIa } from '../../shared/catalogos/modelos-ia.catalogo.js';
 import {
@@ -82,30 +84,22 @@ const URLS_PROVEDORES = {
 } as const;
 const TEMPO_LIMITE_REQUISICAO_IA_MS = 120_000;
 
-function obterCodigoErroRede(erro: unknown): string {
-  const codigos = new Set<string>();
-  let atual: unknown = erro;
+// 407 e página HTML vêm do proxy ou do bloqueio da rede, não do provedor.
+function obterCodigoBloqueioRede(resposta: Response): 'PROXY_AUTENTICACAO' | 'CONEXAO_RECUSADA' | null {
+  if (resposta.status === 407) return 'PROXY_AUTENTICACAO';
+  return respostaPareceBloqueio(resposta) ? 'CONEXAO_RECUSADA' : null;
+}
 
-  for (let nivel = 0; nivel < 4 && atual && typeof atual === 'object'; nivel += 1) {
-    if ('code' in atual && typeof atual.code === 'string') codigos.add(atual.code.toUpperCase());
-    atual = 'cause' in atual ? atual.cause : null;
-  }
+async function descartarCorpo(resposta: Response): Promise<void> {
+  await resposta.body?.cancel().catch(() => undefined);
+}
 
-  if ([...codigos].some(codigo => codigo === 'ENOTFOUND' || codigo === 'EAI_AGAIN')) return 'DNS_INDISPONIVEL';
-  if ([...codigos].some(codigo => ['ENETDOWN', 'ENETUNREACH', 'EHOSTUNREACH'].includes(codigo))) return 'REDE_INDISPONIVEL';
-  if ([...codigos].some(codigo => codigo === 'ECONNREFUSED')) return 'CONEXAO_RECUSADA';
-  if ([...codigos].some(codigo => ['ECONNRESET', 'EPIPE', 'UND_ERR_SOCKET'].includes(codigo))) return 'CONEXAO_INTERROMPIDA';
-  if ([...codigos].some(codigo => codigo === 'ETIMEDOUT' || codigo === 'UND_ERR_CONNECT_TIMEOUT')) return 'TIMEOUT';
-  if ([...codigos].some(codigo => (
-    codigo.startsWith('ERR_TLS_')
-    || codigo.startsWith('CERT_')
-    || codigo.includes('CERTIFICATE')
-    || codigo === 'DEPTH_ZERO_SELF_SIGNED_CERT'
-    || codigo === 'SELF_SIGNED_CERT_IN_CHAIN'
-    || codigo === 'UNABLE_TO_VERIFY_LEAF_SIGNATURE'
-  ))) return 'CERTIFICADO_TLS_INVALIDO';
+function registrarFalhaRede(provedor: 'groq' | 'gemini', falha: FalhaRedeExterna): void {
+  log.warn('Falha de rede ao acessar o provedor de IA', { provedor, codigo: falha.codigoChromium ?? falha.codigo });
+}
 
-  return 'SEM_CONEXAO';
+function atrasoExponencial(tentativa: number): number {
+  return Math.min(1_000 * (2 ** tentativa) + Math.floor(Math.random() * 250), 30_000);
 }
 
 async function obterCodigoRespostaRecusada(resposta: Response): Promise<string> {
@@ -143,7 +137,7 @@ function atrasoRetry(resposta: Response, tentativa: number): number {
   const retryAfter = resposta.headers.get('retry-after');
   const segundos = retryAfter ? Number(retryAfter) : Number.NaN;
   if (Number.isFinite(segundos) && segundos >= 0) return Math.min(segundos * 1_000, 30_000);
-  return Math.min(1_000 * (2 ** tentativa) + Math.floor(Math.random() * 250), 30_000);
+  return atrasoExponencial(tentativa);
 }
 
 function esperarComCancelamento(ms: number, signal: AbortSignal): Promise<void> {
@@ -546,8 +540,9 @@ export class IaExecucaoService {
     try {
       let resposta: Response;
       try {
-        resposta = await fetch(URLS_PROVEDORES[provedor], {
+        resposta = await buscarRedeExterna(URLS_PROVEDORES[provedor], {
           method: 'POST',
+          redirect: 'error',
           headers: {
             Authorization: `Bearer ${chave}`,
             'Content-Type': 'application/json',
@@ -562,7 +557,14 @@ export class IaExecucaoService {
         });
       } catch (erro: unknown) {
         if (abortador.signal.aborted) throw new Error(esgotouTempo ? 'TIMEOUT' : 'CANCELADO');
-        throw new Error(obterCodigoErroRede(erro));
+        const falha = classificarErroRedeExterna(erro);
+        registrarFalhaRede(provedor, falha);
+        throw new Error(falha.codigo);
+      }
+      const bloqueio = obterCodigoBloqueioRede(resposta);
+      if (bloqueio) {
+        await descartarCorpo(resposta);
+        throw new Error(bloqueio);
       }
       if (!resposta.ok) throw new Error(await obterCodigoRespostaRecusada(resposta));
 
@@ -570,6 +572,7 @@ export class IaExecucaoService {
       try {
         corpo = await resposta.json();
       } catch {
+        if (abortador.signal.aborted) throw new Error(esgotouTempo ? 'TIMEOUT' : 'CANCELADO');
         throw new Error('RESPOSTA_INVALIDA');
       }
       const escolhas = corpo && typeof corpo === 'object' ? (corpo as { choices?: unknown }).choices : null;
@@ -711,6 +714,7 @@ export class IaExecucaoService {
       abortador.abort();
     }, TEMPO_LIMITE_REQUISICAO_IA_MS);
 
+    const corpoSerializado = JSON.stringify(corpo);
     try {
       let resposta: Response | null = null;
       let tentativaFinal = 0;
@@ -718,27 +722,39 @@ export class IaExecucaoService {
         tentativaFinal = tentativa + 1;
         if (this.operacoesCanceladas.has(operationId)) throw new Error('CANCELADO');
         try {
-          resposta = await fetch(URLS_PROVEDORES[provedor], {
+          resposta = await buscarRedeExterna(URLS_PROVEDORES[provedor], {
             method: 'POST',
+            redirect: 'error',
             signal: abortador.signal,
             headers: { Authorization: `Bearer ${chave}`, 'Content-Type': 'application/json' },
-            body: JSON.stringify(corpo),
+            body: corpoSerializado,
           });
-          const retryable = resposta.status === 408 || resposta.status === 429 || resposta.status >= 500;
-          if (resposta.ok || !retryable || tentativa === 2) break;
-          if (resposta.status === 429) {
-            const { limite } = await interpretarLimiteProvedor(provedor, resposta);
-            const espera = limite.tentarNovamenteEm === undefined ? null : limite.tentarNovamenteEm - Date.now();
-            if (espera === null || espera > 3_000) break;
-            await esperarComCancelamento(Math.max(0, espera), abortador.signal);
-            continue;
-          }
-          await esperarComCancelamento(atrasoRetry(resposta, tentativa), abortador.signal);
-        } catch {
-          if (abortador.signal.aborted) throw new Error(esgotouTempo ? 'TIMEOUT' : 'CANCELADO');
-          if (tentativa === 2) throw new Error('SEM_CONEXAO');
-          await esperarComCancelamento(Math.min(1_000 * (2 ** tentativa) + Math.floor(Math.random() * 250), 30_000), abortador.signal);
+        } catch (erro: unknown) {
+          if (abortador.signal.aborted) throw erro;
+          const falha = classificarErroRedeExterna(erro);
+          registrarFalhaRede(provedor, falha);
+          if (!falha.transitorio || tentativa === 2) throw new Error(falha.codigo);
+          await esperarComCancelamento(atrasoExponencial(tentativa), abortador.signal);
+          continue;
         }
+        const bloqueio = obterCodigoBloqueioRede(resposta);
+        if (bloqueio) {
+          await descartarCorpo(resposta);
+          log.warn('Resposta do provedor de IA substituída pela rede', { provedor, codigo: bloqueio, status: resposta.status });
+          throw new Error(bloqueio);
+        }
+        const retryable = resposta.status === 408 || resposta.status === 429 || resposta.status >= 500;
+        if (resposta.ok || !retryable || tentativa === 2) break;
+        if (resposta.status === 429) {
+          const { limite } = await interpretarLimiteProvedor(provedor, resposta);
+          const espera = limite.tentarNovamenteEm === undefined ? null : limite.tentarNovamenteEm - Date.now();
+          if (espera === null || espera > 3_000) break;
+          await descartarCorpo(resposta);
+          await esperarComCancelamento(Math.max(0, espera), abortador.signal);
+          continue;
+        }
+        await descartarCorpo(resposta);
+        await esperarComCancelamento(atrasoRetry(resposta, tentativa), abortador.signal);
       }
       if (!resposta?.ok) {
         const status = resposta?.status;
@@ -779,7 +795,21 @@ export class IaExecucaoService {
         });
         throw new Error(`PROVEDOR_INDISPONIVEL:${status ?? 'sem_status'}`);
       }
-      return resposta;
+      // O corpo é lido aqui para continuar coberto pelo tempo limite e pelo cancelamento:
+      // o Chromium não encerra sozinho uma resposta travada.
+      let conteudo: ArrayBuffer;
+      try {
+        conteudo = await resposta.arrayBuffer();
+      } catch (erro: unknown) {
+        if (abortador.signal.aborted) throw erro;
+        const falha = classificarErroRedeExterna(erro);
+        registrarFalhaRede(provedor, falha);
+        throw new Error(falha.codigo);
+      }
+      return new Response(conteudo, { status: resposta.status, headers: resposta.headers });
+    } catch (erro: unknown) {
+      if (abortador.signal.aborted) throw new Error(esgotouTempo ? 'TIMEOUT' : 'CANCELADO');
+      throw erro;
     } finally {
       clearTimeout(timeout);
       this.abortadores.delete(operationId);

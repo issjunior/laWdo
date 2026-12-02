@@ -8,6 +8,11 @@ const fetchMock = vi.fn()
 const logInfoMock = vi.fn()
 const logWarnMock = vi.fn()
 
+vi.mock('../../main/utils/rede-externa.js', async importarOriginal => ({
+  ...await importarOriginal<typeof import('../../main/utils/rede-externa')>(),
+  buscarRedeExterna: (...args: unknown[]) => fetchMock(...args),
+}))
+
 vi.mock('../../main/services/configuracao.service.js', () => ({
   configuracaoService: {
     obter: (...args: unknown[]) => configuracaoObterMock(...args),
@@ -93,7 +98,6 @@ describe('ia-execucao.service — descrição de imagem', () => {
     fetchMock.mockReset()
     logInfoMock.mockReset()
     logWarnMock.mockReset()
-    vi.stubGlobal('fetch', fetchMock)
     obterMiniaturasImagensLaudoMock.mockResolvedValue([criarMiniatura()])
 
     configuracaoObterMock.mockImplementation(async (chave: string) => {
@@ -285,7 +289,7 @@ describe('ia-execucao.service — descrição de imagem', () => {
   })
 
   it('interpreta RetryInfo e QuotaFailure do Gemini sem supor quando a cota será renovada', async () => {
-    fetchMock.mockResolvedValue(new Response(JSON.stringify({
+    fetchMock.mockImplementation(async () => new Response(JSON.stringify({
       error: {
         status: 'RESOURCE_EXHAUSTED',
         details: [
@@ -948,5 +952,110 @@ describe('ia-execucao.service — descrição de imagem', () => {
     }))
 
     await expect(new IaExecucaoService().testarConexao()).rejects.toThrow('RESPOSTA_INVALIDA')
+  })
+})
+
+describe('ia-execucao.service — falhas da rede', () => {
+  const paginaHtml = (status: number) => new Response('<html>bloqueado</html>', { status, headers: { 'Content-Type': 'text/html; charset=utf-8' } })
+  const respostaResumo = () => new Response(JSON.stringify({
+    choices: [{ message: { content: '{"fragmentos":[{"id":"texto-0","texto":"Resumo."}]}' } }],
+  }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+  const cenarios = [
+    ['proxy sem autenticação', () => new Response('', { status: 407 }), 'PROXY_AUTENTICACAO'],
+    ['página de bloqueio com HTTP 403', () => paginaHtml(403), 'CONEXAO_RECUSADA'],
+    ['página de bloqueio com HTTP 200', () => paginaHtml(200), 'CONEXAO_RECUSADA'],
+  ] as const
+
+  beforeEach(() => {
+    fetchMock.mockReset()
+    logWarnMock.mockReset()
+    configuracaoObterMock.mockReset()
+    configuracaoObterMock.mockImplementation(async (chave: string) => {
+      const configuracoes: Record<string, string> = {
+        provedor_ia: 'gemini',
+        api_key_gemini: 'chave-teste',
+        modelo_gemini_padrao: 'gemini-2.5-flash',
+      }
+      return configuracoes[chave] ?? null
+    })
+  })
+
+  it.each(cenarios)('classifica %s no teste de conexão', async (_cenario, criarResposta, codigo) => {
+    fetchMock.mockResolvedValue(criarResposta())
+
+    await expect(new IaExecucaoService().testarConexao()).rejects.toThrow(codigo)
+  })
+
+  it.each(cenarios)('classifica %s na execução sem nova tentativa', async (_cenario, criarResposta, codigo) => {
+    fetchMock.mockResolvedValue(criarResposta())
+
+    await expect(new IaExecucaoService().executar(solicitacaoTexto)).rejects.toThrow(codigo)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('recusa redirecionamento e envia com tempo limite', async () => {
+    fetchMock.mockResolvedValue(respostaResumo())
+
+    await new IaExecucaoService().executar(solicitacaoTexto)
+
+    expect(fetchMock).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ redirect: 'error', signal: expect.any(AbortSignal) }))
+  })
+
+  it.each([
+    ['net::ERR_CERT_AUTHORITY_INVALID', 'CERTIFICADO_TLS_INVALIDO'],
+    ['net::ERR_PROXY_CONNECTION_FAILED', 'CONEXAO_RECUSADA'],
+    ['net::ERR_NAME_NOT_RESOLVED', 'DNS_INDISPONIVEL'],
+  ])('falha na primeira tentativa em erro definitivo %s', async (mensagem, codigo) => {
+    fetchMock.mockRejectedValue(new Error(mensagem))
+
+    await expect(new IaExecucaoService().executar(solicitacaoTexto)).rejects.toThrow(codigo)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(logWarnMock).toHaveBeenCalledWith(
+      'Falha de rede ao acessar o provedor de IA',
+      { provedor: 'gemini', codigo: mensagem.replace('net::', '') },
+    )
+    expect(JSON.stringify(logWarnMock.mock.calls)).not.toContain('chave-teste')
+  })
+
+  it('repete erro transitório três vezes e informa o código classificado', async () => {
+    vi.useFakeTimers()
+    try {
+      fetchMock.mockRejectedValue(new Error('net::ERR_CONNECTION_RESET'))
+      const falha = expect(new IaExecucaoService().executar(solicitacaoTexto)).rejects.toThrow('CONEXAO_INTERROMPIDA')
+
+      await vi.advanceTimersByTimeAsync(10_000)
+
+      await falha
+      expect(fetchMock).toHaveBeenCalledTimes(3)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('cancela o corpo recusado antes de tentar novamente', async () => {
+    const cancelar = vi.fn(() => { expect(fetchMock).toHaveBeenCalledTimes(1) })
+    fetchMock
+      .mockResolvedValueOnce(new Response(new ReadableStream({ cancel: cancelar }), { status: 503, headers: { 'retry-after': '0' } }))
+      .mockResolvedValueOnce(respostaResumo())
+
+    const resposta = await new IaExecucaoService().executar(solicitacaoTexto)
+
+    expect(resposta.fragmentos[0].texto).toBe('Resumo.')
+    expect(cancelar).toHaveBeenCalledTimes(1)
+  })
+
+  it('mantém o cancelamento ativo enquanto o corpo da resposta não chega', async () => {
+    fetchMock.mockImplementation(async (_url: string, opcoes: RequestInit) => new Response(new ReadableStream({
+      start(controlador) {
+        opcoes.signal?.addEventListener('abort', () => controlador.error(new Error('net::ERR_FAILED')))
+      },
+    }), { status: 200 }))
+    const servico = new IaExecucaoService()
+    const execucao = servico.executar(solicitacaoTexto)
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
+
+    servico.cancelar(solicitacaoTexto.operationId)
+
+    await expect(execucao).rejects.toThrow('CANCELADO')
   })
 })
