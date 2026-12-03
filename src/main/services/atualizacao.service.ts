@@ -20,7 +20,7 @@ import type {
   ProgressoAtualizacao,
 } from '../../shared/atualizacao/atualizacao.types.js';
 import { getLogger } from '../utils/logger.js';
-import { buscarRedeExterna, respostaPareceBloqueio } from '../utils/rede-externa.js';
+import { buscarRedeExterna, ErroAutenticacaoProxy, respostaPareceBloqueio } from '../utils/rede-externa.js';
 import { recuperacaoAtualizacaoService } from './recuperacao-atualizacao.service.js';
 
 const log = getLogger('atualizacao');
@@ -57,6 +57,7 @@ function detalheTecnico(erro: unknown): string {
 function mensagemFalha(codigo: CodigoFalhaAtualizacao): string {
   return {
     REDE_INDISPONIVEL: 'O laWdo não conseguiu acessar o servidor de atualizações. A conexão pode estar indisponível ou o endereço pode estar bloqueado pela rede.',
+    PROXY_AUTENTICACAO: 'A rede exige autenticação no proxy. Informe o usuário e a senha do proxy em Backup > Google Drive ou procure o suporte de TI.',
     TEMPO_ESGOTADO: 'O servidor de atualizações não respondeu no tempo esperado. Tente novamente mais tarde.',
     SERVICO_INDISPONIVEL: 'O serviço de atualizações está indisponível no momento. Tente novamente mais tarde.',
     RECURSO_INDISPONIVEL: 'O arquivo de atualização não está disponível no servidor.',
@@ -81,7 +82,7 @@ export function normalizarFalhaAtualizacao(erro: unknown, etapa: EtapaFalhaAtual
   const motivoAborto: unknown = sinal?.aborted ? sinal.reason : undefined;
   const esgotouTempo = [erro, motivoAborto].some(item => item !== null && typeof item === 'object' && 'name' in item && item.name === 'TimeoutError');
   let codigo: CodigoFalhaAtualizacao = 'ERRO_INESPERADO';
-  if (erro instanceof ErroRespostaHttpAtualizacao && erro.status === 407) codigo = 'REDE_INDISPONIVEL';
+  if (erro instanceof ErroAutenticacaoProxy || (erro instanceof ErroRespostaHttpAtualizacao && erro.status === 407)) codigo = 'PROXY_AUTENTICACAO';
   else if (erro instanceof ErroRespostaHttpAtualizacao) codigo = erro.status === 404 ? 'RECURSO_INDISPONIVEL' : 'SERVICO_INDISPONIVEL';
   else if (esgotouTempo) codigo = 'TEMPO_ESGOTADO';
   else if (erro instanceof ErroRedeAtualizacao || (etapa !== 'download' && mensagem.includes('net::ERR_'))) codigo = 'REDE_INDISPONIVEL';
@@ -118,6 +119,7 @@ function calcularHash(caminho: string): string {
 
 async function consultarIndice(url: string, sinal: AbortSignal): Promise<Response> {
   const resposta = await buscarRedeExterna(url, { signal: sinal });
+  if (resposta.status === 407) throw new ErroRespostaHttpAtualizacao(407);
   // O 404 do GitHub Pages também é HTML e continua sendo recurso indisponível.
   if (resposta.status !== 404 && respostaPareceBloqueio(resposta)) throw new ErroRedeAtualizacao('Endereço bloqueado pela rede.');
   if (!resposta.ok) throw new ErroRespostaHttpAtualizacao(resposta.status);
@@ -325,6 +327,7 @@ export class AtualizacaoService {
     try {
       reiniciarInatividade();
       const resposta = await buscarRedeExterna(artefato.url, { signal: inatividade.signal }).catch((erro: unknown) => {
+        if (erro instanceof ErroAutenticacaoProxy) throw erro;
         throw new ErroRedeAtualizacao(erro instanceof Error ? erro.message : 'Falha de rede.');
       });
       if (!resposta.ok) throw new ErroRespostaHttpAtualizacao(resposta.status);

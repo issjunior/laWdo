@@ -22,6 +22,7 @@ import {
   Copy,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { useNavigate } from 'react-router';
 import type { EstadoAtualizacaoResposta } from '@shared/atualizacao/atualizacao.types';
 import type { EstadoCapturaLogs } from '@shared/captura-logs/contratos';
 
@@ -76,6 +77,7 @@ export const Header: React.FC<HeaderProps> = ({ currentUser }) => {
   const [atualizacao, setAtualizacao] = useState<EstadoAtualizacaoResposta | null>(null);
   const [falhaAppInfo, setFalhaAppInfo] = useState(false);
   const [informacoesAbertas, setInformacoesAbertas] = useState(false);
+  const navigate = useNavigate();
   const [acaoAtualizacao, setAcaoAtualizacao] = useState<'verificar' | 'baixar' | 'adiar' | 'instalar' | 'agendar' | 'mostrar' | null>(null);
   const [confirmacaoInstalacaoAberta, setConfirmacaoInstalacaoAberta] = useState(false);
   const [capturaLogs, setCapturaLogs] = useState<EstadoCapturaLogs>({ ativa: null });
@@ -482,6 +484,11 @@ export const Header: React.FC<HeaderProps> = ({ currentUser }) => {
                     <Button size="sm" variant="outline" className="w-full" onClick={() => void executarAcaoAtualizacao('verificar')} disabled={acaoAtualizacao !== null || atualizacao?.estado === 'baixando'}>
                       <RefreshCw className={`mr-1.5 h-3.5 w-3.5 ${acaoAtualizacao === 'verificar' ? 'animate-spin' : ''}`} /> Verificar atualizações
                     </Button>
+                    {falhaAtualizacao?.codigo === 'PROXY_AUTENTICACAO' && (
+                      <Button size="sm" variant="outline" className="w-full" onClick={() => { setInformacoesAbertas(false); navigate('/backup?aba=google-drive'); }}>
+                        Informar credenciais do proxy
+                      </Button>
+                    )}
                     {falhaAtualizacao?.acaoSugerida === 'baixar' && (
                       <Button size="sm" className="w-full" onClick={() => void executarAcaoAtualizacao('baixar')} disabled={acaoAtualizacao !== null}>
                         <Download className="mr-1.5 h-3.5 w-3.5" /> Tentar baixar novamente

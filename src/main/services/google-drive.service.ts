@@ -15,6 +15,7 @@ import { executeNonQuery, executeQuery, withTransaction } from '../database/sqli
 import { getLogger } from '../utils/logger.js';
 import { safeStorageService } from './safe-storage.service.js';
 import { CLIENT_ID_GOOGLE_DRIVE, obterSegredoClienteGoogleDrive } from './google-drive-oauth.service.js';
+import { buscarComDesafioProxy } from '../utils/rede-externa.js';
 import type { PacoteLaudo } from '../../shared/types/laudo-bkp.types.js';
 import type { CopiaGoogleDrive, EstadoGoogleDrive, LaudoElegivelGoogleDrive, ResumoGoogleDrive } from '../../shared/types/google-drive.types.js';
 
@@ -39,7 +40,7 @@ const ESPERA_MAXIMA_RECUPERACAO_MS = 30_000;
 // A pilha de rede do Chromium respeita o proxy e os certificados confiáveis do sistema, como o navegador.
 // O fetch do Node ignora ambos e falha em redes com proxy corporativo ou inspeção TLS.
 function fetchGoogle(url: string | URL, init?: RequestInit): Promise<Response> {
-  return session.defaultSession.fetch(String(url), init);
+  return buscarComDesafioProxy(session.defaultSession, String(url), init ?? {});
 }
 
 let chavesPublicasGoogle: ReturnType<typeof createRemoteJWKSet> | undefined;

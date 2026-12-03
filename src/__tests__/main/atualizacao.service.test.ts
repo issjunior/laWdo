@@ -133,7 +133,6 @@ describe('AtualizacaoService', () => {
   it.each([
     ['HTML com HTTP 200', 200],
     ['HTML com HTTP 403', 403],
-    ['proxy sem autenticação', 407],
   ])('trata manifesto substituído pela rede (%s) como rede indisponível', async (_cenario, status) => {
     mocks.buscar.mockImplementation(async () => new Response('<html>bloqueado</html>', { status, headers: { 'Content-Type': 'text/html' } }));
     const service = new AtualizacaoService();
@@ -141,6 +140,15 @@ describe('AtualizacaoService', () => {
     const estado = await service.verificar(true);
 
     expect(estado.falha?.codigo).toBe('REDE_INDISPONIVEL');
+  });
+
+  it('trata HTTP 407 como proxy que exige autenticação, mesmo com corpo HTML', async () => {
+    mocks.buscar.mockImplementation(async () => new Response('<html>proxy</html>', { status: 407, headers: { 'Content-Type': 'text/html' } }));
+    const service = new AtualizacaoService();
+
+    const estado = await service.verificar(true);
+
+    expect(estado.falha).toMatchObject({ codigo: 'PROXY_AUTENTICACAO', etapa: 'verificacao' });
   });
 
   it.each([

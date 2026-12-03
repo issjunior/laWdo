@@ -273,7 +273,7 @@ const obterMensagemErroIa = (erro: unknown): string => {
     CONEXAO_RECUSADA: 'A conexão com o provedor de IA foi recusada ou bloqueada. Verifique o proxy, o firewall ou um bloqueio da rede.',
     CONEXAO_INTERROMPIDA: 'A comunicação com o provedor de IA foi interrompida antes da resposta. Tente novamente.',
     CERTIFICADO_TLS_INVALIDO: 'Não foi possível validar o certificado de segurança do provedor de IA. Confira a data do computador e a inspeção HTTPS da rede.',
-    PROXY_AUTENTICACAO: 'O proxy da rede exige autenticação. Confirme se o Windows está autenticado na rede ou procure o suporte de TI.',
+    PROXY_AUTENTICACAO: 'O proxy da rede exige autenticação. Informe as credenciais do proxy em Backup > Google Drive ou procure o suporte de TI.',
     LIMITE_REQUISICOES: 'O provedor respondeu HTTP 429. Verifique o aviso para os detalhes informados.',
     TIMEOUT: 'A IA demorou mais que o esperado para responder. Tente novamente ou reduza o escopo.',
     PROVEDOR_INDISPONIVEL: 'O provedor de IA está temporariamente indisponível. Tente novamente em alguns instantes.',

@@ -12,7 +12,8 @@ function ehCredencialPrivada(chave: string): boolean {
     || chave.startsWith('gdl_login_')
     || chave.startsWith('gdl_senha_')
     || chave.startsWith('gdl_cpf_usuario_')
-    || chave.startsWith('api_key_');
+    || chave.startsWith('api_key_')
+    || chave.startsWith('proxy_');
 }
 
 /**

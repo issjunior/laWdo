@@ -28,6 +28,7 @@ import { registerCategoriaPecaHandlers } from './handlers/categoria-peca.handler
 import { registerRegraWizardHandlers } from './handlers/regra-wizard.handlers.js';
 import { registerGdlHandlers } from './handlers/gdl.handlers.js';
 import { registerDashboardHandlers } from './handlers/dashboard.handlers.js';
+import { registerRedeHandlers } from './handlers/rede.handlers.js';
 import { registerAtualizacaoHandlers } from './handlers/atualizacao.handlers.js';
 import { registerDesempenhoHandlers } from './handlers/desempenho.handlers.js';
 import { registerCapturaLogsHandlers } from './handlers/captura-logs.handlers.js';
@@ -104,6 +105,7 @@ export const registerIpcHandlers = (options: {
   registerRegraWizardHandlers();
   registerGdlHandlers();
   registerDashboardHandlers();
+  registerRedeHandlers();
   registerAtualizacaoHandlers();
   registerProjetilHandlers();
   registrarCorretorHandlers();

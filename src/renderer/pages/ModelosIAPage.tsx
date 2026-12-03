@@ -176,7 +176,7 @@ const obterMensagemErroConexaoIa = (erro: string | undefined, provedor: string):
     },
     PROXY_AUTENTICACAO: {
       titulo: 'Proxy exige autenticação',
-      mensagem: `O proxy da rede não autorizou o acesso ao ${provedor}. Confirme se o Windows está autenticado na rede ou procure o suporte de TI.`,
+      mensagem: `O proxy da rede não autorizou o acesso ao ${provedor}. Informe as credenciais do proxy em Backup > Google Drive ou procure o suporte de TI.`,
     },
     SEM_CONEXAO: {
       titulo: 'Não foi possível acessar o provedor',

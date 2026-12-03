@@ -65,6 +65,7 @@ export type EtapaFalhaAtualizacao = 'verificacao' | 'download' | 'validacao' | '
 export type AcaoAtualizacao = 'verificar' | 'baixar' | 'instalar' | 'agendar';
 export type CodigoFalhaAtualizacao =
   | 'REDE_INDISPONIVEL'
+  | 'PROXY_AUTENTICACAO'
   | 'TEMPO_ESGOTADO'
   | 'SERVICO_INDISPONIVEL'
   | 'RECURSO_INDISPONIVEL'

@@ -265,6 +265,13 @@ export interface IpcAPI {
     salvar: (chave: string, valor: string, tipo?: string, descricao?: string) => Promise<UserResponse>;
   };
 
+  // Rede
+  rede: {
+    estadoProxy: () => Promise<UserResponse>;
+    salvarCredenciaisProxy: (usuario: string, senha: string) => Promise<UserResponse>;
+    removerCredenciaisProxy: () => Promise<UserResponse>;
+  };
+
   // GDL
   gdl: ApiCredenciaisGdl & {
     obterEstadoCredenciais: (ambiente: 'producao' | 'homologacao') => Promise<RespostaGdl<{ configuradas: boolean; cpfValido: boolean }>>;
@@ -626,6 +633,9 @@ const ALLOWED_CHANNELS = new Set([
   'tipo-exame:findAllSemFiltroStatus',
   'configuracao:obter',
   'configuracao:salvar',
+  'rede:estado-proxy',
+  'rede:salvar-credenciais-proxy',
+  'rede:remover-credenciais-proxy',
 
   // GDL
   'gdl:excluir-credenciais',
@@ -1636,6 +1646,12 @@ contextBridge.exposeInMainWorld('ipcAPI', {
       }
       return invocarComDiagnostico('configuracao:salvar', chave.trim(), valor, tipo, descricao);
     },
+  },
+
+  rede: {
+    estadoProxy: () => invocarComDiagnostico('rede:estado-proxy'),
+    salvarCredenciaisProxy: (usuario: string, senha: string) => invocarComDiagnostico('rede:salvar-credenciais-proxy', { usuario, senha }),
+    removerCredenciaisProxy: () => invocarComDiagnostico('rede:remover-credenciais-proxy'),
   },
 
   gdl: {
