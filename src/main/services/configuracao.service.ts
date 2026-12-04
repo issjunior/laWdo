@@ -66,6 +66,10 @@ class ConfiguracaoService {
     notificarAvisosGdlAlterados(true);
   }
 
+  async excluirCredenciaisProxy(): Promise<void> {
+    await executeNonQuery('DELETE FROM configuracoes WHERE chave IN (?, ?)', ['proxy_usuario', 'proxy_senha']);
+  }
+
   /**
    * Obter valor de uma configuração pela chave.
    * Descriptografa automaticamente se o tipo for 'senha' ou 'api_key'.

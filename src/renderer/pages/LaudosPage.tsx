@@ -1,4 +1,4 @@
-import { normalizarCodigoExame } from '@shared/gdl/natureza-exame';
+import { codigoExameParaFormulario, normalizarCodigoExame } from '@shared/gdl/natureza-exame';
 import { ImportarBkpLaudo } from '@/components/laudo/ImportarBkpLaudo';
 import { EnviarCopiaGoogleDriveDialog } from '@/components/google-drive/EnviarCopiaGoogleDriveDialog';
 import { permiteEdicaoCampo } from '@/lib/politica-edicao-conteudo';
@@ -46,6 +46,7 @@ import {
 } from '@/components/editor/TinyMceEditor';
 import { DialogoAplicarRespostaIa } from '@/components/ai/DialogoAplicarRespostaIa';
 import { AssistenteIaPanel, type ChatMessage } from '@/components/ai/AssistenteIaPanel';
+import { MENSAGEM_PROXY_AUTENTICACAO } from '@shared/types/rede.types';
 import { PainelIaErrorBoundary } from '@/components/ai/PainelIaErrorBoundary';
 import { criarChaveMemoriaConsultaIa, localizarEvidenciasConsultaIa, serializarBlocosContextoIa } from '@/lib/ia-consulta-contexto';
 import { tabelaMarkdownParaHtmlSeguro } from '@/lib/ia-resposta-formatada';
@@ -273,7 +274,7 @@ const obterMensagemErroIa = (erro: unknown): string => {
     CONEXAO_RECUSADA: 'A conexão com o provedor de IA foi recusada ou bloqueada. Verifique o proxy, o firewall ou um bloqueio da rede.',
     CONEXAO_INTERROMPIDA: 'A comunicação com o provedor de IA foi interrompida antes da resposta. Tente novamente.',
     CERTIFICADO_TLS_INVALIDO: 'Não foi possível validar o certificado de segurança do provedor de IA. Confira a data do computador e a inspeção HTTPS da rede.',
-    PROXY_AUTENTICACAO: 'O proxy da rede exige autenticação. Confirme se o Windows está autenticado na rede ou procure o suporte de TI.',
+    PROXY_AUTENTICACAO: MENSAGEM_PROXY_AUTENTICACAO,
     LIMITE_REQUISICOES: 'O provedor respondeu HTTP 429. Verifique o aviso para os detalhes informados.',
     TIMEOUT: 'A IA demorou mais que o esperado para responder. Tente novamente ou reduza o escopo.',
     PROVEDOR_INDISPONIVEL: 'O provedor de IA está temporariamente indisponível. Tente novamente em alguns instantes.',
@@ -692,7 +693,7 @@ export const LaudosPage: React.FC = () => {
   const avisosFalhaPlaceholdersRef = useRef<Set<string>>(new Set());
   const exameToggles = useMemo<ExamToggle[] | undefined>(() => {
     if (!editando?.tipo_exame_codigo) return undefined;
-    const codigo = editando.tipo_exame_codigo === 'B601' ? 'B-601' : editando.tipo_exame_codigo;
+    const codigo = codigoExameParaFormulario(editando.tipo_exame_codigo);
     const allToggles = EXAM_TOGGLES[codigo];
     if (!allToggles) return undefined;
     if (codigo === 'B-601') return allToggles;
@@ -2677,7 +2678,7 @@ export const LaudosPage: React.FC = () => {
       ...secao,
       titulo: normalizarTituloSecao(secao.titulo),
     })));
-    const codigo = laudo.tipo_exame_codigo === 'B601' ? 'B-601' : laudo.tipo_exame_codigo;
+    const codigo = codigoExameParaFormulario(laudo.tipo_exame_codigo ?? '');
     if (codigo) {
       setCategoriaExameId(`cat-exam-${codigo}`);
       setExameMenuStructure(EXAM_MENU_REGISTRY[codigo]);
@@ -2717,7 +2718,7 @@ export const LaudosPage: React.FC = () => {
       if (rRep.data.campos_especificos) {
         const parsed: unknown = JSON.parse(rRep.data.campos_especificos);
         setExameCamposEspecificos(isRecord(parsed)
-          ? (['B-601', 'B601'].includes(laudo.tipo_exame_codigo || '') && isRecord(parsed.b601) ? parsed.b601 : isRecord(parsed.b602) ? parsed.b602 : parsed)
+          ? (codigo === 'B-601' && isRecord(parsed.b601) ? parsed.b601 : isRecord(parsed.b602) ? parsed.b602 : isRecord(parsed.i801) ? parsed.i801 : parsed)
           : undefined);
       } else {
         setExameCamposEspecificos(undefined);

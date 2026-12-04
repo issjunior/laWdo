@@ -66,6 +66,24 @@ describe('RecuperacaoAtualizacaoService', () => {
     expect(fs.existsSync(path.join(diretorio, 'recuperacao-atualizacao-pendente.json'))).toBe(false);
   });
 
+  it('informa quantos arquivos já foram copiados', async () => {
+    const diretorio = fs.mkdtempSync(path.join(os.tmpdir(), 'lawdo-recuperacao-atualizacao-'));
+    diretorios.push(diretorio);
+    const banco = path.join(diretorio, 'laudopericial.db');
+    await criarBanco(banco);
+    fs.mkdirSync(path.join(diretorio, 'imagens', 'laudos'), { recursive: true });
+    fs.mkdirSync(path.join(diretorio, 'gdl'), { recursive: true });
+    fs.writeFileSync(path.join(diretorio, 'imagens', 'laudos', 'foto.png'), 'imagem');
+    fs.writeFileSync(path.join(diretorio, 'gdl', 'cache.json'), 'cache');
+    criarBackupConsistenteMock.mockImplementation(async (destino: string) => fs.copyFileSync(banco, destino));
+    const progresso: Array<[number, number]> = [];
+
+    await new RecuperacaoAtualizacaoService(diretorio, '0.1.23').preparar('0.1.24', (copiados, total) => progresso.push([copiados, total]));
+
+    expect(progresso[0]).toEqual([0, 2]);
+    expect(progresso.at(-1)).toEqual([2, 2]);
+  });
+
   it('só descarta o marcador depois da confirmação de saúde', async () => {
     const diretorio = fs.mkdtempSync(path.join(os.tmpdir(), 'lawdo-recuperacao-atualizacao-'));
     diretorios.push(diretorio);

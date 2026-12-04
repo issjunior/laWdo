@@ -1,5 +1,8 @@
 import { limparConteudoInterativo } from './conteudo-interativo-limpeza';
 import { projetarB601ParaLaudo } from '@shared/utils/b601-pecas-projecao';
+import { CAMPOS_PERSONALIZADOS_I801 } from '@shared/catalogos/i801.catalogo';
+import { promoverCamposConfirmadosI801 } from '@shared/gdl/i801-campos-adicionais';
+import type { PecaI801 } from '@shared/types/i801.types';
 import { CAMPOS_ESPECIFICOS_PLACEHOLDERS } from '@/components/rep/exam-fields/placeholders';
 import { buildDadosInvestigacaoTable, buildNumberedTable, buildArmasTabela, buildTabelaPecasI801 } from '@/lib/tabelas-placeholder';
 import { projetarB602ParaLaudo } from '@shared/utils/b602-pecas-projecao';
@@ -509,14 +512,20 @@ export function buildPlaceholderMapping(ctx: ExportacaoContext): Record<string, 
         mapping.i801_tabela_pecas = buildTabelaPecasI801(pecas);
         pecas.forEach((peca, indice) => {
           const item = indice + 1;
-          const comuns = isRecord(peca.comuns) ? peca.comuns : {};
-          const personalizados = isRecord(peca.personalizados) ? peca.personalizados : {};
+          const { comuns, personalizados } = promoverCamposConfirmadosI801({
+            ...(peca as unknown as PecaI801),
+            tipoCodigo: String(peca.tipoCodigo || ''),
+            comuns: (isRecord(peca.comuns) ? peca.comuns : {}) as unknown as PecaI801['comuns'],
+            personalizados: (isRecord(peca.personalizados) ? peca.personalizados : {}) as PecaI801['personalizados'],
+            extrasGdl: isRecord(peca.extrasGdl) ? peca.extrasGdl : {},
+          });
           mapping[`i801_item_${item}_tipo`] = String(peca.tipoPeca || '');
           mapping[`i801_item_${item}_identificacao`] = String(comuns.identificacao || '');
           mapping[`i801_item_${item}_quantidade`] = String(comuns.quantidade || '');
           mapping[`i801_item_${item}_medida`] = String(comuns.unidadeMedida || '');
           mapping[`i801_item_${item}_data_entrada`] = formatarData(String(comuns.dataEntrada || ''));
-          for (const campo of ['placa', 'chassi_aparente', 'chassi_revelado', 'marca', 'modelo', 'numero_serie', 'cor', 'ano_fabricacao', 'resultado_psa']) mapping[`i801_item_${item}_${campo}`] = String(personalizados[campo] || '');
+          for (const campo of Object.keys(CAMPOS_PERSONALIZADOS_I801)) mapping[`i801_item_${item}_${campo}`] = String(personalizados[campo] || '');
+          mapping[`i801_item_${item}_incinerado`] = comuns.materialIncinerado === 'S' ? 'Sim' : comuns.materialIncinerado === 'N' ? 'Não' : '';
         });
       }
     } catch { /* mantém mapping atual */ }

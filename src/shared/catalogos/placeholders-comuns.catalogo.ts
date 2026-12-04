@@ -33,3 +33,9 @@ export const PLACEHOLDERS_COMUNS = [
   { chave: 'data_atual', valor: '', descricao: 'Data atual do sistema', categoria_id: 'cat-datas' },
   { chave: 'data_extenso_recebimento_rep', valor: '', descricao: 'Data de recebimento da REP por extenso (ex: 23 dias do mês de maio de 2026)', categoria_id: 'cat-datas' },
 ];
+
+export const CATEGORIAS_PLACEHOLDERS_EXAME = [
+  { id: 'cat-exam-B-601', codigo: 'B-601', label: 'B-601 - Constatação de Vestígios Balísticos', cor: 'red', icone: 'Crosshair', is_sistema: 1, ordem: 12 },
+  { id: 'cat-exam-I-801', codigo: 'I-801', label: 'I-801 - Numerações Identificadoras', cor: 'amber', icone: 'Car', is_sistema: 1, ordem: 10 },
+  { id: 'cat-exam-B-602', codigo: 'B-602', label: 'B-602 - Eficiência e Prestabilidade', cor: 'red', icone: 'Crosshair', is_sistema: 1, ordem: 11 },
+]

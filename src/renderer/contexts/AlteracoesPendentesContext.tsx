@@ -11,7 +11,16 @@ interface RegistroAlteracoes {
   erro: () => string | null;
 }
 
-interface AlteracoesPendentesContexto {
+interface PendenciasParaReinicio {
+  listarPendencias: () => string[];
+  salvarPendencias: () => Promise<{ salvo: true } | { salvo: false; erro: string }>;
+}
+
+const TENTATIVAS_SALVAMENTO = 5;
+const ESPERA_ENTRE_TENTATIVAS_MS = 2_000;
+const aguardar = (ms: number) => new Promise<void>(resolver => window.setTimeout(resolver, ms));
+
+interface AlteracoesPendentesContexto extends PendenciasParaReinicio {
   registrar: (chave: string, registro: RegistroAlteracoes | null) => void;
   solicitarSaida: (acao: () => void) => void;
 }
@@ -98,16 +107,45 @@ export function AlteracoesPendentesProvider({ children }: { children: ReactNode 
     }
   }, [concluir, registroAtivo]);
 
-  const obterAutorizacaoReinicio = useCallback((): AutorizacaoReinicioAtualizacao => {
-    const impedimentos = Array.from(registrosRef.current.entries())
+  const listarPendencias = useCallback(() => {
+    return Array.from(registrosRef.current.entries())
       .filter(([, registro]) => registro.verificar() || registro.salvando)
       .map(([chave]) => chave === 'editor-laudo'
         ? 'O Editor de Laudos possui alterações não salvas.'
         : chave === 'importacao-template' ? 'A revisão de importação de template possui alterações não salvas.'
         : chave === 'cadastro-rep-b601' ? 'O cadastro da REP B-601 possui alterações não salvas.'
         : 'O Wizard de Laudos possui alterações não salvas.');
-    return { autorizado: impedimentos.length === 0, impedimentos };
   }, []);
+
+  // Salva sem navegar nem descartar. Repete porque figuras e imagens em preparo recusam o salvamento por instantes.
+  const salvarPendencias = useCallback<PendenciasParaReinicio['salvarPendencias']>(async () => {
+    let motivo: string | null = null;
+    const pendentes = () => Array.from(registrosRef.current.values()).filter(registro => registro.verificar() || registro.salvando);
+    for (let tentativa = 0; tentativa < TENTATIVAS_SALVAMENTO; tentativa += 1) {
+      let recusado = false;
+      for (const registro of pendentes()) {
+        if (registro.salvando) { recusado = true; continue; }
+        try {
+          if (!await registro.salvar()) {
+            recusado = true;
+            motivo = registro.erro();
+          }
+        } catch (falha: unknown) {
+          recusado = true;
+          motivo = falha instanceof Error ? falha.message : 'Erro inesperado';
+        }
+      }
+      // Dá tempo para a tela refletir o salvamento antes de conferir.
+      await aguardar(recusado ? ESPERA_ENTRE_TENTATIVAS_MS : 100);
+      if (pendentes().length === 0) return { salvo: true };
+    }
+    return { salvo: false, erro: motivo || 'Não foi possível salvar todas as alterações.' };
+  }, []);
+
+  const obterAutorizacaoReinicio = useCallback((): AutorizacaoReinicioAtualizacao => {
+    const impedimentos = listarPendencias();
+    return { autorizado: impedimentos.length === 0, impedimentos };
+  }, [listarPendencias]);
 
   useEffect(() => {
     const api = window.ipcAPI.atualizacao;
@@ -119,7 +157,7 @@ export function AlteracoesPendentesProvider({ children }: { children: ReactNode 
     concluir();
   }, [aberto, concluir, registroAtivo, revisao]);
 
-  const valor = useMemo(() => ({ registrar, solicitarSaida }), [registrar, solicitarSaida]);
+  const valor = useMemo(() => ({ registrar, solicitarSaida, listarPendencias, salvarPendencias }), [registrar, solicitarSaida, listarPendencias, salvarPendencias]);
   return (
     <ContextoAlteracoesPendentes.Provider value={valor}>
       {children}
@@ -141,6 +179,16 @@ export function useSolicitarSaida(): AlteracoesPendentesContexto['solicitarSaida
   const contexto = useContext(ContextoAlteracoesPendentes);
   if (!contexto) throw new Error('O controle de saída requer seu provider.');
   return contexto.solicitarSaida;
+}
+
+// Sem provider nenhuma tela consegue registrar alterações, logo não há o que salvar.
+const SEM_PENDENCIAS: PendenciasParaReinicio = {
+  listarPendencias: () => [],
+  salvarPendencias: async () => ({ salvo: true }),
+};
+
+export function usePendenciasParaReinicio(): PendenciasParaReinicio {
+  return useContext(ContextoAlteracoesPendentes) ?? SEM_PENDENCIAS;
 }
 
 export function useRegistrarAlteracoesPendentes(chave: string, registro: RegistroAlteracoes): void {

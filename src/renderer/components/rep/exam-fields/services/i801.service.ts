@@ -1,3 +1,4 @@
+import { promoverCamposConfirmadosI801 } from '@shared/gdl/i801-campos-adicionais'
 import type { DadosI801, PecaI801 } from '@shared/types/i801.types'
 import type { ExamService } from './types'
 
@@ -24,7 +25,7 @@ function normalizarPecaI801(valor: unknown): PecaI801 | undefined {
     }
   }
 
-  return {
+  return promoverCamposConfirmadosI801({
     idLocal: valor.idLocal,
     origem: valor.origem === 'gdl' ? 'gdl' : 'manual',
     alteradaLocalmente: valor.alteradaLocalmente === true,
@@ -45,10 +46,11 @@ function normalizarPecaI801(valor: unknown): PecaI801 | undefined {
       codigoVestigio: texto(comuns.codigoVestigio),
       consumida: comuns.consumida === 'S' || comuns.consumida === 'P' ? comuns.consumida : 'N',
       observacao: texto(comuns.observacao),
+      ...(comuns.materialIncinerado === 'S' || comuns.materialIncinerado === 'N' ? { materialIncinerado: comuns.materialIncinerado } : {}),
     },
     personalizados,
     extrasGdl: ehRegistro(valor.extrasGdl) ? valor.extrasGdl : {},
-  }
+  })
 }
 
 export function criarDadosI801(): DadosI801 {

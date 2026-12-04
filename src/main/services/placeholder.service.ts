@@ -1,5 +1,6 @@
-import { CATEGORIAS_PLACEHOLDERS_COMUNS, PLACEHOLDERS_COMUNS as PLACEHOLDERS_SISTEMA } from '../../shared/catalogos/placeholders-comuns.catalogo.js';
+import { CATEGORIAS_PLACEHOLDERS_EXAME, CATEGORIAS_PLACEHOLDERS_COMUNS, PLACEHOLDERS_COMUNS as PLACEHOLDERS_SISTEMA } from '../../shared/catalogos/placeholders-comuns.catalogo.js';
 import { PLACEHOLDERS_B601 } from '../../shared/catalogos/b601-placeholders.catalogo.js';
+import { PLACEHOLDERS_ITEM_I801 } from '../../shared/catalogos/i801.catalogo.js';
 import { BaseService } from './base.service.js';
 import { getLogger } from '../utils/logger.js';
 import { executeNonQuery, withTransaction } from '../database/sqlite.js'
@@ -43,16 +44,10 @@ const RENOMEACOES: Record<string, string> = {
   'numeracao_motor_revelado': 'motor_revelado',
 };
 
-const EXAM_PLACEHOLDER_CATEGORIES = [
-  { id: 'cat-exam-B-601', codigo: 'B-601', label: 'B-601 - Constatação de Vestígios Balísticos', cor: 'red', icone: 'Crosshair', is_sistema: 1, ordem: 12 },
-  { id: 'cat-exam-I-801', codigo: 'I-801', label: 'I-801 - Numerações Identificadoras', cor: 'amber', icone: 'Car', is_sistema: 1, ordem: 10 },
-  { id: 'cat-exam-B-602', codigo: 'B-602', label: 'B-602 - Eficiência e Prestabilidade', cor: 'red', icone: 'Crosshair', is_sistema: 1, ordem: 11 },
-];
-
 const CAMPOS_ESPECIFICOS_PLACEHOLDERS: PlaceholderCreateData[] = [
   ...PLACEHOLDERS_B601.map(campo => ({ chave: campo.chave, valor: '', descricao: campo.descricao, categoria_id: 'cat-exam-B-601' })),
   { chave: 'i801_tabela_pecas', valor: '', descricao: 'Tabela HTML de todos os itens examinados (I-801)', categoria_id: 'cat-exam-I-801' },
-  ...['tipo', 'identificacao', 'quantidade', 'medida', 'data_entrada', 'placa', 'chassi_aparente', 'chassi_revelado', 'marca', 'modelo', 'numero_serie', 'cor', 'ano_fabricacao', 'resultado_psa'].map(campo => ({ chave: `i801_item_N_${campo}`, valor: '', descricao: `Valor do item I-801 indicado por N`, categoria_id: 'cat-exam-I-801' })),
+  ...PLACEHOLDERS_ITEM_I801.map(({ campo, label }) => ({ chave: `i801_item_N_${campo}`, valor: '', descricao: `${label} do item I-801 indicado por N`, categoria_id: 'cat-exam-I-801' })),
   { chave: 'b602_envolvidos',           valor: '', descricao: 'Lista de nomes dos envolvidos (B-602)',                categoria_id: 'cat-exam-B-602' },
   { chave: 'b602_data_ocorrencia',      valor: '', descricao: 'Data da ocorrência (B-602)',                           categoria_id: 'cat-exam-B-602' },
   { chave: 'b602_local',                valor: '', descricao: 'Local completo (bairro / cidade / UF) (B-602)',       categoria_id: 'cat-exam-B-602' },
@@ -210,7 +205,7 @@ class PlaceholderService extends BaseService<PlaceholderRow> {
         }
       }
 
-      for (const examCat of EXAM_PLACEHOLDER_CATEGORIES) {
+      for (const examCat of CATEGORIAS_PLACEHOLDERS_EXAME) {
         const conflitantes = await this.executeCustomQuery<{ id: string }>(
           'SELECT id FROM categorias_placeholders WHERE label = ? AND id != ?',
           [examCat.label, examCat.id]

@@ -1,5 +1,6 @@
 import { CAMPOS_PECA_PLACEHOLDERS_B601 } from '@shared/catalogos/b601-placeholders.catalogo';
 import React from 'react';
+import { PLACEHOLDERS_ITEM_I801 } from '@shared/catalogos/i801.catalogo';
 import { MapPin, Clock, Hash, Search, Package, CircleDot, Cylinder, Crosshair } from 'lucide-react';
 import { LocalFatoFields } from './local-fato';
 import { AcionamentoFields } from './acionamento';
@@ -157,9 +158,8 @@ export type { MenuSection } from './types';
 
 export const EXAM_MENU_REGISTRY: Record<string, MenuSection[]> = {
   'I-801': [
-    { id: 'i801-pecas', label: 'Itens examinados', items: [{ type: 'field', name: 'i801_tabela_pecas', label: 'Tabela de peças' }, { type: 'group', label: 'Item', prefix: 'i801_item_', fields: [
-      { name: 'tipo', label: 'Tipo' }, { name: 'identificacao', label: 'Identificação' }, { name: 'placa', label: 'Placa' }, { name: 'chassi_aparente', label: 'Chassi aparente' }, { name: 'chassi_revelado', label: 'Chassi revelado' }, { name: 'marca', label: 'Marca' }, { name: 'modelo', label: 'Modelo' }, { name: 'numero_serie', label: 'Nº série' }, { name: 'cor', label: 'Cor' }, { name: 'ano_fabricacao', label: 'Ano de fabricação' }, { name: 'resultado_psa', label: 'Resultado PSA' },
-    ] }] },
+    { id: 'i801-pecas', label: 'Itens examinados', items: [{ type: 'field', name: 'i801_tabela_pecas', label: 'Tabela de peças' }, { type: 'group', label: 'Item', prefix: 'i801_item_',
+      fields: PLACEHOLDERS_ITEM_I801.map(({ campo, label }) => ({ name: campo, label })) }] },
   ],
   'B-601': [
     { id: 'b601-investigacao', label: 'Dados da investigação', items: [

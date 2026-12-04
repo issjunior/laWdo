@@ -24,10 +24,15 @@ describe('catálogo I-801', () => {
     expect(obterPendenciaPecaI801(criarPeca({ comuns: { unidadeMedida: 'UNIDADE', dataEntrada: '' } }))).toBe('Data de entrada obrigatória')
   })
 
-  it('declara candidatos do GDL sem certificá-los para preenchimento automático', () => {
+  it.each([
+    ['Placa', 'placa', true],
+    ['Chassi Aparente', 'chassi_aparente', true],
+    ['anoFabricacao', 'ano_fabricacao', true],
+    ['Ano de Fabricação', 'ano_fabricacao', true],
+    ['Placa Original', 'placa_original', false],
+  ])('reconhece a chave GDL %s', (chave, id, confirmado) => {
     const tipo = obterTipoPecaI801PorCodigo('caminhonete')
-    const campo = obterCampoPersonalizadoI801PorChaveGdl(tipo, 'placa')
 
-    expect(campo).toMatchObject({ id: 'placa', label: 'Placa', mapeamentoApiConfirmado: false })
+    expect(obterCampoPersonalizadoI801PorChaveGdl(tipo, chave)).toMatchObject({ id, mapeamentoApiConfirmado: confirmado })
   })
 })

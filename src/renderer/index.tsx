@@ -139,6 +139,12 @@ interface IpcAPIRendererLegada {
   rep: IpcGrupoLegado;
   dashboard: IpcGrupoLegado;
   configuracao: IpcGrupoLegado;
+  rede: {
+    estadoProxy: () => Promise<{ success: boolean; data?: unknown; error?: string }>;
+    salvarCredenciaisProxy: (usuario: string, senha: string) => Promise<{ success: boolean; data?: unknown; error?: string }>;
+    removerCredenciaisProxy: () => Promise<{ success: boolean; data?: unknown; error?: string }>;
+    onAutenticacaoNecessaria: (callback: (aviso: import('../shared/types/rede.types.js').AvisoProxyRede) => void) => () => void;
+  };
     googleDrive: Pick<import('../shared/types/google-drive.types.js').ApiGoogleDrive, 'estadoRapido' | 'estado' | 'resumoCache' | 'resumo' | 'conectar' | 'cancelarConexao' | 'desconectar' | 'abrirPasta' | 'definirEnvioAutomatico' | 'listarCopias' | 'listarLaudosConcluidos' | 'enviarLaudo' | 'verificar' | 'cancelarVerificacao' | 'onProgressoVerificacao' | 'prepararVisualizacao' | 'analisarRestauracao' | 'confirmarRestauracao' | 'cancelarRestauracao' | 'moverParaLixeira'>;
   gdl: IpcGrupoLegado & ApiCredenciaisGdl & {
     consultarRepsMesmoCaso: (laudoId: string) => Promise<{ success: boolean; data?: import('@shared/gdl/reps-mesmo-caso').RepsMesmoCasoGdl; error?: string }>;
@@ -198,6 +204,7 @@ interface IpcAPIRendererLegada {
     agendar: () => Promise<RespostaAtualizacao>;
     mostrarPacote: () => Promise<{ success: boolean }>;
     onProgresso: (callback: (progresso: ProgressoAtualizacao) => void) => () => void;
+    onEstado: (callback: (estado: import('../shared/atualizacao/atualizacao.types.js').EstadoAtualizacaoResposta) => void) => () => void;
     onSolicitarReinicio: (callback: () => AutorizacaoReinicioAtualizacao) => () => void;
   };
   log: IpcGrupoLegado;

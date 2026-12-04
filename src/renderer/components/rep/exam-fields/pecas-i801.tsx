@@ -16,7 +16,7 @@ function criarPeca(): PecaI801 {
     comuns: {
       identificacao: '', numeroAnalises: 1, quantidade: 1, unidadeMedida: '', quantidadeDescricao: '',
       examinadoInLoco: false, dataEntrada: '', lacreEntrada: '', lacreSaida: '', dataLiberacao: '',
-      codigoVestigio: '', consumida: 'N', observacao: '',
+      codigoVestigio: '', consumida: 'N', observacao: '', materialIncinerado: 'N',
     },
     personalizados: {}, extrasGdl: {},
   }
@@ -75,9 +75,10 @@ export function PecasI801Fields({ dadosI801, onDadosI801Change, onRevisarPecasGd
               : <Input value={String(editando.personalizados[campo.id] ?? '')} onChange={evento => atualizarPersonalizado(campo.id, evento.target.value)} />}
           </div>)}
         </div>
-        <div className="grid grid-cols-1 items-end gap-4 border-t pt-4 md:grid-cols-3">
+        <div className="grid grid-cols-1 items-end gap-4 border-t pt-4 md:grid-cols-4">
           <div className="space-y-2"><Label>Examinado In Loco</Label><Select value={editando.comuns.examinadoInLoco ? 'S' : 'N'} onValueChange={valor => atualizarComum('examinadoInLoco', valor === 'S')}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="S">Sim</SelectItem><SelectItem value="N">Não</SelectItem></SelectContent></Select></div>
           <div className="space-y-2"><Label>Consumido/Liberado no Exame?</Label><Select value={editando.comuns.consumida} onValueChange={valor => atualizarComum('consumida', valor === 'S' ? 'S' : valor === 'P' ? 'P' : 'N')}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="S">Sim</SelectItem><SelectItem value="N">Não</SelectItem><SelectItem value="P">Parcialmente</SelectItem></SelectContent></Select></div>
+          <div className="space-y-2"><Label>Mat. Incinerado?</Label><Select value={editando.comuns.materialIncinerado ?? ''} onValueChange={valor => atualizarComum('materialIncinerado', valor === 'S' ? 'S' : 'N')}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="S">Sim</SelectItem><SelectItem value="N">Não</SelectItem></SelectContent></Select></div>
           <div className="space-y-2"><Label>Observação</Label><Input value={editando.comuns.observacao} onChange={evento => atualizarComum('observacao', evento.target.value)} /></div>
         </div>
       </>}

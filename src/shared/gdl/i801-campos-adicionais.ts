@@ -1,9 +1,10 @@
 import {
   obterCampoPersonalizadoI801PorChaveGdl,
+  obterTipoPecaI801PorCodigo,
   type CampoPersonalizadoI801,
   type TipoPecaI801,
 } from '../catalogos/i801.catalogo.js'
-import type { ResultadoPsaI801 } from '../types/i801.types.js'
+import type { PecaI801, ResultadoPsaI801 } from '../types/i801.types.js'
 
 export interface CampoAdicionalI801 {
   chave: string
@@ -30,6 +31,31 @@ export function converterValorPersonalizadoI801(
   return undefined
 }
 
+export function ehChaveIncineradoI801(chave: string): boolean {
+  return ['incinerado', 'matincinerado', 'materialincinerado'].includes(normalizarChave(chave))
+}
+
+/** Completa peças importadas antes da confirmação do mapeamento, sem sobrescrever edição ou limpeza local. */
+export function promoverCamposConfirmadosI801(peca: PecaI801): PecaI801 {
+  const tipo = obterTipoPecaI801PorCodigo(peca.tipoCodigo)
+  const personalizados = { ...peca.personalizados }
+  let { materialIncinerado } = peca.comuns
+
+  for (const [chave, valor] of Object.entries(peca.extrasGdl)) {
+    if (ehChaveIncineradoI801(chave)) {
+      const resposta = typeof valor === 'string' ? normalizarChave(valor) : ''
+      materialIncinerado ??= resposta === 'sim' || resposta === 's' ? 'S' : resposta === 'nao' || resposta === 'n' ? 'N' : undefined
+      continue
+    }
+    const campo = obterCampoPersonalizadoI801PorChaveGdl(tipo, chave)
+    if (!campo?.mapeamentoApiConfirmado || personalizados[campo.id] !== undefined) continue
+    const convertido = converterValorPersonalizadoI801(campo, valor)
+    if (convertido) personalizados[campo.id] = convertido
+  }
+
+  return { ...peca, personalizados, comuns: { ...peca.comuns, ...(materialIncinerado ? { materialIncinerado } : {}) } }
+}
+
 export function separarCamposAdicionaisI801(
   dados: Record<string, unknown>,
   tipo?: TipoPecaI801,
@@ -47,7 +73,7 @@ export function separarCamposAdicionaisI801(
     const vazio = valor === null || valor === undefined || (typeof valor === 'string' && !valor.trim())
       || (typeof valor === 'object' && Object.keys(valor).length === 0)
     const adicional = { chave, rotulo: campo?.label ?? chave, valor }
-    if (vazio || jaPreenchido) informativos.push(adicional)
+    if (vazio || jaPreenchido || ehChaveIncineradoI801(chave)) informativos.push(adicional)
     else revisao.push(adicional)
   }
 

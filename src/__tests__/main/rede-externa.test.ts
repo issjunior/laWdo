@@ -1,3 +1,5 @@
+import { EventEmitter } from 'node:events';
+import { Readable } from 'node:stream';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
@@ -5,11 +7,48 @@ const mocks = vi.hoisted(() => ({
   fetch: vi.fn(),
   onBeforeRequest: vi.fn(),
   onBeforeSendHeaders: vi.fn(),
+  request: vi.fn(),
+  obterCredenciais: vi.fn(),
+  registrarDesafio: vi.fn(),
+  marcarRecusadas: vi.fn(),
+  falharAutenticacao: vi.fn(),
 }));
 
-vi.mock('electron', () => ({ session: { fromPartition: mocks.fromPartition } }));
+vi.mock('electron', () => ({ session: { fromPartition: mocks.fromPartition }, net: { request: mocks.request } }));
+import { buscarRedeExterna, classificarErroRedeExterna, definirProvedorProxy, redefinirDesafioProxy, respostaPareceBloqueio } from '../../main/utils/rede-externa';
 
-import { buscarRedeExterna, classificarErroRedeExterna, respostaPareceBloqueio } from '../../main/utils/rede-externa';
+interface RoteiroRequisicao {
+  desafio: boolean;
+  status: number;
+  corpo?: string;
+  respostasLogin: unknown[][];
+}
+
+// Simula o ClientRequest: envia o desafio do proxy, registra a resposta do callback de login e devolve o roteiro.
+class RequisicaoFalsa extends EventEmitter {
+  constructor(private readonly roteiro: RoteiroRequisicao) {
+    super();
+  }
+
+  setHeader(): void {
+    return undefined;
+  }
+
+  abort(): void {
+    return undefined;
+  }
+
+  end(): void {
+    setImmediate(() => {
+      if (this.roteiro.desafio) {
+        this.emit('login', { isProxy: true, scheme: 'ntlm', host: 'proxy.local', port: 8080, realm: 'corp' }, (usuario?: string, senha?: string) => {
+          this.roteiro.respostasLogin.push([usuario, senha]);
+        });
+      }
+      this.emit('response', Object.assign(Readable.from([Buffer.from(this.roteiro.corpo ?? '')]), { statusCode: this.roteiro.status, statusMessage: 'OK', headers: {} }));
+    });
+  }
+}
 
 const sinal = () => AbortSignal.timeout(1_000);
 
@@ -92,5 +131,82 @@ describe('respostaPareceBloqueio', () => {
     ['application/json', false],
   ])('avalia o tipo %s', (tipo, esperado) => {
     expect(respostaPareceBloqueio(new Response('', { headers: { 'Content-Type': tipo } }))).toBe(esperado);
+  });
+});
+
+describe('desafio de proxy (HTTP 407)', () => {
+  const url = 'https://example.invalid/indice';
+  const sinal = () => AbortSignal.timeout(1_000);
+
+  beforeEach(() => {
+    mocks.fetch.mockReset();
+    mocks.request.mockReset();
+    mocks.obterCredenciais.mockReset();
+    mocks.registrarDesafio.mockReset();
+    mocks.marcarRecusadas.mockReset();
+    mocks.falharAutenticacao.mockReset();
+    redefinirDesafioProxy();
+    definirProvedorProxy({ obterCredenciais: mocks.obterCredenciais, aoRegistrarDesafio: mocks.registrarDesafio, aoRecusarCredenciais: mocks.marcarRecusadas, aoFalharAutenticacao: mocks.falharAutenticacao });
+    mocks.fromPartition.mockReturnValue({
+      fetch: mocks.fetch,
+      webRequest: { onBeforeRequest: mocks.onBeforeRequest, onBeforeSendHeaders: mocks.onBeforeSendHeaders },
+    });
+  });
+
+  it('repete a requisição com as credenciais guardadas e devolve a resposta do proxy', async () => {
+    mocks.fetch.mockImplementationOnce(async () => new Response(null, { status: 407 }));
+    mocks.obterCredenciais.mockResolvedValue({ usuario: 'DOM\\ana', senha: 'segredo' });
+    const roteiro: RoteiroRequisicao = { desafio: true, status: 200, corpo: '{"ok":true}', respostasLogin: [] };
+    mocks.request.mockImplementation(() => new RequisicaoFalsa(roteiro));
+
+    const resposta = await buscarRedeExterna(url, { method: 'POST', body: '{"a":1}', signal: sinal() });
+
+    expect(resposta.status).toBe(200);
+    expect(await resposta.text()).toBe('{"ok":true}');
+    expect(roteiro.respostasLogin).toEqual([['DOM\\ana', 'segredo']]);
+    expect(mocks.registrarDesafio).toHaveBeenCalledWith(expect.objectContaining({ esquema: 'ntlm', host: 'proxy.local', porta: 8080 }));
+    expect(mocks.request).toHaveBeenCalledTimes(1);
+  });
+
+  it('sem credenciais, cancela o desafio e informa que faltam credenciais', async () => {
+    mocks.fetch.mockImplementationOnce(async () => new Response(null, { status: 407 }));
+    mocks.obterCredenciais.mockResolvedValue(null);
+    const roteiro: RoteiroRequisicao = { desafio: true, status: 407, respostasLogin: [] };
+    mocks.request.mockImplementation(() => new RequisicaoFalsa(roteiro));
+
+    await expect(buscarRedeExterna(url, { signal: sinal() })).rejects.toMatchObject({ name: 'ErroAutenticacaoProxy', motivo: 'sem_credenciais' });
+    expect(roteiro.respostasLogin).toEqual([[undefined, undefined]]);
+    expect(mocks.marcarRecusadas).not.toHaveBeenCalled();
+    expect(mocks.falharAutenticacao).toHaveBeenCalledWith('sem_credenciais', expect.objectContaining({ host: 'proxy.local' }));
+  });
+
+  it('credenciais recusadas geram uma única tentativa e não se repetem nesta execução', async () => {
+    mocks.fetch.mockImplementation(async () => new Response(null, { status: 407 }));
+    mocks.obterCredenciais.mockResolvedValue({ usuario: 'ana', senha: 'errada' });
+    const roteiro: RoteiroRequisicao = { desafio: true, status: 407, respostasLogin: [] };
+    mocks.request.mockImplementation(() => new RequisicaoFalsa(roteiro));
+
+    await expect(buscarRedeExterna(url, { signal: sinal() })).rejects.toMatchObject({ motivo: 'credenciais_recusadas' });
+    await expect(buscarRedeExterna(url, { signal: sinal() })).rejects.toMatchObject({ motivo: 'credenciais_recusadas' });
+
+    expect(mocks.request).toHaveBeenCalledTimes(1);
+    expect(roteiro.respostasLogin).toEqual([['ana', 'errada']]);
+    expect(mocks.marcarRecusadas).toHaveBeenCalledTimes(1);
+    expect(mocks.falharAutenticacao.mock.calls.map(([motivo]) => motivo)).toEqual(['credenciais_recusadas', 'credenciais_recusadas']);
+  });
+
+  it('um lote simultâneo com credenciais erradas faz uma única tentativa com a senha', async () => {
+    mocks.fetch.mockImplementation(async () => new Response(null, { status: 407 }));
+    mocks.obterCredenciais.mockResolvedValue({ usuario: 'ana', senha: 'errada' });
+    const roteiro: RoteiroRequisicao = { desafio: true, status: 407, respostasLogin: [] };
+    mocks.request.mockImplementation(() => new RequisicaoFalsa(roteiro));
+
+    const resultados = await Promise.allSettled([
+      buscarRedeExterna(url, { signal: sinal() }),
+      buscarRedeExterna(url, { signal: sinal() }),
+    ]);
+
+    expect(resultados.map(resultado => resultado.status)).toEqual(['rejected', 'rejected']);
+    expect(mocks.request).toHaveBeenCalledTimes(1);
   });
 });

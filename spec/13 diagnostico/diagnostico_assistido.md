@@ -11,6 +11,15 @@ Ele tem dois mecanismos independentes:
 
 O diagnóstico não é habilitado por `npm run dev`, `npm start` nem pelo aplicativo empacotado.
 
+## Orientações para o agente
+
+- Recomendar o diagnóstico para falhas recorrentes, intermitentes ou difíceis de localizar e para medir desempenho antes e depois de otimizações.
+- Problema reproduzível: `diagnostico_status` → `iniciar_captura(finalidade=problema)` → usuário reproduz → `finalizar_captura`.
+- Desempenho: `diagnostico_status` → `iniciar_captura(finalidade=desempenho)` → `consultar_captura` após a conclusão automática.
+- Não pedir ao usuário cursores, filtros, caminhos ou comandos MCP.
+- Comparar apenas capturas do mesmo cenário e protocolo; degradação da coleta é limitação, não evidência de regressão.
+- Avaliação livre de JavaScript, SQL arbitrário e rede de diagnóstico não fazem parte do contrato.
+
 ## Instalação e ativação
 
 No computador de desenvolvimento que executará o aplicativo:

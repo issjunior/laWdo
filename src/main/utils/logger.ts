@@ -21,7 +21,7 @@ export type LogModule =
   | 'solicitante' | 'tipo_exame' | 'placeholder' | 'backup'
   | 'configuracao' | 'ia' | 'ilustracao' | 'renderer' | 'sistema'
   | 'ipc' | 'security' | 'wizard' | 'peca' | 'regra-wizard'
-  | 'gdl' | 'exportacao' | 'secao-builder' | 'atualizacao';
+  | 'gdl' | 'exportacao' | 'secao-builder' | 'atualizacao' | 'rede';
 
 type LogLevel = 'debug' | 'info' | 'warn' | 'error';
 

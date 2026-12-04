@@ -66,18 +66,7 @@ Sem contexto B-602, o service ainda consegue serializar o formato legado. Esse c
 
 ## Inclusão ou alteração de exame
 
-Para uma nova seção:
-
-1. criar o componente com `ExamSectionProps`
-2. adicionar defaults e validação ao contrato do formulário
-3. registrar a seção em `SECTION_REGISTRY`
-4. ativá-la no `EXAM_FIELD_MAP`
-5. definir `requiredFields` ou `isComplete`
-6. alinhar o bloqueio final de salvamento em `REPsPage`
-7. registrar serialização e desserialização
-8. definir contexto tipado quando houver estado que não cabe em `REPFormData`
-9. conferir preload, IPC e consumidores do JSON
-10. adicionar placeholders somente quando existir consumidor atual
+O procedimento está em [Nova natureza de exame](../03%20laudo/padrao/nova_natureza_exame.md#2-formulário-da-rep).
 
 ## Desempenho e resiliência
 

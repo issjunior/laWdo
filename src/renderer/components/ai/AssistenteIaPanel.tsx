@@ -17,6 +17,8 @@ import {
 } from '@/components/ui/select';
 import { Bot, ChevronsRight, Send, Loader2, Check, Copy, ExternalLink, PanelRightOpen, Trash2, X, ChevronDown, MapPin } from 'lucide-react';
 import type { AcaoIa, BlocoContextoIa, EstadoConsultaIa, ModoInteracaoIa, ProgressoConsultaIa, ProgressoIa, RetomadaIa } from '@shared/types/ia.types';
+import { BotaoConfigurarProxy } from '@/components/rede/BotaoConfigurarProxy';
+import { MENSAGEM_PROXY_AUTENTICACAO } from '@shared/types/rede.types';
 
 type AcaoPainelIa = AcaoIa | 'descrever_imagem';
 
@@ -578,6 +580,9 @@ export const AssistenteIaPanel: React.FC<AssistenteIaPanelProps> = ({
             {error && !avisoLimite && (
               <Alert variant="destructive" className="text-xs">
                 <AlertDescription>{error}</AlertDescription>
+                {error.startsWith(MENSAGEM_PROXY_AUTENTICACAO) && !window.location.hash.startsWith('#/painel-ia') && (
+                  <BotaoConfigurarProxy className="mt-2" />
+                )}
               </Alert>
             )}
 

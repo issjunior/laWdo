@@ -30,6 +30,21 @@ describe('persistência das peças I-801', () => {
     })])
   })
 
+  it('promove dados GDL já importados sem sobrescrever o que foi editado ou apagado', () => {
+    const { dados } = lerDadosI801(JSON.stringify({
+      i801: {
+        pecas: [{
+          idLocal: 'peca-1', tipoCodigo: 'caminhonete', comuns: {},
+          personalizados: { marca: 'EDITADA', cor: '' },
+          extrasGdl: { Placa: 'AAA-0A00', Marca: 'GDL', Cor: 'BRANCA', incinerado: 'NÃO' },
+        }],
+      },
+    }))
+
+    expect(dados.pecas[0].personalizados).toEqual({ placa: 'AAA-0A00', marca: 'EDITADA', cor: '' })
+    expect(dados.pecas[0].comuns.materialIncinerado).toBe('N')
+  })
+
   it('rejeita JSON inválido antes de reidratar os campos', () => {
     expect(() => lerDadosI801('{')).toThrow('O conteúdo específico da REP contém JSON inválido.')
   })

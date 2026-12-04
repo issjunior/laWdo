@@ -15,6 +15,8 @@ import { executeNonQuery, executeQuery, withTransaction } from '../database/sqli
 import { getLogger } from '../utils/logger.js';
 import { safeStorageService } from './safe-storage.service.js';
 import { CLIENT_ID_GOOGLE_DRIVE, obterSegredoClienteGoogleDrive } from './google-drive-oauth.service.js';
+import { buscarComDesafioProxy, ErroAutenticacaoProxy } from '../utils/rede-externa.js';
+import { MENSAGEM_PROXY_AUTENTICACAO } from '../../shared/types/rede.types.js';
 import type { PacoteLaudo } from '../../shared/types/laudo-bkp.types.js';
 import type { CopiaGoogleDrive, EstadoGoogleDrive, LaudoElegivelGoogleDrive, ResumoGoogleDrive } from '../../shared/types/google-drive.types.js';
 
@@ -39,7 +41,7 @@ const ESPERA_MAXIMA_RECUPERACAO_MS = 30_000;
 // A pilha de rede do Chromium respeita o proxy e os certificados confiáveis do sistema, como o navegador.
 // O fetch do Node ignora ambos e falha em redes com proxy corporativo ou inspeção TLS.
 function fetchGoogle(url: string | URL, init?: RequestInit): Promise<Response> {
-  return session.defaultSession.fetch(String(url), init);
+  return buscarComDesafioProxy(session.defaultSession, String(url), init ?? {});
 }
 
 let chavesPublicasGoogle: ReturnType<typeof createRemoteJWKSet> | undefined;
@@ -50,6 +52,7 @@ function obterChavesPublicasGoogle() {
 
 const PADRAO_CODIGO_REDE = /^(?:E[A-Z]+|ERR_[A-Z_]+|UND_ERR_[A-Z_]+|UNABLE_TO_[A-Z_]+|SELF_SIGNED_[A-Z_]+|DEPTH_ZERO_[A-Z_]+|CERT_[A-Z_]+)$/;
 function classificarErroRede(erro: unknown): string {
+  if (erro instanceof ErroAutenticacaoProxy) return 'proxy_autenticacao';
   if (erro instanceof Error && (erro.name === 'TimeoutError' || erro.name === 'AbortError')) return 'rede_tempo_limite';
   const candidatos: unknown[] = [];
   if (erro && typeof erro === 'object') {
@@ -62,6 +65,7 @@ function classificarErroRede(erro: unknown): string {
   return codigo ? `rede_${codigo.toLowerCase()}` : 'rede_indisponivel';
 }
 function mensagemFalhaRede(mensagem: string, codigo: string): string {
+  if (codigo === 'proxy_autenticacao') return `${mensagem} ${MENSAGEM_PROXY_AUTENTICACAO}`;
   return `${mensagem} Verifique a conexão, o proxy ou o certificado da rede e tente novamente. (Código: ${codigo})`;
 }
 

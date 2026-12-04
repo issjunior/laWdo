@@ -70,7 +70,7 @@ import type {
   ResultadoReconciliacaoImagensLaudo,
   SalvarImagemLaudoEntrada,
 } from '../shared/types/imagem-laudo.types.js';
-import type { AutorizacaoReinicioAtualizacao, ProgressoAtualizacao, RespostaAtualizacao } from '../shared/atualizacao/atualizacao.types.js';
+import type { AutorizacaoReinicioAtualizacao, EstadoAtualizacaoResposta, ProgressoAtualizacao, RespostaAtualizacao } from '../shared/atualizacao/atualizacao.types.js';
 import type { AmostraDesempenho, EstadoCapturaDesempenho, EventoDesempenhoEntrada } from '../shared/desempenho/contratos.js';
 import type { EstadoCapturaLogs, ResumoCapturaLogs, SondaCapturaLogs } from '../shared/captura-logs/contratos.js';
 import type { EventoEditorLaudo } from '../shared/diagnostico/contratos.js';
@@ -106,8 +106,16 @@ function progressoAtualizacaoValidoNoPreload(valor: unknown): valor is Progresso
   if (!valor || typeof valor !== 'object') return false;
   const progresso = valor as Record<string, unknown>;
   return Number.isInteger(progresso.percentual) && (progresso.percentual as number) >= 0 && (progresso.percentual as number) <= 100
-    && ['verificando', 'baixando', 'validando', 'copiando', 'confirmando', 'backup', 'agendando', 'abrindo_instalador'].includes(String(progresso.etapa))
-    && typeof progresso.descricao === 'string';
+    && ['verificando', 'baixando', 'validando', 'confirmando', 'backup', 'agendando', 'conferindo_pacote', 'abrindo_instalador', 'reiniciando'].includes(String(progresso.etapa))
+    && typeof progresso.descricao === 'string'
+    && [progresso.atual, progresso.total].every(valorContagem => valorContagem === undefined || (Number.isInteger(valorContagem) && (valorContagem as number) >= 0));
+}
+
+function estadoAtualizacaoValidoNoPreload(valor: unknown): valor is EstadoAtualizacaoResposta {
+  if (!valor || typeof valor !== 'object') return false;
+  const estado = valor as Record<string, unknown>;
+  return typeof estado.versaoInstalada === 'string'
+    && ['ociosa', 'verificando', 'disponivel', 'baixando', 'baixada', 'aguardando_reinicio', 'instalando', 'concluida', 'falhou'].includes(String(estado.estado));
 }
 
 function progressoListaFotosGdlValidoNoPreload(valor: unknown): valor is ProgressoListaFotosGdl {
@@ -263,6 +271,14 @@ export interface IpcAPI {
   configuracao: {
     obter: (chave: string) => Promise<UserResponse>;
     salvar: (chave: string, valor: string, tipo?: string, descricao?: string) => Promise<UserResponse>;
+  };
+
+  // Rede
+  rede: {
+    estadoProxy: () => Promise<UserResponse>;
+    salvarCredenciaisProxy: (usuario: string, senha: string) => Promise<UserResponse>;
+    removerCredenciaisProxy: () => Promise<UserResponse>;
+    onAutenticacaoNecessaria: (callback: (aviso: import('../shared/types/rede.types.js').AvisoProxyRede) => void) => () => void;
   };
 
   // GDL
@@ -461,6 +477,7 @@ export interface IpcAPI {
     agendar: () => Promise<RespostaAtualizacao>;
     mostrarPacote: () => Promise<{ success: boolean }>;
     onProgresso: (callback: (progresso: ProgressoAtualizacao) => void) => () => void;
+    onEstado: (callback: (estado: EstadoAtualizacaoResposta) => void) => () => void;
     onSolicitarReinicio: (callback: () => AutorizacaoReinicioAtualizacao) => () => void;
   };
 
@@ -626,6 +643,9 @@ const ALLOWED_CHANNELS = new Set([
   'tipo-exame:findAllSemFiltroStatus',
   'configuracao:obter',
   'configuracao:salvar',
+  'rede:estado-proxy',
+  'rede:salvar-credenciais-proxy',
+  'rede:remover-credenciais-proxy',
 
   // GDL
   'gdl:excluir-credenciais',
@@ -1638,6 +1658,21 @@ contextBridge.exposeInMainWorld('ipcAPI', {
     },
   },
 
+  rede: {
+    estadoProxy: () => invocarComDiagnostico('rede:estado-proxy'),
+    salvarCredenciaisProxy: (usuario: string, senha: string) => invocarComDiagnostico('rede:salvar-credenciais-proxy', { usuario, senha }),
+    removerCredenciaisProxy: () => invocarComDiagnostico('rede:remover-credenciais-proxy'),
+    onAutenticacaoNecessaria: (callback: (aviso: import('../shared/types/rede.types.js').AvisoProxyRede) => void) => {
+      const listener = (_evento: Electron.IpcRendererEvent, valor: unknown) => {
+        if (typeof valor !== 'object' || valor === null) return;
+        const { motivo } = valor as Record<string, unknown>;
+        if (motivo === 'sem_credenciais' || motivo === 'credenciais_recusadas') callback({ motivo });
+      };
+      ipcRenderer.on('rede:proxy-autenticacao-necessaria', listener);
+      return () => ipcRenderer.removeListener('rede:proxy-autenticacao-necessaria', listener);
+    },
+  },
+
   gdl: {
     obterEstadoCredenciais: (ambiente: 'producao' | 'homologacao') => invocarComDiagnostico('gdl:obter-estado-credenciais', ambiente),
     obterCredenciais: (ambiente: 'producao' | 'homologacao') => invocarComDiagnostico('gdl:obter-credenciais', ambiente),
@@ -1988,6 +2023,13 @@ contextBridge.exposeInMainWorld('ipcAPI', {
       };
       ipcRenderer.on('atualizacao:progresso', listener);
       return () => ipcRenderer.removeListener('atualizacao:progresso', listener);
+    },
+    onEstado: (callback: (estado: EstadoAtualizacaoResposta) => void) => {
+      const listener = (_evento: Electron.IpcRendererEvent, estado: unknown) => {
+        if (estadoAtualizacaoValidoNoPreload(estado)) callback(estado);
+      };
+      ipcRenderer.on('atualizacao:estado-alterado', listener);
+      return () => ipcRenderer.removeListener('atualizacao:estado-alterado', listener);
     },
     onSolicitarReinicio: (callback: () => AutorizacaoReinicioAtualizacao) => {
       const listener = (_event: Electron.IpcRendererEvent, id: unknown) => {

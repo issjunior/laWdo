@@ -20,7 +20,7 @@ import type {
   ProgressoAtualizacao,
 } from '../../shared/atualizacao/atualizacao.types.js';
 import { getLogger } from '../utils/logger.js';
-import { buscarRedeExterna, respostaPareceBloqueio } from '../utils/rede-externa.js';
+import { buscarRedeExterna, ErroAutenticacaoProxy, respostaPareceBloqueio } from '../utils/rede-externa.js';
 import { recuperacaoAtualizacaoService } from './recuperacao-atualizacao.service.js';
 
 const log = getLogger('atualizacao');
@@ -31,6 +31,8 @@ const SEMVER = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z.-]+))?(
 const TIMEOUT_VERIFICACAO_MS = 20_000;
 const TEMPO_LIMITE_INATIVIDADE_DOWNLOAD_MS = 90_000;
 const TAMANHO_BLOCO_HASH = 1024 * 1024;
+// Tempo para a interface exibir a última etapa antes de o aplicativo fechar.
+const ESPERA_AVISO_FECHAMENTO_MS = 1_200;
 
 class ErroRespostaHttpAtualizacao extends Error {
   constructor(readonly status: number) {
@@ -57,6 +59,7 @@ function detalheTecnico(erro: unknown): string {
 function mensagemFalha(codigo: CodigoFalhaAtualizacao): string {
   return {
     REDE_INDISPONIVEL: 'O laWdo não conseguiu acessar o servidor de atualizações. A conexão pode estar indisponível ou o endereço pode estar bloqueado pela rede.',
+    PROXY_AUTENTICACAO: 'A rede exige autenticação no proxy. Informe o usuário e a senha do proxy em Configurações > Proxy da rede ou procure o suporte de TI.',
     TEMPO_ESGOTADO: 'O servidor de atualizações não respondeu no tempo esperado. Tente novamente mais tarde.',
     SERVICO_INDISPONIVEL: 'O serviço de atualizações está indisponível no momento. Tente novamente mais tarde.',
     RECURSO_INDISPONIVEL: 'O arquivo de atualização não está disponível no servidor.',
@@ -81,7 +84,7 @@ export function normalizarFalhaAtualizacao(erro: unknown, etapa: EtapaFalhaAtual
   const motivoAborto: unknown = sinal?.aborted ? sinal.reason : undefined;
   const esgotouTempo = [erro, motivoAborto].some(item => item !== null && typeof item === 'object' && 'name' in item && item.name === 'TimeoutError');
   let codigo: CodigoFalhaAtualizacao = 'ERRO_INESPERADO';
-  if (erro instanceof ErroRespostaHttpAtualizacao && erro.status === 407) codigo = 'REDE_INDISPONIVEL';
+  if (erro instanceof ErroAutenticacaoProxy || (erro instanceof ErroRespostaHttpAtualizacao && erro.status === 407)) codigo = 'PROXY_AUTENTICACAO';
   else if (erro instanceof ErroRespostaHttpAtualizacao) codigo = erro.status === 404 ? 'RECURSO_INDISPONIVEL' : 'SERVICO_INDISPONIVEL';
   else if (esgotouTempo) codigo = 'TEMPO_ESGOTADO';
   else if (erro instanceof ErroRedeAtualizacao || (etapa !== 'download' && mensagem.includes('net::ERR_'))) codigo = 'REDE_INDISPONIVEL';
@@ -116,8 +119,15 @@ function calcularHash(caminho: string): string {
   return hash.digest('hex');
 }
 
+async function calcularHashAsync(caminho: string): Promise<string> {
+  const hash = createHash('sha256');
+  for await (const bloco of fs.createReadStream(caminho, { highWaterMark: TAMANHO_BLOCO_HASH })) hash.update(bloco as Buffer);
+  return hash.digest('hex');
+}
+
 async function consultarIndice(url: string, sinal: AbortSignal): Promise<Response> {
   const resposta = await buscarRedeExterna(url, { signal: sinal });
+  if (resposta.status === 407) throw new ErroRespostaHttpAtualizacao(407);
   // O 404 do GitHub Pages também é HTML e continua sendo recurso indisponível.
   if (resposta.status !== 404 && respostaPareceBloqueio(resposta)) throw new ErroRedeAtualizacao('Endereço bloqueado pela rede.');
   if (!resposta.ok) throw new ErroRespostaHttpAtualizacao(resposta.status);
@@ -234,6 +244,8 @@ export class AtualizacaoService {
   private verificadoEm?: string;
   private manifestoAssinado?: RegistroManifestoAssinado;
   private readonly ouvintesProgresso = new Set<(progresso: ProgressoAtualizacao) => void>();
+  private readonly ouvintesEstado = new Set<(estado: EstadoAtualizacaoResposta) => void>();
+  private instalacaoAoSair?: () => void;
 
   constructor() {
     this.verificadoEm = this.carregarUltimaVerificacao();
@@ -265,9 +277,19 @@ export class AtualizacaoService {
     return () => this.ouvintesProgresso.delete(ouvinte);
   }
 
+  onEstado(ouvinte: (estado: EstadoAtualizacaoResposta) => void): () => void {
+    this.ouvintesEstado.add(ouvinte);
+    return () => this.ouvintesEstado.delete(ouvinte);
+  }
+
+  possuiPendencia(): boolean {
+    return fs.existsSync(this.caminhoPendencia);
+  }
+
   async verificar(manual = false): Promise<EstadoAtualizacaoResposta> {
     if (this.estado === 'verificando' || this.estado === 'baixando' || this.estado === 'instalando') throw new Error('Há uma operação de atualização em andamento.');
     if (!manual && this.verificadoEm && Date.now() - Date.parse(this.verificadoEm) < UM_DIA_EM_MS) return this.obterEstado();
+    const estadoAnterior = this.estado;
     this.definirEstado('verificando');
     this.definirProgresso(5, 'verificando', 'Consultando atualizações disponíveis.');
     const sinal = AbortSignal.timeout(TIMEOUT_VERIFICACAO_MS);
@@ -292,16 +314,16 @@ export class AtualizacaoService {
         this.definirEstado('ociosa');
         return this.obterEstado();
       }
-      const pacotePronto = this.caminhoDownload && this.estado === 'baixada' && this.atualizacaoDisponivel?.versao === manifesto.versao;
+      const pacotePronto = this.caminhoDownload && this.atualizacaoDisponivel?.artefato.hashSha256 === artefato.hashSha256 && this.atualizacaoDisponivel.versao === manifesto.versao && fs.existsSync(this.caminhoDownload);
       this.atualizacaoDisponivel = { versao: manifesto.versao, dataPublicacao: manifesto.dataPublicacao, notas: manifesto.notas, versaoSchema: manifesto.versaoSchema, requerBackupCompletoImagens: manifesto.requerBackupCompletoImagens, artefato };
+      this.manifestoAssinado = manifestoAssinado;
       if (pacotePronto) {
-        this.definirEstado('baixada');
+        this.definirEstado(estadoAnterior === 'aguardando_reinicio' ? 'aguardando_reinicio' : 'baixada');
       } else {
         this.caminhoDownload = undefined;
         this.removerPacotePronto();
         this.definirEstado('disponivel');
       }
-      this.manifestoAssinado = manifestoAssinado;
       this.definirProgresso(100, 'validando', 'Atualização pronta para baixar.');
     } catch (erro) {
       this.definirFalha(erro, 'verificacao', 'verificar', sinal);
@@ -325,6 +347,7 @@ export class AtualizacaoService {
     try {
       reiniciarInatividade();
       const resposta = await buscarRedeExterna(artefato.url, { signal: inatividade.signal }).catch((erro: unknown) => {
+        if (erro instanceof ErroAutenticacaoProxy) throw erro;
         throw new ErroRedeAtualizacao(erro instanceof Error ? erro.message : 'Falha de rede.');
       });
       if (!resposta.ok) throw new ErroRespostaHttpAtualizacao(resposta.status);
@@ -395,9 +418,8 @@ export class AtualizacaoService {
     try {
       this.definirProgresso(10, 'confirmando', 'Verificando se é seguro fechar o laWdo.');
       await solicitarAutorizacao();
-      this.definirProgresso(35, 'backup', 'Criando backup antes da atualização.');
-      await this.criarBackupObrigatorio();
-      this.definirProgresso(90, 'abrindo_instalador', 'Abrindo o instalador. O laWdo será fechado.');
+      await this.criarBackupObrigatorio(this.atualizacaoDisponivel.versao);
+      this.definirProgresso(88, 'conferindo_pacote', 'Conferindo a integridade do instalador.');
       await this.executarInstalador(this.atualizacaoDisponivel.artefato, this.caminhoDownload);
       this.definirEstado('concluida');
     } catch (erro) {
@@ -435,21 +457,32 @@ export class AtualizacaoService {
       if (!artefato || compararVersoes(pendencia.manifesto.versao, app.getVersion()) <= 0) throw new Error('A pendência não corresponde a uma atualização compatível.');
       if (!this.suportaInstalacaoAutomatica(artefato)) throw new Error('A pendência possui formato sem instalação automática.');
       const caminhoDownload = path.join(this.diretorioAtualizacoes, artefato.nome);
-      this.validarArquivoLocal(artefato, caminhoDownload);
-      await recuperacaoAtualizacaoService.preparar(pendencia.manifesto.versao);
+      this.definirProgresso(10, 'conferindo_pacote', 'Conferindo a atualização agendada.');
+      await this.validarArquivoLocalAsync(artefato, caminhoDownload);
+      await this.criarBackupObrigatorio(pendencia.manifesto.versao);
+      this.definirProgresso(88, 'conferindo_pacote', 'Conferindo a integridade do instalador.');
       await this.executarInstalador(artefato, caminhoDownload);
       fs.rmSync(this.caminhoPendencia, { force: true });
       return true;
     } catch (erro) {
       const mensagem = erro instanceof Error ? erro.message : 'Erro inesperado ao processar atualização agendada.';
       log.error('Falha ao processar atualização agendada.', { mensagem });
+      // O Header apresenta a falha depois da abertura normal.
+      this.definirFalha(erro, 'instalacao', this.caminhoDownload ? 'instalar' : 'verificar');
       return false;
     }
   }
 
-  private async criarBackupObrigatorio(): Promise<void> {
-    if (!this.atualizacaoDisponivel) throw new Error('Atualização indisponível para backup.');
-    await recuperacaoAtualizacaoService.preparar(this.atualizacaoDisponivel.versao);
+  private async criarBackupObrigatorio(versaoDestino: string): Promise<void> {
+    const descricao = 'Criando uma cópia de segurança dos seus dados.';
+    this.definirProgresso(35, 'backup', descricao);
+    try {
+      await recuperacaoAtualizacaoService.preparar(versaoDestino, (atual, total) => {
+        this.definirProgresso(total === 0 ? 85 : 35 + (atual / total) * 50, 'backup', descricao, { atual, total });
+      });
+    } catch (erro) {
+      throw new Error(`Falha no backup pré-atualização: ${erro instanceof Error ? erro.message : 'Erro inesperado'}`, { cause: erro });
+    }
   }
 
   private suportaInstalacaoAutomatica(artefato: ArtefatoAtualizacao): boolean {
@@ -458,20 +491,25 @@ export class AtualizacaoService {
   }
 
   private validarArquivoLocal(artefato: ArtefatoAtualizacao, caminhoArquivo: string): void {
+    const arquivoResolvido = this.resolverCaminhoPacote(artefato, caminhoArquivo);
+    if (calcularHash(arquivoResolvido) !== artefato.hashSha256) throw new Error('Pacote agendado não corresponde ao manifesto validado.');
+  }
+
+  private async validarArquivoLocalAsync(artefato: ArtefatoAtualizacao, caminhoArquivo: string): Promise<void> {
+    const arquivoResolvido = this.resolverCaminhoPacote(artefato, caminhoArquivo);
+    if (await calcularHashAsync(arquivoResolvido) !== artefato.hashSha256) throw new Error('Pacote agendado não corresponde ao manifesto validado.');
+  }
+
+  private resolverCaminhoPacote(artefato: ArtefatoAtualizacao, caminhoArquivo: string): string {
     const diretorioResolvido = path.resolve(this.diretorioAtualizacoes);
     const arquivoResolvido = path.resolve(caminhoArquivo);
     if (!arquivoResolvido.startsWith(`${diretorioResolvido}${path.sep}`) || path.basename(arquivoResolvido) !== artefato.nome) {
       throw new Error('Caminho do pacote local inválido.');
     }
-    this.validarArquivo(artefato, arquivoResolvido);
-  }
-
-  private validarArquivo(artefato: ArtefatoAtualizacao, caminhoArquivo: string): void {
-    if (!fs.existsSync(caminhoArquivo)) throw new Error('Pacote agendado não foi encontrado.');
-    const estatisticas = fs.statSync(caminhoArquivo);
-    if (!estatisticas.isFile() || estatisticas.size !== artefato.tamanho || calcularHash(caminhoArquivo) !== artefato.hashSha256) {
-      throw new Error('Pacote agendado não corresponde ao manifesto validado.');
-    }
+    if (!fs.existsSync(arquivoResolvido)) throw new Error('Pacote agendado não foi encontrado.');
+    const estatisticas = fs.statSync(arquivoResolvido);
+    if (!estatisticas.isFile() || estatisticas.size !== artefato.tamanho) throw new Error('Pacote agendado não corresponde ao manifesto validado.');
+    return arquivoResolvido;
   }
 
   private normalizarPendencia(valor: unknown): PendenciaInstalacao {
@@ -481,11 +519,12 @@ export class AtualizacaoService {
   }
 
   private async executarInstalador(artefato: ArtefatoAtualizacao, caminhoArquivo: string): Promise<void> {
-    this.validarArquivoLocal(artefato, caminhoArquivo);
+    await this.validarArquivoLocalAsync(artefato, caminhoArquivo);
     if (artefato.plataforma === 'windows' && artefato.formato === 'nsis') {
-      const erro = await shell.openPath(caminhoArquivo);
-      if (erro) throw new Error(`Não foi possível abrir o instalador: ${erro}`);
-      app.quit();
+      // --force-run reabre o laWdo ao fim da instalação silenciosa.
+      await this.fecharEInstalar(() => {
+        spawn(caminhoArquivo, ['/S', '--updated', '--force-run'], { detached: true, stdio: 'ignore' }).unref();
+      });
       return;
     }
     if (artefato.plataforma === 'linux' && artefato.formato === 'AppImage') {
@@ -493,13 +532,37 @@ export class AtualizacaoService {
       if (!appImageAtual || !path.isAbsolute(appImageAtual)) throw new Error('A instalação automática do AppImage exige que o aplicativo esteja em execução como AppImage.');
       const script = path.join(this.diretorioAtualizacoes, `aplicar-atualizacao-${Date.now()}.sh`);
       fs.writeFileSync(script, '#!/bin/sh\nsleep 1\ncp "$1" "$2" && chmod +x "$2" && "$2" >/dev/null 2>&1 &\nrm -f "$0"\n', { encoding: 'utf8', mode: 0o700 });
-      const processo = spawn('/bin/sh', [script, caminhoArquivo, appImageAtual], { detached: true, stdio: 'ignore' });
-      processo.unref();
-      app.quit();
+      await this.fecharEInstalar(() => {
+        spawn('/bin/sh', [script, caminhoArquivo, appImageAtual], { detached: true, stdio: 'ignore' }).unref();
+      });
       return;
     }
+    this.definirProgresso(95, 'abrindo_instalador', 'Abrindo o instalador para instalação manual.');
     const erro = await shell.openPath(caminhoArquivo);
     if (erro) throw new Error(`Não foi possível abrir o instalador para instalação manual: ${erro}`);
+  }
+
+  // O instalador só parte depois do encerramento: iniciado antes, ele mata o aplicativo ainda gravando o banco.
+  private async fecharEInstalar(iniciarInstalador: () => void): Promise<void> {
+    this.definirProgresso(100, 'reiniciando', 'Fechando o laWdo. A nova versão abrirá automaticamente.');
+    await new Promise(resolver => setTimeout(resolver, ESPERA_AVISO_FECHAMENTO_MS));
+    this.instalacaoAoSair = () => {
+      try {
+        iniciarInstalador();
+      } catch (erro) {
+        log.error('Não foi possível iniciar o instalador da atualização.', { mensagem: detalheTecnico(erro) });
+      }
+    };
+    app.once('quit', this.instalacaoAoSair);
+    app.quit();
+  }
+
+  /** O usuário manteve o aplicativo aberto: o instalador não pode partir em um fechamento posterior. */
+  cancelarInstalacaoPendente(): void {
+    if (!this.instalacaoAoSair) return;
+    app.removeListener('quit', this.instalacaoAoSair);
+    this.instalacaoAoSair = undefined;
+    this.definirEstado('baixada');
   }
 
   mostrarPacoteBaixado(): boolean {
@@ -556,10 +619,21 @@ export class AtualizacaoService {
   private definirEstado(estado: EstadoAtualizacao): void {
     this.estado = estado;
     this.falha = undefined;
+    // Uma nova operação não pode exibir o progresso da anterior.
+    if (estado === 'verificando' || estado === 'baixando' || estado === 'instalando') {
+      this.progresso = undefined;
+      this.progressoDetalhado = undefined;
+    }
+    this.notificarEstado();
   }
 
-  private definirProgresso(percentual: number, etapa: ProgressoAtualizacao['etapa'], descricao: string): void {
-    const progresso = { percentual: Math.max(0, Math.min(100, Math.round(percentual))), etapa, descricao };
+  private notificarEstado(): void {
+    const estado = this.obterEstado();
+    for (const ouvinte of this.ouvintesEstado) ouvinte(estado);
+  }
+
+  private definirProgresso(percentual: number, etapa: ProgressoAtualizacao['etapa'], descricao: string, contagem?: { atual: number; total: number }): void {
+    const progresso: ProgressoAtualizacao = { percentual: Math.max(0, Math.min(100, Math.round(percentual))), etapa, descricao, ...contagem };
     this.progresso = progresso.percentual;
     this.progressoDetalhado = progresso;
     for (const ouvinte of this.ouvintesProgresso) ouvinte(progresso);
@@ -596,6 +670,7 @@ export class AtualizacaoService {
     const falha = normalizarFalhaAtualizacao(erro, etapa, acaoSugerida, sinal);
     this.estado = 'falhou';
     this.falha = falha;
+    this.notificarEstado();
     log.warn('Falha na atualização.', { codigo: falha.codigo, etapa, detalheTecnico: falha.detalheTecnico });
   }
 }

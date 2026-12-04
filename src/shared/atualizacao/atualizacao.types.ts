@@ -13,16 +13,20 @@ export type EtapaProgressoAtualizacao =
   | 'verificando'
   | 'baixando'
   | 'validando'
-  | 'copiando'
   | 'confirmando'
   | 'backup'
   | 'agendando'
-  | 'abrindo_instalador';
+  | 'conferindo_pacote'
+  | 'abrindo_instalador'
+  | 'reiniciando';
 
 export interface ProgressoAtualizacao {
   percentual: number;
   etapa: EtapaProgressoAtualizacao;
   descricao: string;
+  /** Contagem de arquivos da cópia de segurança, quando houver. */
+  atual?: number;
+  total?: number;
 }
 
 export type PlataformaAtualizacao = 'windows' | 'linux' | 'macos';
@@ -65,6 +69,7 @@ export type EtapaFalhaAtualizacao = 'verificacao' | 'download' | 'validacao' | '
 export type AcaoAtualizacao = 'verificar' | 'baixar' | 'instalar' | 'agendar';
 export type CodigoFalhaAtualizacao =
   | 'REDE_INDISPONIVEL'
+  | 'PROXY_AUTENTICACAO'
   | 'TEMPO_ESGOTADO'
   | 'SERVICO_INDISPONIVEL'
   | 'RECURSO_INDISPONIVEL'

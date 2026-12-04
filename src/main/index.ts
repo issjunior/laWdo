@@ -593,7 +593,9 @@ const createWindow = async (): Promise<void> => {
   ipcMain.on('janela:proteger-fechamento', aoAlterarProtecao);
   ipcMain.handle('janela:confirmar-fechamento', aoConfirmarFechamento);
   ipcMain.handle('janela:cancelar-fechamento', evento => {
-    if (evento.sender === janela.webContents) fechamentoPendente = false;
+    if (evento.sender !== janela.webContents) return;
+    fechamentoPendente = false;
+    atualizacaoService.cancelarInstalacaoPendente();
   });
   janela.on('close', evento => {
     if (!protecaoSaidaAtiva || fechamentoAutorizado || janela.webContents.isDestroyed()) return;
@@ -658,6 +660,38 @@ const createWindow = async (): Promise<void> => {
   }
 };
 
+// A instalação agendada roda antes da janela principal; sem este aviso o aplicativo parece não abrir.
+async function criarJanelaAtualizacaoAgendada(): Promise<BrowserWindow> {
+  const janela = new BrowserWindow({
+    width: 480,
+    height: 440,
+    frame: false,
+    resizable: false,
+    maximizable: false,
+    webPreferences: {
+      preload: path.join(__dirname, '../preload/index.js'),
+      nodeIntegration: false,
+      contextIsolation: true,
+      sandbox: true,
+    },
+    icon: caminhoIcone,
+    title: 'laWdo',
+    backgroundColor: '#1a2540',
+  });
+  janela.webContents.on('will-navigate', evento => evento.preventDefault());
+  const cancelarProgresso = atualizacaoService.onProgresso(progresso => {
+    if (!janela.isDestroyed()) janela.webContents.send('atualizacao:progresso', progresso);
+  });
+  janela.on('closed', cancelarProgresso);
+  try {
+    if (process.env.NODE_ENV === 'development') await janela.loadURL('http://localhost:3000/#/atualizacao-agendada');
+    else await janela.loadFile(path.join(__dirname, '../renderer/index.html'), { hash: '/atualizacao-agendada' });
+  } catch (erro) {
+    log.warn('Não foi possível carregar o aviso da atualização agendada.', { erro: erro instanceof Error ? erro.message : 'Erro inesperado' });
+  }
+  return janela;
+}
+
 // Função para alternar DevTools
 const toggleDevTools = () => {
   if (mainWindow) {
@@ -676,7 +710,10 @@ app.whenReady().then(async () => {
     logDebug('Inicialização do aplicativo iniciada', { versao: app.getVersion() });
     setupSecurity();
     logDebug('Verificando atualização agendada');
+    const janelaAtualizacao = atualizacaoService.possuiPendencia() ? await criarJanelaAtualizacaoAgendada() : null;
     if (await atualizacaoService.processarPendenciaInicializacao()) return;
+    // Ocultada, e não fechada: sem nenhuma janela o aplicativo seria encerrado.
+    janelaAtualizacao?.hide();
     const recuperacaoInterrompida = await recuperacaoAtualizacaoService.restaurarSeInterrompida();
     if (recuperacaoInterrompida) {
       log.error('Atualização interrompida: dados locais restaurados.', recuperacaoInterrompida);
@@ -757,6 +794,7 @@ app.whenReady().then(async () => {
 
     // Criar janela
     await createWindow();
+    janelaAtualizacao?.destroy();
     recuperacaoAtualizacaoService.confirmarSaude(await getSchemaVersion());
 
     void criarAtalhoDesktopLinux();

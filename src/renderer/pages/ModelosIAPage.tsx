@@ -17,6 +17,7 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
+import { BotaoConfigurarProxy } from '@/components/rede/BotaoConfigurarProxy';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -176,7 +177,7 @@ const obterMensagemErroConexaoIa = (erro: string | undefined, provedor: string):
     },
     PROXY_AUTENTICACAO: {
       titulo: 'Proxy exige autenticação',
-      mensagem: `O proxy da rede não autorizou o acesso ao ${provedor}. Confirme se o Windows está autenticado na rede ou procure o suporte de TI.`,
+      mensagem: `O proxy da rede não autorizou o acesso ao ${provedor}. Informe as credenciais em Configurações > Proxy da rede ou procure o suporte de TI.`,
     },
     SEM_CONEXAO: {
       titulo: 'Não foi possível acessar o provedor',
@@ -219,6 +220,7 @@ export const ModelosIAPage: React.FC = () => {
     status: 'success' | 'error' | 'cancelado';
     title: string;
     message: string;
+    proxy?: boolean;
   } | null>(null);
   const [tempoTesteSegundos, setTempoTesteSegundos] = useState(0);
   const [salvandoPerfil, setSalvandoPerfil] = useState(false);
@@ -307,7 +309,7 @@ export const ModelosIAPage: React.FC = () => {
         setTestResult({ status: 'cancelado', title: 'Teste cancelado', message: 'Teste de conexão cancelado.' });
       } else if (!r.success) {
         const erroApresentado = obterMensagemErroConexaoIa(r.error, provedorNome);
-        setTestResult({ status: 'error', title: erroApresentado.titulo, message: erroApresentado.mensagem });
+        setTestResult({ status: 'error', title: erroApresentado.titulo, message: erroApresentado.mensagem, proxy: r.error?.split(':')[0] === 'PROXY_AUTENTICACAO' });
         window.ipcAPI.logError('IA', erroApresentado.mensagem, r.error);
       } else {
         const msg = `Ops! O ${provedorNome} retornou uma resposta inesperada. Confira se a sua chave está correta e tente novamente.`;
@@ -689,6 +691,7 @@ export const ModelosIAPage: React.FC = () => {
                       : <AlertTriangle className="h-4 w-4 text-destructive" />}
                   <AlertTitle>{testResult.title}</AlertTitle>
                   <AlertDescription>{testResult.message}</AlertDescription>
+                  {testResult.proxy && <BotaoConfigurarProxy className="mt-2" />}
                 </Alert>
               )}
 

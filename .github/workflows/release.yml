@@ -573,14 +573,17 @@ jobs:
           git fetch --tags --force origin "refs/tags/v$VERSAO:refs/tags/v$VERSAO"
           test "$(git rev-list -n 1 "v$VERSAO")" = "${{ needs.validar.outputs.commit }}"
 
-          if resposta="$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/v$VERSAO" 2>&1)"; then
-            test "$(jq -r '.draft' <<<"$resposta")" = true
-            test "$(jq '.assets | length' <<<"$resposta")" = 0
-            echo "release_existe=true" >> "$GITHUB_OUTPUT"
-          elif [[ "$resposta" == *'HTTP 404'* ]]; then
+          rascunhos="$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[] | select(.tag_name == ("v" + env.VERSAO)) | "\(.id) \(.draft) \(.assets | length)"')"
+          quantidade="$(printf '%s' "$rascunhos" | grep -c . || true)"
+          if [ "$quantidade" -eq 0 ]; then
             echo "release_existe=false" >> "$GITHUB_OUTPUT"
+          elif [ "$quantidade" -eq 1 ]; then
+            read -r _ rascunho assets <<<"$rascunhos"
+            test "$rascunho" = true
+            test "$assets" = 0
+            echo "release_existe=true" >> "$GITHUB_OUTPUT"
           else
-            echo "$resposta" >&2
+            echo "::error::Mais de uma release encontrada para a tag v$VERSAO." >&2
             exit 1
           fi
 

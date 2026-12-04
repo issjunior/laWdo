@@ -34,6 +34,7 @@ import { z } from 'zod';
 import type { DefinicaoColunaTabela } from '@/components/data-table/data-table-features';
 import { DataTable } from '@/components/data-table/data-table';
 import { DataTableColumnHeader } from '@/components/data-table/data-table-column-header';
+import { codigoExameParaFormulario } from '@shared/gdl/natureza-exame';
 import { EXAM_MENU_REGISTRY, EXAM_TOGGLES } from '@/components/rep/exam-fields/index';
 import { CAMPOS_ESPECIFICOS_PLACEHOLDERS } from '@/components/rep/exam-fields/placeholders';
 import {
@@ -667,7 +668,7 @@ export const TemplatesPage: React.FC = () => {
   const tipoExameCodigo = useMemo(() => {
     if (!templateForm.tipo_exame_id) return '';
     const codigo = tiposExame.find(t => t.id === templateForm.tipo_exame_id)?.codigo || '';
-    return codigo === 'B601' ? 'B-601' : codigo;
+    return codigoExameParaFormulario(codigo);
   }, [templateForm.tipo_exame_id, tiposExame]);
 
   const categoriaExameId = useMemo(() => (
