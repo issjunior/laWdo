@@ -31,6 +31,20 @@ describe('placeholders de exportação', () => {
     })
   })
 
+  it('resolve os placeholders por item do I-801 a partir de dados GDL já importados', () => {
+    const mapa = buildPlaceholderMapping({ repData: { campos_especificos: JSON.stringify({
+      i801: { pecas: [{
+        tipoCodigo: 'caminhonete', tipoPeca: 'CAMINHONETE(S)', comuns: {},
+        personalizados: { placa_original: 'BBB-1B11' },
+        extrasGdl: { Placa: 'AAA-0A00', incinerado: 'NÃO' },
+      }] },
+    }) } })
+
+    expect(mapa).toMatchObject({
+      i801_item_1_placa: 'AAA-0A00', i801_item_1_placa_original: 'BBB-1B11', i801_item_1_incinerado: 'Não',
+    })
+  })
+
   it.each([
     '<code>{{solicitante_nome}}</code>',
     '<code><span class="placeholder-tag" data-placeholder="{{solicitante_nome}}">VALOR ANTERIOR</span></code>',

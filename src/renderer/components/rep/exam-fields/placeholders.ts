@@ -1,3 +1,4 @@
+import { PLACEHOLDERS_ITEM_I801 } from '@shared/catalogos/i801.catalogo';
 import { PLACEHOLDERS_B601 } from '@shared/catalogos/b601-placeholders.catalogo';
 interface CampoEspecificoPlaceholder {
   chave: string;
@@ -11,7 +12,7 @@ interface CampoEspecificoPlaceholder {
 export const CAMPOS_ESPECIFICOS_PLACEHOLDERS: CampoEspecificoPlaceholder[] = [
   ...PLACEHOLDERS_B601,
   { chave: 'i801_tabela_pecas', label: 'Tabela de Peças (I-801)', descricao: 'Tabela HTML de todos os itens examinados', computed: true, categoria_exam_codigo: 'I-801' },
-  ...['tipo', 'identificacao', 'quantidade', 'medida', 'data_entrada', 'placa', 'chassi_aparente', 'chassi_revelado', 'marca', 'modelo', 'numero_serie', 'cor', 'ano_fabricacao', 'resultado_psa'].map(campo => ({ chave: `i801_item_N_${campo}`, label: `${campo.replaceAll('_', ' ')} do Item (I-801)`, descricao: `Valor do item I-801 indicado por N`, computed: true as const, categoria_exam_codigo: 'I-801' })),
+  ...PLACEHOLDERS_ITEM_I801.map(({ campo, label }) => ({ chave: `i801_item_N_${campo}`, label: `${label} do Item (I-801)`, descricao: `${label} do item I-801 indicado por N`, computed: true as const, categoria_exam_codigo: 'I-801' })),
   { chave: 'b602_envolvidos',           label: 'Envolvidos (B-602)',            descricao: 'Lista de nomes dos envolvidos',                     jsonPath: 'b602.envolvidos',            categoria_exam_codigo: 'B-602' },
   { chave: 'b602_data_ocorrencia',      label: 'Data Ocorrência (B-602)',       descricao: 'Data da ocorrência',                                jsonPath: 'b602.data_ocorrencia',       categoria_exam_codigo: 'B-602' },
   { chave: 'b602_local',                label: 'Local (B-602)',                  descricao: 'Local completo (bairro / cidade / UF)',            jsonPath: 'b602.local',                 categoria_exam_codigo: 'B-602' },

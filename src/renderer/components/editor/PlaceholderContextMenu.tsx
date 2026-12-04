@@ -17,7 +17,7 @@ import {
 import type { MenuSection, MenuEntry, MenuGroup } from '@/components/rep/exam-fields/types';
 import { getGroupCount } from '@/components/rep/exam-fields/services/b602.service';
 import { obterIconeCategoria } from '@/lib/icones-categoria';
-import { CATEGORIAS_PLACEHOLDERS_COMUNS, PLACEHOLDERS_COMUNS } from '@shared/catalogos/placeholders-comuns.catalogo';
+import { CATEGORIAS_PLACEHOLDERS_COMUNS, CATEGORIAS_PLACEHOLDERS_EXAME, PLACEHOLDERS_COMUNS } from '@shared/catalogos/placeholders-comuns.catalogo';
 
 export interface PlaceholderItem {
   id: string;
@@ -71,7 +71,9 @@ export const PlaceholderContextMenu: React.FC<{
 }) => {
   const [preenchimento, definirPreenchimento] = useState<ContextoPreenchimentoB601 | null>(null);
   const [correcao, definirCorrecao] = useState<ContextoCorrecao | null>(null);
-  const categoriasCompletas = [...categorias, ...CATEGORIAS_PLACEHOLDERS_COMUNS.filter(comum => !categorias.some(cat => cat.id === comum.id))];
+  // As categorias de sistema só entram no banco pela página Placeholders; o menu não pode depender disso.
+  const categoriasSistema = [...CATEGORIAS_PLACEHOLDERS_COMUNS, ...CATEGORIAS_PLACEHOLDERS_EXAME.filter(exame => exame.id === categoriaExameId)];
+  const categoriasCompletas = [...categorias, ...categoriasSistema.filter(sistema => !categorias.some(cat => cat.id === sistema.id))];
   const chavesComuns = new Set(PLACEHOLDERS_COMUNS.map(item => item.chave));
   const placeholdersCompletos = [
     ...PLACEHOLDERS_COMUNS.map(comum => {

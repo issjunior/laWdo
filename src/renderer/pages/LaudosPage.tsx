@@ -1,4 +1,4 @@
-import { normalizarCodigoExame } from '@shared/gdl/natureza-exame';
+import { codigoExameParaFormulario, normalizarCodigoExame } from '@shared/gdl/natureza-exame';
 import { ImportarBkpLaudo } from '@/components/laudo/ImportarBkpLaudo';
 import { EnviarCopiaGoogleDriveDialog } from '@/components/google-drive/EnviarCopiaGoogleDriveDialog';
 import { permiteEdicaoCampo } from '@/lib/politica-edicao-conteudo';
@@ -693,7 +693,7 @@ export const LaudosPage: React.FC = () => {
   const avisosFalhaPlaceholdersRef = useRef<Set<string>>(new Set());
   const exameToggles = useMemo<ExamToggle[] | undefined>(() => {
     if (!editando?.tipo_exame_codigo) return undefined;
-    const codigo = editando.tipo_exame_codigo === 'B601' ? 'B-601' : editando.tipo_exame_codigo;
+    const codigo = codigoExameParaFormulario(editando.tipo_exame_codigo);
     const allToggles = EXAM_TOGGLES[codigo];
     if (!allToggles) return undefined;
     if (codigo === 'B-601') return allToggles;
@@ -2678,7 +2678,7 @@ export const LaudosPage: React.FC = () => {
       ...secao,
       titulo: normalizarTituloSecao(secao.titulo),
     })));
-    const codigo = laudo.tipo_exame_codigo === 'B601' ? 'B-601' : laudo.tipo_exame_codigo;
+    const codigo = codigoExameParaFormulario(laudo.tipo_exame_codigo ?? '');
     if (codigo) {
       setCategoriaExameId(`cat-exam-${codigo}`);
       setExameMenuStructure(EXAM_MENU_REGISTRY[codigo]);
@@ -2718,7 +2718,7 @@ export const LaudosPage: React.FC = () => {
       if (rRep.data.campos_especificos) {
         const parsed: unknown = JSON.parse(rRep.data.campos_especificos);
         setExameCamposEspecificos(isRecord(parsed)
-          ? (['B-601', 'B601'].includes(laudo.tipo_exame_codigo || '') && isRecord(parsed.b601) ? parsed.b601 : isRecord(parsed.b602) ? parsed.b602 : parsed)
+          ? (codigo === 'B-601' && isRecord(parsed.b601) ? parsed.b601 : isRecord(parsed.b602) ? parsed.b602 : isRecord(parsed.i801) ? parsed.i801 : parsed)
           : undefined);
       } else {
         setExameCamposEspecificos(undefined);

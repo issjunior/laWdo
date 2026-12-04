@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { PlaceholderContextMenu } from '@/components/editor/PlaceholderContextMenu'
+import { EXAM_MENU_REGISTRY } from '@/components/rep/exam-fields'
 import { PLACEHOLDERS_COMUNS } from '@shared/catalogos/placeholders-comuns.catalogo'
 
 describe('placeholders comuns no menu de contexto', () => {
@@ -33,5 +34,14 @@ describe('placeholders comuns no menu de contexto', () => {
     expect(screen.getByText('Órgão do cadastro')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('menuitem', { name: 'Meus campos' }))
     expect(await screen.findByText('{{meu_campo}}')).toBeInTheDocument()
+  })
+
+  it('oferece os campos da natureza do exame sem a categoria cadastrada no banco', async () => {
+    render(<PlaceholderContextMenu editorId="laudo" categorias={[]} placeholders={[]} categoriaExameId="cat-exam-I-801"
+      exameMenuStructure={EXAM_MENU_REGISTRY['I-801']} onInsertPlaceholder={vi.fn()}><div>Editor do laudo</div></PlaceholderContextMenu>)
+    fireEvent.contextMenu(screen.getByText('Editor do laudo'))
+
+    expect(await screen.findByRole('menuitem', { name: 'I-801 - Numerações Identificadoras' })).toBeInTheDocument()
+    expect(screen.queryByRole('menuitem', { name: /B-602/ })).not.toBeInTheDocument()
   })
 })

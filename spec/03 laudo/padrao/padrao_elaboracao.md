@@ -108,11 +108,7 @@ Contratos completos em [Editor](../editor_texto.md), [Ciclo de vida](../laudo_ci
 
 ## Decisões para novos exames
 
-1. Identificar se o recurso é conteúdo derivado da REP, personalização local, controle transitório ou ferramenta de consulta. Consultar o contrato existente antes de criar outra implementação.
-2. Para conteúdo protegido atendido pela superfície comum, estender capacidades no adaptador e alinhar seleção/proteção na política; conservar confirmação, preparação e limpeza compartilhadas. Regras exclusivas do exame permanecem no domínio correspondente.
-3. Conferir juntos os consumidores afetados: montagem, edição, undo/redo, comparação, salvamento/reabertura, busca, prévia e exportação. Novos atributos semânticos precisam sobreviver à limpeza; novos controles visuais precisam ser removidos pela limpeza.
-4. Para ferramentas, definir o vínculo com a sessão, o alvo de eventual aplicação e os efeitos em foco e atalhos, seguindo os wrappers existentes. Reutilização não justifica expor recurso em exames incompatíveis.
-5. Identificar e justificar exceções ao padrão. Sugerir a atualização desta referência ou da spec especializada pelo fluxo /spec, com aprovação do usuário. Padrões futuros só integram o estado atual depois de implementados.
+Ver [Nova natureza de exame](nova_natureza_exame.md#decisões-do-editor). Identificar e justificar exceções ao padrão e sugerir a atualização das specs pelo fluxo /spec, com aprovação do usuário. Padrões futuros só integram o estado atual depois de implementados.
 
 ## Evidências e limites de verificação
 

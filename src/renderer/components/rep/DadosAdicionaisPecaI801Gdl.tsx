@@ -12,7 +12,7 @@ export function DadosAdicionaisPecaI801Gdl({ dados, tipoCodigo, personalizados }
   if (!campos.length) return null
 
   return <details className="rounded-md border border-border bg-muted/30 p-3">
-    <summary className="cursor-pointer text-sm text-muted-foreground">Dados adicionais do GDL que exigem revisão</summary>
+    <summary className="cursor-pointer text-sm text-muted-foreground">{revisao.length ? 'Dados adicionais do GDL que exigem revisão' : 'Dados adicionais do GDL'}</summary>
     <dl className="mt-2 grid grid-cols-1 gap-2 text-sm sm:grid-cols-2">
       {campos.map(({ chave, rotulo, valor }) => <div key={chave} className="min-w-0">
         <dt className="font-medium">{rotulo}</dt>

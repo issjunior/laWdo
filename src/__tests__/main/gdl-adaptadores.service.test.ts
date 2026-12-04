@@ -61,7 +61,7 @@ describe('adaptadores de importação GDL', () => {
         lacreEntrada: '',
         lacreSaida: '',
         consumida: 'Não',
-        placa: 'DADO-SIMULADO',
+        placaOriginal: 'DADO-SIMULADO',
       }],
     }
 
@@ -70,7 +70,26 @@ describe('adaptadores de importação GDL', () => {
     if (resultado.codigoExame !== 'I-801') throw new Error('Adaptador I-801 não retornou o discriminante esperado.')
     expect(resultado.avisos.some(aviso => aviso.codigo === 'CAMPOS_I801_PARA_REVISAO')).toBe(true)
     expect(resultado.camposEspecificos.pecas[0].personalizados).toEqual({})
-    expect(resultado.camposEspecificos.pecas[0].extrasGdl).toMatchObject({ placa: 'DADO-SIMULADO' })
+    expect(resultado.camposEspecificos.pecas[0].extrasGdl).toMatchObject({ placaOriginal: 'DADO-SIMULADO' })
+  })
+
+  it('preenche campos I-801 confirmados e o material incinerado', () => {
+    const rep: unknown = {
+      ...structuredClone(fixture),
+      pecas: [{
+        codPeca: 1006, tipoPeca: 'CAMINHONETE(S)', quantidade: '1', incinerado: 'NÃO',
+        Placa: 'AAA-0A00', 'Chassi Aparente': 'CHASSI-SIMULADO', 'Ano de Fabricação': '2014',
+      }],
+    }
+
+    const resultado = converterRepGdl('I-801', validarGdlRep(rep))
+
+    if (resultado.codigoExame !== 'I-801') throw new Error('Adaptador I-801 não retornou o discriminante esperado.')
+    expect(resultado.camposEspecificos.pecas[0]).toMatchObject({
+      comuns: { materialIncinerado: 'N' },
+      personalizados: { placa: 'AAA-0A00', chassi_aparente: 'CHASSI-SIMULADO', ano_fabricacao: '2014' },
+      extrasGdl: {},
+    })
   })
 
   it('rejeita exame sem adaptador registrado', () => {

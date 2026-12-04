@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { obterCampoPersonalizadoI801PorChaveGdl, obterTipoPecaI801PorLabel } from '../../shared/catalogos/i801.catalogo.js'
-import { converterValorPersonalizadoI801 } from '../../shared/gdl/i801-campos-adicionais.js'
+import { converterValorPersonalizadoI801, ehChaveIncineradoI801 } from '../../shared/gdl/i801-campos-adicionais.js'
 import type { PecaI801 } from '../../shared/types/i801.types.js'
 import type { MetadadosIntegracaoGdl } from '../../shared/types/b602-gdl.types.js'
 import type { ResultadoImportacaoI801 } from '../../shared/types/gdl-importacao.types.js'
@@ -17,7 +17,7 @@ export function converterRepI801(rep: GdlRepValidada, metadados?: MetadadosInteg
     const extrasGdl: Record<string, unknown> = {}
     for (const [chave, valor] of Object.entries(entrada)) {
       const campo = normalizarNomeCampo(chave)
-      if (['codpeca', 'tipopeca', 'identificacao', 'quantidade', 'unidademedida', 'numeroanalises', 'examinadoinloco', 'dataentrada', 'lacreentrada', 'lacresaida', 'consumida', 'quantidadedescricao', 'dataliberacao', 'codigovestigio', 'observacao'].includes(campo)) continue
+      if (['codpeca', 'tipopeca', 'identificacao', 'quantidade', 'unidademedida', 'numeroanalises', 'examinadoinloco', 'dataentrada', 'lacreentrada', 'lacresaida', 'consumida', 'quantidadedescricao', 'dataliberacao', 'codigovestigio', 'observacao'].includes(campo) || ehChaveIncineradoI801(chave)) continue
       const campoPersonalizado = obterCampoPersonalizadoI801PorChaveGdl(tipo, chave)
       const convertido = campoPersonalizado?.mapeamentoApiConfirmado
         ? converterValorPersonalizadoI801(campoPersonalizado, valor)

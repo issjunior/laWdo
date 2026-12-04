@@ -18,19 +18,29 @@ export interface TipoPecaI801 {
 }
 
 export const CAMPOS_PERSONALIZADOS_I801: Record<CampoI801, CampoPersonalizadoI801> = {
-  placa: { id: 'placa', chaveGdl: 'placa', label: 'Placa', mapeamentoApiConfirmado: false },
+  placa: { id: 'placa', chaveGdl: 'placa', label: 'Placa', mapeamentoApiConfirmado: true },
   placa_original: { id: 'placa_original', chaveGdl: 'placaOriginal', label: 'Placa Original', mapeamentoApiConfirmado: false },
   placa_aplicada: { id: 'placa_aplicada', chaveGdl: 'placaAplicada', label: 'Placa Aplicada', mapeamentoApiConfirmado: false },
-  chassi_aparente: { id: 'chassi_aparente', chaveGdl: 'chassiAparente', label: 'Chassi Aparente', mapeamentoApiConfirmado: false },
+  chassi_aparente: { id: 'chassi_aparente', chaveGdl: 'chassiAparente', label: 'Chassi Aparente', mapeamentoApiConfirmado: true },
   chassi_revelado: { id: 'chassi_revelado', chaveGdl: 'chassiRevelado', label: 'Chassi Revelado', mapeamentoApiConfirmado: false },
-  marca: { id: 'marca', chaveGdl: 'marca', label: 'Marca', mapeamentoApiConfirmado: false },
-  modelo: { id: 'modelo', chaveGdl: 'modelo', label: 'Modelo', mapeamentoApiConfirmado: false },
+  marca: { id: 'marca', chaveGdl: 'marca', label: 'Marca', mapeamentoApiConfirmado: true },
+  modelo: { id: 'modelo', chaveGdl: 'modelo', label: 'Modelo', mapeamentoApiConfirmado: true },
   prefixo_vtr: { id: 'prefixo_vtr', chaveGdl: 'prefixoVtr', label: 'Prefixo VTR', mapeamentoApiConfirmado: false },
-  cor: { id: 'cor', chaveGdl: 'cor', label: 'Cor', mapeamentoApiConfirmado: false },
-  ano_fabricacao: { id: 'ano_fabricacao', chaveGdl: 'anoFabricacao', label: 'Ano de Fabricação', mapeamentoApiConfirmado: false },
+  cor: { id: 'cor', chaveGdl: 'cor', label: 'Cor', mapeamentoApiConfirmado: true },
+  ano_fabricacao: { id: 'ano_fabricacao', chaveGdl: 'anoFabricacao', label: 'Ano de Fabricação', mapeamentoApiConfirmado: true },
   numero_serie: { id: 'numero_serie', chaveGdl: 'numeroSerie', label: 'Nº Série', mapeamentoApiConfirmado: false },
   resultado_psa: { id: 'resultado_psa', chaveGdl: 'resultadoPsa', label: 'Resultado PSA', mapeamentoApiConfirmado: false },
 }
+
+export const PLACEHOLDERS_ITEM_I801: readonly { campo: string; label: string }[] = [
+  { campo: 'tipo', label: 'Tipo' },
+  { campo: 'identificacao', label: 'Identificação' },
+  { campo: 'quantidade', label: 'Quantidade' },
+  { campo: 'medida', label: 'Medida' },
+  { campo: 'data_entrada', label: 'Data de entrada' },
+  ...Object.values(CAMPOS_PERSONALIZADOS_I801).map(({ id, label }) => ({ campo: id, label })),
+  { campo: 'incinerado', label: 'Material incinerado' },
+]
 
 function camposI801(...campos: CampoI801[]): CampoPersonalizadoI801[] {
   return campos.map(campo => CAMPOS_PERSONALIZADOS_I801[campo])
@@ -85,10 +95,11 @@ export function obterCampoPersonalizadoI801PorChaveGdl(
   tipo: TipoPecaI801 | undefined,
   chaveGdl: string,
 ): CampoPersonalizadoI801 | undefined {
-  const chaveNormalizada = normalizarCodigo(chaveGdl)
+  const compactar = (valor: string) => normalizarCodigo(valor).replaceAll('_', '')
+  const chaveNormalizada = compactar(chaveGdl)
   return tipo?.campos.find(campo => (
-    [campo.chaveGdl, ...(campo.aliasesGdl ?? [])]
-      .some(alias => normalizarCodigo(alias) === chaveNormalizada)
+    [campo.chaveGdl, campo.label, ...(campo.aliasesGdl ?? [])]
+      .some(alias => compactar(alias) === chaveNormalizada)
   ))
 }
 
