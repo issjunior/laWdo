@@ -4,10 +4,16 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { app, shell } from 'electron';
+import { recuperacaoAtualizacaoService } from '../../main/services/recuperacao-atualizacao.service';
 import { AtualizacaoService } from '../../main/services/atualizacao.service';
 import type { ArtefatoAtualizacao, AtualizacaoDisponivel, EstadoAtualizacao, ManifestoAtualizacao, PlataformaAtualizacao } from '../../shared/atualizacao/atualizacao.types';
 
-const mocks = vi.hoisted(() => ({ verificarAssinatura: vi.fn(() => true), buscar: vi.fn() }));
+const mocks = vi.hoisted(() => ({ verificarAssinatura: vi.fn(() => true), buscar: vi.fn(), iniciarProcesso: vi.fn(() => ({ unref: vi.fn() })) }));
+
+vi.mock('node:child_process', async importarOriginal => ({
+  ...await importarOriginal<typeof import('node:child_process')>(),
+  spawn: mocks.iniciarProcesso,
+}));
 
 vi.mock('../../main/utils/rede-externa.js', async importarOriginal => ({
   ...await importarOriginal<typeof import('../../main/utils/rede-externa')>(),
@@ -72,6 +78,24 @@ function prepararDownload(conteudo: Buffer, tamanho = conteudo.length) {
   };
   const parcial = path.join(diretorio, 'atualizacoes', 'laWdo-0.1.2-setup.exe.parcial');
   return { diretorio, service, parcial };
+}
+
+function prepararInstalacaoWindows() {
+  const diretorio = fs.mkdtempSync(path.join(os.tmpdir(), 'lawdo-instalador-'));
+  vi.mocked(app.getPath).mockReturnValue(diretorio);
+  const nome = 'laWdo-0.1.2-setup.exe';
+  const conteudo = Buffer.from('instalador validado');
+  fs.mkdirSync(path.join(diretorio, 'atualizacoes'), { recursive: true });
+  const caminhoDownload = path.join(diretorio, 'atualizacoes', nome);
+  fs.writeFileSync(caminhoDownload, conteudo);
+  const atualizacao: AtualizacaoDisponivel = {
+    versao: '0.1.2', dataPublicacao: '2026-07-24T00:00:00.000Z', notas: 'Teste', versaoSchema: 1,
+    requerBackupCompletoImagens: false,
+    artefato: { plataforma: 'windows', arquitetura: process.arch === 'arm64' ? 'arm64' : 'x64', formato: 'nsis', canal: 'stable', nome, tamanho: conteudo.length, hashSha256: createHash('sha256').update(conteudo).digest('hex'), url: 'https://example.invalid/arquivo' },
+  };
+  const service = new AtualizacaoService();
+  Object.assign(service as unknown as Record<string, unknown>, { estado: 'baixada', caminhoDownload, atualizacaoDisponivel: atualizacao });
+  return { diretorio, service, atualizacao };
 }
 
 // Entrega um pedaço e fica parado até o signal abortar, como uma conexão travada.
@@ -313,25 +337,67 @@ describe('AtualizacaoService', () => {
     fs.rmSync(diretorio, { recursive: true, force: true });
   });
 
-  it('deve manter o aplicativo aberto quando o Windows não conseguir abrir o instalador', async () => {
-    const diretorio = fs.mkdtempSync(path.join(os.tmpdir(), 'lawdo-instalador-'));
-    vi.mocked(app.getPath).mockReturnValue(diretorio);
-    const nome = 'laWdo-0.1.2-setup.exe';
-    const conteudo = Buffer.from('instalador validado');
-    const hashSha256 = createHash('sha256').update(conteudo).digest('hex');
-    const diretorioAtualizacoes = path.join(diretorio, 'atualizacoes');
-    fs.mkdirSync(diretorioAtualizacoes, { recursive: true });
-    const caminho = path.join(diretorioAtualizacoes, nome);
-    fs.writeFileSync(caminho, conteudo);
-    vi.mocked(shell.openPath).mockResolvedValueOnce('Acesso negado');
-    const service = new AtualizacaoService();
-    const interno = service as unknown as { executarInstalador: (artefato: AtualizacaoDisponivel['artefato'], caminhoArquivo: string) => Promise<void> };
+  it('instala silenciosamente no Windows somente depois de o aplicativo encerrar', async () => {
+    const { diretorio, service } = prepararInstalacaoWindows();
+    const etapas: string[] = [];
+    service.onProgresso(progresso => etapas.push(progresso.etapa));
+    const preparar = vi.spyOn(recuperacaoAtualizacaoService, 'preparar').mockImplementation(async (_versao, aoProgredir) => {
+      aoProgredir?.(1, 2);
+      aoProgredir?.(2, 2);
+      return {} as Awaited<ReturnType<typeof recuperacaoAtualizacaoService.preparar>>;
+    });
 
-    await expect(interno.executarInstalador({
-      plataforma: 'windows', arquitetura: 'x64', formato: 'nsis', canal: 'stable', nome, tamanho: conteudo.length, hashSha256, url: 'https://example.invalid/arquivo',
-    }, caminho)).rejects.toThrow('Não foi possível abrir o instalador');
+    const estado = await service.instalarAgora(async () => undefined);
 
+    expect(estado.estado).toBe('concluida');
+    expect([...new Set(etapas)]).toEqual(['confirmando', 'backup', 'conferindo_pacote', 'reiniciando']);
+    expect(app.quit).toHaveBeenCalled();
+    expect(mocks.iniciarProcesso).not.toHaveBeenCalled();
+    const aoSair = vi.mocked(app.once).mock.calls.at(-1)?.[1] as () => void;
+    aoSair();
+    expect(mocks.iniciarProcesso).toHaveBeenCalledWith(expect.stringContaining('setup.exe'), ['/S', '--updated', '--force-run'], expect.objectContaining({ detached: true }));
+    preparar.mockRestore();
+    fs.rmSync(diretorio, { recursive: true, force: true });
+  });
+
+  it('desiste do instalador quando o fechamento é cancelado', async () => {
+    const { diretorio, service } = prepararInstalacaoWindows();
+    const preparar = vi.spyOn(recuperacaoAtualizacaoService, 'preparar').mockResolvedValue({} as Awaited<ReturnType<typeof recuperacaoAtualizacaoService.preparar>>);
+    const estados: EstadoAtualizacao[] = [];
+    await service.instalarAgora(async () => undefined);
+    service.onEstado(estado => estados.push(estado.estado));
+
+    service.cancelarInstalacaoPendente();
+
+    expect(app.removeListener).toHaveBeenCalledWith('quit', expect.any(Function));
+    expect(estados).toEqual(['baixada']);
+    preparar.mockRestore();
+    fs.rmSync(diretorio, { recursive: true, force: true });
+  });
+
+  it('informa falha de backup e mantém o aplicativo aberto', async () => {
+    const { diretorio, service } = prepararInstalacaoWindows();
+    const preparar = vi.spyOn(recuperacaoAtualizacaoService, 'preparar').mockRejectedValue(new Error('ENOENT'));
+    vi.mocked(app.quit).mockClear();
+
+    const estado = await service.instalarAgora(async () => undefined);
+
+    expect(estado.falha).toMatchObject({ codigo: 'BACKUP_FALHOU', acaoSugerida: 'instalar' });
     expect(app.quit).not.toHaveBeenCalled();
+    preparar.mockRestore();
+    fs.rmSync(diretorio, { recursive: true, force: true });
+  });
+
+  it('preserva o pacote já baixado ao verificar novamente a mesma versão', async () => {
+    const { diretorio, service, atualizacao } = prepararInstalacaoWindows();
+    const plataforma = obterPlataformaAtualizacaoTeste();
+    const { manifesto, assinatura } = criarManifestoAssinado({ ...atualizacao, artefato: { ...atualizacao.artefato, plataforma } });
+    mocks.buscar.mockImplementation(async (url: string) => new Response(url.endsWith('.sig') ? assinatura : JSON.stringify(manifesto)));
+
+    const estado = await service.verificar(true);
+
+    expect(estado.estado).toBe('baixada');
+    expect(estado.caminhoDownload).toBeDefined();
     fs.rmSync(diretorio, { recursive: true, force: true });
   });
 

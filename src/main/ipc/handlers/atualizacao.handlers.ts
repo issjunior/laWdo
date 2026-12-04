@@ -35,6 +35,11 @@ export function registerAtualizacaoHandlers(): void {
       if (!janela.isDestroyed()) janela.webContents.send('atualizacao:progresso', progresso);
     }
   });
+  atualizacaoService.onEstado(estado => {
+    for (const janela of BrowserWindow.getAllWindows()) {
+      if (!janela.isDestroyed()) janela.webContents.send('atualizacao:estado-alterado', estado);
+    }
+  });
   ipcMain.handle('atualizacao:estado', () => ({ success: true, data: atualizacaoService.obterEstado() }));
   ipcMain.handle('atualizacao:verificar', async () => {
     try { const data = await atualizacaoService.verificar(true); return data.falha ? { success: false, data, falha: data.falha } : { success: true, data }; } catch (erro) { return respostaErro(erro, 'verificacao', 'verificar'); }

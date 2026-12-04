@@ -9,6 +9,8 @@ vi.mock('electron', () => ({
     getName: vi.fn(() => 'laWdoTest'),
     getVersion: vi.fn(() => '0.1.0-test'),
     quit: vi.fn(),
+    once: vi.fn(),
+    removeListener: vi.fn(),
   },
   shell: {
     openPath: vi.fn(async () => ''),

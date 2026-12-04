@@ -204,6 +204,7 @@ interface IpcAPIRendererLegada {
     agendar: () => Promise<RespostaAtualizacao>;
     mostrarPacote: () => Promise<{ success: boolean }>;
     onProgresso: (callback: (progresso: ProgressoAtualizacao) => void) => () => void;
+    onEstado: (callback: (estado: import('../shared/atualizacao/atualizacao.types.js').EstadoAtualizacaoResposta) => void) => () => void;
     onSolicitarReinicio: (callback: () => AutorizacaoReinicioAtualizacao) => () => void;
   };
   log: IpcGrupoLegado;

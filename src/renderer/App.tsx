@@ -29,6 +29,7 @@ const WizardsPage = lazy(() => import('@/pages/WizardsPage'));
 const WizardEditorPage = lazy(() => import('@/pages/WizardEditorPage'));
 const WizardLaudoPage = lazy(() => import('@/pages/WizardLaudoPage'));
 import { AuthPage } from '@/pages/AuthPage';
+import { AtualizacaoAgendadaPage } from '@/pages/AtualizacaoAgendadaPage';
 import { SidebarProvider, SidebarInset } from '@/components/ui/sidebar';
 import { AppSidebar } from '@/components/layout/AppSidebar';
 import { Header } from '@/components/layout/Header';
@@ -154,7 +155,9 @@ const App = () => {
         position="bottom-right"
         duration={4000}
       />
-      {!currentUser && !isPanelWindow ? (
+      {window.location.hash.startsWith('#/atualizacao-agendada') ? (
+        <AtualizacaoAgendadaPage />
+      ) : !currentUser && !isPanelWindow ? (
         <AuthPage onAuthenticated={handleAuthenticated} />
       ) : (
         <RouterProvider router={roteador} />

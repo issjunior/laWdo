@@ -34,8 +34,14 @@ export interface RelatoRecuperacaoAtualizacao {
   resultado: 'confirmada' | 'restaurada' | 'falhou';
 }
 
-function hashArquivo(caminho: string): string {
-  return createHash('sha256').update(fs.readFileSync(caminho)).digest('hex');
+const INTERVALO_PROGRESSO_MS = 150;
+
+export type AoProgredirCopia = (copiados: number, total: number) => void;
+
+async function hashArquivo(caminho: string): Promise<string> {
+  const hash = createHash('sha256');
+  for await (const bloco of fs.createReadStream(caminho)) hash.update(bloco as Buffer);
+  return hash.digest('hex');
 }
 
 function verificarBanco(caminho: string): Promise<void> {
@@ -52,18 +58,30 @@ function verificarBanco(caminho: string): Promise<void> {
   });
 }
 
-function copiarArvore(origem: string, destino: string): void {
+async function contarArquivos(origem: string): Promise<number> {
+  if (!fs.existsSync(origem)) return 0;
+  let total = 0;
+  for (const entrada of await fs.promises.readdir(origem, { withFileTypes: true })) {
+    if (entrada.isDirectory()) total += await contarArquivos(path.join(origem, entrada.name));
+    else if (entrada.isFile()) total += 1;
+  }
+  return total;
+}
+
+// Assíncrona para não congelar o processo principal, e com ele o aviso de progresso na interface.
+async function copiarArvore(origem: string, destino: string, aoCopiarArquivo?: () => void): Promise<void> {
   if (!fs.existsSync(origem)) return;
-  for (const entrada of fs.readdirSync(origem, { withFileTypes: true })) {
+  for (const entrada of await fs.promises.readdir(origem, { withFileTypes: true })) {
     const origemEntrada = path.join(origem, entrada.name);
     const destinoEntrada = path.join(destino, entrada.name);
     if (entrada.isDirectory()) {
-      fs.mkdirSync(destinoEntrada, { recursive: true });
-      copiarArvore(origemEntrada, destinoEntrada);
+      await fs.promises.mkdir(destinoEntrada, { recursive: true });
+      await copiarArvore(origemEntrada, destinoEntrada, aoCopiarArquivo);
     } else if (entrada.isFile()) {
-      fs.mkdirSync(path.dirname(destinoEntrada), { recursive: true });
-      fs.copyFileSync(origemEntrada, destinoEntrada, fs.constants.COPYFILE_EXCL);
-      if (hashArquivo(origemEntrada) !== hashArquivo(destinoEntrada)) throw new Error('Falha ao validar arquivo do snapshot pré-atualização.');
+      await fs.promises.mkdir(path.dirname(destinoEntrada), { recursive: true });
+      await fs.promises.copyFile(origemEntrada, destinoEntrada, fs.constants.COPYFILE_EXCL);
+      if (await hashArquivo(origemEntrada) !== await hashArquivo(destinoEntrada)) throw new Error('Falha ao validar arquivo do snapshot pré-atualização.');
+      aoCopiarArquivo?.();
     }
   }
 }
@@ -98,7 +116,7 @@ export class RecuperacaoAtualizacaoService {
     fs.renameSync(temporario, this.caminhoMarcador);
   }
 
-  async preparar(versaoDestino: string): Promise<RelatoRecuperacaoAtualizacao> {
+  async preparar(versaoDestino: string, aoProgredir?: AoProgredirCopia): Promise<RelatoRecuperacaoAtualizacao> {
     const banco = path.join(this.diretorioDados, 'laudopericial.db');
     if (!fs.existsSync(banco)) throw new Error('Banco de dados não encontrado para recuperação pré-atualização.');
     const schemaOrigem = await getSchemaVersion();
@@ -110,7 +128,19 @@ export class RecuperacaoAtualizacaoService {
       await criarBackupConsistente(bancoSnapshot);
       if (!fs.existsSync(bancoSnapshot) || fs.statSync(bancoSnapshot).size === 0) throw new Error('Snapshot do banco inválido.');
       await verificarBanco(bancoSnapshot);
-      for (const diretorio of DIRETORIOS_PROTEGIDOS) copiarArvore(path.join(this.diretorioDados, diretorio), path.join(diretorioSnapshot, diretorio));
+      let total = 0;
+      for (const diretorio of DIRETORIOS_PROTEGIDOS) total += await contarArquivos(path.join(this.diretorioDados, diretorio));
+      let copiados = 0;
+      let ultimoAviso = 0;
+      aoProgredir?.(copiados, total);
+      for (const diretorio of DIRETORIOS_PROTEGIDOS) {
+        await copiarArvore(path.join(this.diretorioDados, diretorio), path.join(diretorioSnapshot, diretorio), () => {
+          copiados += 1;
+          if (copiados < total && Date.now() - ultimoAviso < INTERVALO_PROGRESSO_MS) return;
+          ultimoAviso = Date.now();
+          aoProgredir?.(copiados, total);
+        });
+      }
       const marcador: MarcadorRecuperacaoAtualizacao = {
         formato: 1, id, criadoEm: new Date().toISOString(), versaoOrigem: this.versaoAplicativo,
         versaoDestino, schemaOrigem, diretorioSnapshot, estado: 'preparada',
@@ -154,7 +184,7 @@ export class RecuperacaoAtualizacaoService {
         const anterior = path.join(diretorioAnterior, diretorio);
         const snapshot = path.join(marcador.diretorioSnapshot, diretorio);
         if (fs.existsSync(ativo)) fs.renameSync(ativo, anterior);
-        if (fs.existsSync(snapshot)) copiarArvore(snapshot, ativo);
+        if (fs.existsSync(snapshot)) await copiarArvore(snapshot, ativo);
       }
       fs.rmSync(this.caminhoMarcador, { force: true });
       return { codigo: 'ATUALIZACAO_REVERTIDA', ocorridoEm: new Date().toISOString(), versaoOrigem: marcador.versaoOrigem, versaoDestino: marcador.versaoDestino, schemaOrigem: marcador.schemaOrigem, resultado: 'restaurada' };

@@ -4,7 +4,7 @@
 
 O laWdo consulta o feed assinado, valida o artefato, baixa-o e aciona a instalação quando o formato permite. O produtor do feed está em `spec/11 github actions/workflows_github_actions.md`; o consumidor é `src/main/services/atualizacao.service.ts`. O contrato remoto continua sendo normalizado e verificado com a chave Ed25519 de `src/shared/atualizacao/chave-publica-release.ts` antes de qualquer download ou execução.
 
-A atualização persistida usa `userData/atualizacoes` para pacote e pendência, e `userData/backups-atualizacao` para a transação de recuperação. O renderer não mantém esse estado em localStorage. `Header.tsx` apenas consulta e apresenta o contrato tipado via preload e handlers.
+A atualização persistida usa `userData/atualizacoes` para pacote e pendência, e `userData/backups-atualizacao` para a transação de recuperação. O renderer não mantém esse estado em localStorage. `CentralAtualizacao`, em `src/renderer/components/atualizacao/` e montada pelo `Header.tsx`, apenas consulta e apresenta o contrato tipado via preload e handlers.
 
 ## Consulta, download e instalação
 
@@ -26,7 +26,7 @@ Os textos que afirmam a preservação dos dados dependem de a instalação conti
 
 `RecuperacaoAtualizacaoService`, em `src/main/services/recuperacao-atualizacao.service.ts`, substitui o backup pré-atualização usado pelo fluxo automático. Antes de executar o instalador, ele cria uma transação com identificador aleatório e marcador atômico `recuperacao-atualizacao-pendente.json`. O marcador inclui versões de origem e destino, schema de origem, diretório do snapshot e o estado `preparada` ou `iniciada`.
 
-O snapshot inclui uma cópia consistente e validada do SQLite e, quando existirem, as árvores `imagens`, `avatars` e `gdl`. Cópias de arquivos são conferidas por SHA-256. Caches, logs e temporários fora dessas árvores não pertencem ao conjunto protegido. A ausência do banco, falha de cópia, hash divergente ou `PRAGMA integrity_check` diferente de `ok` impede a instalação.
+O snapshot inclui uma cópia consistente e validada do SQLite e, quando existirem, as árvores `imagens`, `avatars` e `gdl`. Cópias de arquivos são conferidas por SHA-256, e a preparação informa o progresso da cópia sem bloquear o processo principal (ver [Recuperação pré-atualização](backup_pre_atualizacao.md)). Caches, logs e temporários fora dessas árvores não pertencem ao conjunto protegido. A ausência do banco, falha de cópia, hash divergente ou `PRAGMA integrity_check` diferente de `ok` impede a instalação.
 
 Na abertura da versão destino, o marcador passa para `iniciada` antes do banco ser preparado. A atualização é confirmada somente após o banco migrar, os serviços essenciais serem inicializados e a janela principal ser criada. A confirmação remove apenas o marcador; o snapshot permanece para inspeção e não há retenção automática implementada para essas transações.
 
@@ -48,4 +48,4 @@ O relato não inclui conteúdo de REP ou laudo, nomes, credenciais, chaves, URLs
 - Falha de recuperação nunca é apresentada como sucesso e conserva marcador ou artefatos para diagnóstico.
 - A restauração automática não deve ser confundida com rollback de binário.
 
-`src/__tests__/main/atualizacao.service.test.ts` cobre as etapas de atualização já existentes. `src/__tests__/main/recuperacao-atualizacao.service.test.ts` cobre snapshot, interrupção da primeira abertura, restauração de banco/imagens/avatares/GDL, confirmação de saúde, snapshot corrompido e relato sanitizado. `src/__tests__/renderer/header-atualizacao.component.test.tsx` cobre a cópia dos contatos no diagnóstico de atualização. A validação de instalador NSIS ou AppImage real permanece manual e é necessária quando Electron, electron-builder, NSIS, permissões ou o mecanismo de atualização forem alterados.
+`src/__tests__/main/atualizacao.service.test.ts` cobre as etapas de atualização já existentes. `src/__tests__/main/recuperacao-atualizacao.service.test.ts` cobre snapshot, interrupção da primeira abertura, restauração de banco/imagens/avatares/GDL, confirmação de saúde, snapshot corrompido e relato sanitizado. `src/__tests__/renderer/header-atualizacao.component.test.tsx` cobre a cópia dos contatos no diagnóstico de atualização, e `src/__tests__/renderer/reinicio-atualizacao.component.test.tsx` cobre a central e o diálogo de reinício. A validação de instalador NSIS ou AppImage real permanece manual e é necessária quando Electron, electron-builder, NSIS, permissões ou o mecanismo de atualização forem alterados.

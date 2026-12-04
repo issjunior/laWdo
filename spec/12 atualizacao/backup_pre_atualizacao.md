@@ -2,7 +2,7 @@
 
 ## Responsabilidade
 
-A proteção de dados antes da instalação automática é responsabilidade de `RecuperacaoAtualizacaoService`, em `src/main/services/recuperacao-atualizacao.service.ts`. `AtualizacaoService` chama `preparar(versaoDestino)` após a autorização de reinício, ou antes de executar uma pendência agendada. Esta política substitui o uso ativo de `BackupAtualizacaoService` no fluxo de atualização.
+A proteção de dados antes da instalação automática é responsabilidade de `RecuperacaoAtualizacaoService`, em `src/main/services/recuperacao-atualizacao.service.ts`. `AtualizacaoService` chama `preparar(versaoDestino, aoProgredir)` após a autorização de reinício, ou antes de executar uma pendência agendada. O callback repassa o avanço da cópia como progresso da etapa de backup. Esta política substitui o uso ativo de `BackupAtualizacaoService` no fluxo de atualização.
 
 O mecanismo protege uma atualização interrompida antes de a versão nova completar a abertura. Ele não é o backup comum do usuário, não substitui exportações de backup e não faz rollback automático do executável.
 
@@ -19,6 +19,10 @@ O mecanismo protege uma atualização interrompida antes de a versão nova compl
 O marcador JSON formato 1 é gravado por arquivo temporário e rename. Ele guarda ID, data, versões origem/destino, schema de origem, diretório do snapshot e estado. O caminho do snapshot é aceito na leitura apenas se estiver dentro de `userData/backups-atualizacao`, evitando que um JSON inválido direcione cópias para outro local.
 
 Caches, logs e temporários não fazem parte da transação. Cada arquivo copiado nas árvores protegidas é validado por SHA-256. O banco é criado por `criarBackupConsistente` e validado em modo somente leitura por `PRAGMA integrity_check`.
+
+## Progresso e execução assíncrona
+
+A cópia das árvores protegidas usa `fs.promises`, para não bloquear o processo principal. Antes de copiar, a preparação conta os arquivos de todas as árvores protegidas; o callback recebe `(copiados, total)` ao começar e a cada arquivo validado, com no máximo uma notificação a cada 150 ms, e sempre na contagem final. `AtualizacaoService` converte esse avanço na etapa `backup` do progresso, entre 35% e 85%. Quando não há arquivos, o progresso vai direto a 85%. A verificação de cada arquivo usa SHA-256 em stream. A restauração de uma transação usa a mesma cópia assíncrona, sem progresso.
 
 ## Ciclo de vida e falhas
 

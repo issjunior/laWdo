@@ -70,7 +70,7 @@ import type {
   ResultadoReconciliacaoImagensLaudo,
   SalvarImagemLaudoEntrada,
 } from '../shared/types/imagem-laudo.types.js';
-import type { AutorizacaoReinicioAtualizacao, ProgressoAtualizacao, RespostaAtualizacao } from '../shared/atualizacao/atualizacao.types.js';
+import type { AutorizacaoReinicioAtualizacao, EstadoAtualizacaoResposta, ProgressoAtualizacao, RespostaAtualizacao } from '../shared/atualizacao/atualizacao.types.js';
 import type { AmostraDesempenho, EstadoCapturaDesempenho, EventoDesempenhoEntrada } from '../shared/desempenho/contratos.js';
 import type { EstadoCapturaLogs, ResumoCapturaLogs, SondaCapturaLogs } from '../shared/captura-logs/contratos.js';
 import type { EventoEditorLaudo } from '../shared/diagnostico/contratos.js';
@@ -106,8 +106,16 @@ function progressoAtualizacaoValidoNoPreload(valor: unknown): valor is Progresso
   if (!valor || typeof valor !== 'object') return false;
   const progresso = valor as Record<string, unknown>;
   return Number.isInteger(progresso.percentual) && (progresso.percentual as number) >= 0 && (progresso.percentual as number) <= 100
-    && ['verificando', 'baixando', 'validando', 'copiando', 'confirmando', 'backup', 'agendando', 'abrindo_instalador'].includes(String(progresso.etapa))
-    && typeof progresso.descricao === 'string';
+    && ['verificando', 'baixando', 'validando', 'confirmando', 'backup', 'agendando', 'conferindo_pacote', 'abrindo_instalador', 'reiniciando'].includes(String(progresso.etapa))
+    && typeof progresso.descricao === 'string'
+    && [progresso.atual, progresso.total].every(valorContagem => valorContagem === undefined || (Number.isInteger(valorContagem) && (valorContagem as number) >= 0));
+}
+
+function estadoAtualizacaoValidoNoPreload(valor: unknown): valor is EstadoAtualizacaoResposta {
+  if (!valor || typeof valor !== 'object') return false;
+  const estado = valor as Record<string, unknown>;
+  return typeof estado.versaoInstalada === 'string'
+    && ['ociosa', 'verificando', 'disponivel', 'baixando', 'baixada', 'aguardando_reinicio', 'instalando', 'concluida', 'falhou'].includes(String(estado.estado));
 }
 
 function progressoListaFotosGdlValidoNoPreload(valor: unknown): valor is ProgressoListaFotosGdl {
@@ -469,6 +477,7 @@ export interface IpcAPI {
     agendar: () => Promise<RespostaAtualizacao>;
     mostrarPacote: () => Promise<{ success: boolean }>;
     onProgresso: (callback: (progresso: ProgressoAtualizacao) => void) => () => void;
+    onEstado: (callback: (estado: EstadoAtualizacaoResposta) => void) => () => void;
     onSolicitarReinicio: (callback: () => AutorizacaoReinicioAtualizacao) => () => void;
   };
 
@@ -2014,6 +2023,13 @@ contextBridge.exposeInMainWorld('ipcAPI', {
       };
       ipcRenderer.on('atualizacao:progresso', listener);
       return () => ipcRenderer.removeListener('atualizacao:progresso', listener);
+    },
+    onEstado: (callback: (estado: EstadoAtualizacaoResposta) => void) => {
+      const listener = (_evento: Electron.IpcRendererEvent, estado: unknown) => {
+        if (estadoAtualizacaoValidoNoPreload(estado)) callback(estado);
+      };
+      ipcRenderer.on('atualizacao:estado-alterado', listener);
+      return () => ipcRenderer.removeListener('atualizacao:estado-alterado', listener);
     },
     onSolicitarReinicio: (callback: () => AutorizacaoReinicioAtualizacao) => {
       const listener = (_event: Electron.IpcRendererEvent, id: unknown) => {
