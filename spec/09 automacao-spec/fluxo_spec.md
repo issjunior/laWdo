@@ -12,7 +12,7 @@ O estado atual exposto em `package.json` e:
 
 O fluxo continua apoiado em:
 
-- `.agents/skills/spec/SKILL.md`
+- `.claude/skills/spec/SKILL.md`
 - `scripts/spec/auditar.mjs`
 - `scripts/spec/registrar.mjs`
 - `scripts/spec/lib.mjs`
@@ -51,6 +51,33 @@ Gerados em `.codex/spec/`:
 - `plano-registrar.json`
 
 O relatorio markdown ja sai no formato `/spec` exigido pelo projeto.
+
+## Formato do relatorio
+
+O modelo real e informado com `--modelo` ou `CODEX_MODEL_NAME`; sem ambos o script usa `gpt-5`, portanto o campo deve ser conferido antes da apresentacao.
+
+```
+## /spec — Relatório
+
+**Modo:** <padrão (diff + último commit) | diff atual | último commit | auditoria total | focado: <subdir>>
+**Modelo IA:** <modelo real>
+**Base:** <arquivos analisados>
+
+### Specs que precisam de atualização
+- `spec/...` — o que mudou no código e o que o texto deve passar a dizer
+
+### Specs sem alterações necessárias
+...
+
+### Sugestão de novo spec
+...
+```
+
+Quando nada precisar mudar, o relatorio cabe em uma linha. A escrita aguarda a aprovacao do usuario, salvo quando o pedido ja a autorizou.
+
+## Versionamento
+
+O `.gitignore` exclui `scripts/spec/` e `.claude/`: os scripts e a skill existem apenas na instalacao local. Esta spec e o manifesto sao versionados.
 
 ## Validacao proporcional
 

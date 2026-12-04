@@ -13,7 +13,7 @@
       "globsCodigo": [
         "scripts/spec/**",
         "spec/09 automacao-spec/manifesto.json",
-        ".agents/skills/spec/**",
+        ".claude/skills/spec/**",
         "AGENTS.md",
         "package.json"
       ]
@@ -225,6 +225,17 @@
         "src/renderer/pages/ProjeteisPage.tsx",
         "src/renderer/components/projeteis/**",
         "src/__tests__/**/*projetil*"
+      ]
+    },
+    {
+      "subdiretorio": "17 processo desenvolvimento",
+      "descricao": "Validacoes, testes, Git, PRs e ferramentas de apoio.",
+      "globsCodigo": [
+        "AGENTS.md",
+        "SECURITY.md",
+        "package.json",
+        ".github/dependabot.yml",
+        "scripts/saude/**"
       ]
     }
   ],
@@ -771,7 +782,7 @@
       "globsCodigo": [
         "scripts/spec/**",
         "spec/09 automacao-spec/manifesto.json",
-        ".agents/skills/spec/**",
+        ".claude/skills/spec/**",
         "AGENTS.md",
         "package.json"
       ]
@@ -1153,6 +1164,48 @@
         "src/shared/utils/tabelas-balistica-layout.ts",
         "src/renderer/lib/tabelas-balistica-layout.ts",
         "src/__tests__/main/templates-figuras-padrao.test.ts"
+      ]
+    },
+    {
+      "arquivo": "spec/17 processo desenvolvimento/fluxo_desenvolvimento.md",
+      "tipo": "estado_atual",
+      "autoAtualizavel": true,
+      "descricao": "Fluxo atual de validacao, Git, PRs, dependencias e graphify.",
+      "globsCodigo": [
+        "AGENTS.md",
+        "SECURITY.md",
+        "package.json",
+        ".github/dependabot.yml",
+        "scripts/saude/**"
+      ]
+    },
+    {
+      "arquivo": "spec/03 laudo/padrao/nova_natureza_exame.md",
+      "tipo": "estado_atual",
+      "autoAtualizavel": true,
+      "descricao": "Procedimento unico para criar ou estender uma natureza de exame.",
+      "globsCodigo": [
+        "src/renderer/components/rep/exam-fields/index.ts",
+        "src/renderer/components/rep/exam-fields/pecas-*",
+        "src/main/services/gdl-*-normalizador.service.ts",
+        "src/main/services/gdl-adaptadores.service.ts",
+        "src/main/services/gdl-atualizacao-adaptadores.service.ts",
+        "src/shared/catalogos/**",
+        "src/shared/gdl/*-campos-adicionais.ts",
+        "src/main/templates/integrados/**"
+      ]
+    },
+    {
+      "arquivo": "spec/15 seguranca/rede_proxy.md",
+      "tipo": "estado_atual",
+      "autoAtualizavel": true,
+      "descricao": "Autenticação em proxy corporativo para atualização, IA e Google Drive: repetição após 407, credenciais, avisos e tela de configuração.",
+      "globsCodigo": [
+        "src/main/utils/rede-externa.ts",
+        "src/main/services/proxy-rede.service.ts",
+        "src/renderer/components/rede/**",
+        "src/renderer/pages/ProxyRedePage.tsx",
+        "src/shared/types/rede.types.ts"
       ]
     }
   ]
