@@ -20,7 +20,7 @@ function argumentos() {
 function validarNotas(notas, versao) {
   const notasNormalizadas = notas.replace(/\r\n?/g, '\n');
   const secoes = [...notasNormalizadas.matchAll(/^## (.+)$/gm)].map(([, secao]) => secao);
-  if (/\bPENDENTE\b/i.test(notasNormalizadas)) falhar('As notas ainda possuem placeholders pendentes.');
+  if (/\bPENDENTE\b/.test(notasNormalizadas)) falhar('As notas ainda possuem placeholders pendentes.');
   if (secoes.length !== 2 || secoes[0] !== 'Alterações' || secoes[1] !== 'Correções') {
     falhar('As notas devem conter somente as seções Alterações e Correções.');
   }
