@@ -20,6 +20,7 @@ const ProjeteisPage = lazy(() => import('@/pages/ProjeteisPage').then(m => ({ de
 const LogsPage = lazy(() => import('@/pages/LogsPage').then(m => ({ default: m.LogsPage })));
 const GdlConfigPage = lazy(() => import('@/pages/GdlConfigPage').then(m => ({ default: m.GdlConfigPage })));
 const MargensPage = lazy(() => import('@/pages/MargensPage').then(m => ({ default: m.MargensPage })));
+const ProxyRedePage = lazy(() => import('@/pages/ProxyRedePage').then(m => ({ default: m.ProxyRedePage })));
 const IlustracoesPanelWindow = lazy(() => import('@/pages/IlustracoesPanelWindow'));
 const PainelIaWindow = lazy(() => import('@/pages/PainelIaWindow'));
 const PecasPage = lazy(() => import('@/pages/PecasPage'));
@@ -32,6 +33,8 @@ import { SidebarProvider, SidebarInset } from '@/components/ui/sidebar';
 import { AppSidebar } from '@/components/layout/AppSidebar';
 import { Header } from '@/components/layout/Header';
 import { Footer } from '@/components/layout/Footer';
+import { AvisoProxyRede } from '@/components/rede/AvisoProxyRede';
+import { ROTA_PROXY_REDE } from '@shared/types/rede.types';
 import { DiagnosticoBridge } from '@/components/diagnostico/DiagnosticoBridge';
 import { DesempenhoBridge } from '@/components/desempenho/DesempenhoBridge';
 import { AlteracoesPendentesProvider, useSolicitarSaida } from '@/contexts/AlteracoesPendentesContext';
@@ -85,6 +88,7 @@ const EstruturaRoteada = ({ onLogout, currentUser }: {
   const solicitarSaida = useSolicitarSaida();
   return (
     <ConexaoGdlProvider key={currentUser?.id}><Layout onLogout={() => solicitarSaida(onLogout)} currentUser={currentUser}>
+      <AvisoProxyRede />
       <AvisosReiteracaoProvider key={currentUser?.id}><Outlet /></AvisosReiteracaoProvider>
     </Layout></ConexaoGdlProvider>
   );
@@ -129,6 +133,7 @@ const App = () => {
         <Route path="/logs" element={<LogsPage />} />
         <Route path="/gdl-config" element={<GdlConfigPage />} />
         <Route path="/margens" element={<MargensPage />} />
+        <Route path={ROTA_PROXY_REDE} element={<ProxyRedePage />} />
         <Route path="/pecas" element={<PecasPage />} />
         <Route path="/categorias-pecas" element={<CategoriasPecasPage />} />
         <Route path="/wizards" element={<WizardsPage />} />

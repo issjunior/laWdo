@@ -15,7 +15,8 @@ import { executeNonQuery, executeQuery, withTransaction } from '../database/sqli
 import { getLogger } from '../utils/logger.js';
 import { safeStorageService } from './safe-storage.service.js';
 import { CLIENT_ID_GOOGLE_DRIVE, obterSegredoClienteGoogleDrive } from './google-drive-oauth.service.js';
-import { buscarComDesafioProxy } from '../utils/rede-externa.js';
+import { buscarComDesafioProxy, ErroAutenticacaoProxy } from '../utils/rede-externa.js';
+import { MENSAGEM_PROXY_AUTENTICACAO } from '../../shared/types/rede.types.js';
 import type { PacoteLaudo } from '../../shared/types/laudo-bkp.types.js';
 import type { CopiaGoogleDrive, EstadoGoogleDrive, LaudoElegivelGoogleDrive, ResumoGoogleDrive } from '../../shared/types/google-drive.types.js';
 
@@ -51,6 +52,7 @@ function obterChavesPublicasGoogle() {
 
 const PADRAO_CODIGO_REDE = /^(?:E[A-Z]+|ERR_[A-Z_]+|UND_ERR_[A-Z_]+|UNABLE_TO_[A-Z_]+|SELF_SIGNED_[A-Z_]+|DEPTH_ZERO_[A-Z_]+|CERT_[A-Z_]+)$/;
 function classificarErroRede(erro: unknown): string {
+  if (erro instanceof ErroAutenticacaoProxy) return 'proxy_autenticacao';
   if (erro instanceof Error && (erro.name === 'TimeoutError' || erro.name === 'AbortError')) return 'rede_tempo_limite';
   const candidatos: unknown[] = [];
   if (erro && typeof erro === 'object') {
@@ -63,6 +65,7 @@ function classificarErroRede(erro: unknown): string {
   return codigo ? `rede_${codigo.toLowerCase()}` : 'rede_indisponivel';
 }
 function mensagemFalhaRede(mensagem: string, codigo: string): string {
+  if (codigo === 'proxy_autenticacao') return `${mensagem} ${MENSAGEM_PROXY_AUTENTICACAO}`;
   return `${mensagem} Verifique a conexão, o proxy ou o certificado da rede e tente novamente. (Código: ${codigo})`;
 }
 

@@ -1,7 +1,7 @@
 import { net, session } from 'electron';
 import type { AuthInfo, Session } from 'electron';
 import { Readable } from 'node:stream';
-import type { DesafioProxyRede } from '../../shared/types/rede.types.js';
+import type { DesafioProxyRede, MotivoFalhaProxyRede } from '../../shared/types/rede.types.js';
 
 // Acesso externo pela pilha do Chromium, que respeita o proxy e os certificados do sistema.
 // O fetch do Node ignora ambos.
@@ -19,6 +19,7 @@ export interface ProvedorProxy {
   obterCredenciais(): Promise<CredenciaisProxy | null>;
   aoRegistrarDesafio(desafio: DesafioProxyRede): void;
   aoRecusarCredenciais(): void;
+  aoFalharAutenticacao(motivo: MotivoFalhaProxyRede, desafio?: DesafioProxyRede): void;
 }
 
 export type CodigoErroRedeExterna =
@@ -38,7 +39,7 @@ export interface FalhaRedeExterna {
 }
 
 export class ErroAutenticacaoProxy extends Error {
-  constructor(readonly motivo: 'sem_credenciais' | 'credenciais_recusadas', readonly desafio?: DesafioProxyRede) {
+  constructor(readonly motivo: MotivoFalhaProxyRede, readonly desafio?: DesafioProxyRede) {
     super(motivo === 'credenciais_recusadas'
       ? `Proxy recusou as credenciais informadas (${desafio?.esquema ?? 'esquema desconhecido'}).`
       : `Proxy exige autenticação (${desafio?.esquema ?? 'esquema desconhecido'}) sem credenciais informadas.`);
@@ -67,6 +68,7 @@ const provedorSemConfiguracao: ProvedorProxy = {
   obterCredenciais: async () => null,
   aoRegistrarDesafio: () => undefined,
   aoRecusarCredenciais: () => undefined,
+  aoFalharAutenticacao: () => undefined,
 };
 
 let provedorProxy: ProvedorProxy = provedorSemConfiguracao;
@@ -117,12 +119,17 @@ function enfileirarDesafioProxy<T>(tarefa: () => Promise<T>): Promise<T> {
 }
 
 async function repetirComCredenciaisProxy(sessao: Session, url: string, init: OpcoesFetch): Promise<Response> {
-  if (estadoDesafio.credenciaisRecusadas) throw new ErroAutenticacaoProxy('credenciais_recusadas', estadoDesafio.desafio);
+  if (estadoDesafio.credenciaisRecusadas) throw falharAutenticacao('credenciais_recusadas');
   const credenciais = await provedorProxy.obterCredenciais();
   const corpo = await prepararCorpoRepetivel(init.body);
   const cabecalhos = new Headers(init.headers);
   if (corpo?.tipo && !cabecalhos.has('content-type')) cabecalhos.set('content-type', corpo.tipo);
   return requisitarComDesafioProxy(sessao, url, init, { credenciais, cabecalhos, corpo: corpo?.bytes });
+}
+
+function falharAutenticacao(motivo: MotivoFalhaProxyRede): ErroAutenticacaoProxy {
+  provedorProxy.aoFalharAutenticacao(motivo, estadoDesafio.desafio);
+  return new ErroAutenticacaoProxy(motivo, estadoDesafio.desafio);
 }
 
 interface CorpoRepetivel {
@@ -188,7 +195,7 @@ function requisitarComDesafioProxy(sessao: Session, url: string, init: OpcoesFet
           estadoDesafio.credenciaisRecusadas = true;
           provedorProxy.aoRecusarCredenciais();
         }
-        rejeitar(new ErroAutenticacaoProxy(tentouCredenciais ? 'credenciais_recusadas' : 'sem_credenciais', estadoDesafio.desafio));
+        rejeitar(falharAutenticacao(tentouCredenciais ? 'credenciais_recusadas' : 'sem_credenciais'));
         return;
       }
       const semCorpo = status === 204 || status === 205 || status === 304;

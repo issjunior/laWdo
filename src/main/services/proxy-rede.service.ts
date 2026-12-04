@@ -1,12 +1,31 @@
+import { BrowserWindow } from 'electron';
 import { configuracaoService } from './configuracao.service.js';
 import { definirProvedorProxy, obterEstadoDesafioProxy, redefinirDesafioProxy } from '../utils/rede-externa.js';
 import type { CredenciaisProxy } from '../utils/rede-externa.js';
 import { getLogger } from '../utils/logger.js';
-import type { EstadoProxyRede } from '../../shared/types/rede.types.js';
+import { CANAL_PROXY_AUTENTICACAO_NECESSARIA } from '../../shared/types/rede.types.js';
+import type { AvisoProxyRede, EstadoProxyRede } from '../../shared/types/rede.types.js';
 
 const CHAVE_USUARIO = 'proxy_usuario';
 const CHAVE_SENHA = 'proxy_senha';
 const log = getLogger('rede');
+const INTERVALO_AVISO_MS = 60_000;
+// Requisições simultâneas falham juntas; um aviso por motivo a cada intervalo é suficiente.
+const ultimoAviso = new Map<AvisoProxyRede['motivo'], number>();
+
+function notificarAutenticacaoNecessaria(aviso: AvisoProxyRede): void {
+  const agora = Date.now();
+  if (agora - (ultimoAviso.get(aviso.motivo) ?? 0) < INTERVALO_AVISO_MS) return;
+  ultimoAviso.set(aviso.motivo, agora);
+  for (const janela of BrowserWindow.getAllWindows()) {
+    if (!janela.webContents.isDestroyed()) janela.webContents.send(CANAL_PROXY_AUTENTICACAO_NECESSARIA, aviso);
+  }
+}
+
+function reiniciarEstadoProxy(): void {
+  redefinirDesafioProxy();
+  ultimoAviso.clear();
+}
 
 class ProxyRedeService {
   async obterEstado(): Promise<EstadoProxyRede> {
@@ -24,13 +43,13 @@ class ProxyRedeService {
   async salvarCredenciais(usuario: string, senha: string): Promise<void> {
     await configuracaoService.salvar(CHAVE_USUARIO, usuario, 'senha', 'Usuário do proxy da rede');
     await configuracaoService.salvar(CHAVE_SENHA, senha, 'senha', 'Senha do proxy da rede');
-    redefinirDesafioProxy();
+    reiniciarEstadoProxy();
     log.info('Credenciais do proxy salvas');
   }
 
   async removerCredenciais(): Promise<void> {
     await configuracaoService.excluirCredenciaisProxy();
-    redefinirDesafioProxy();
+    reiniciarEstadoProxy();
     log.info('Credenciais do proxy removidas');
   }
 }
@@ -41,4 +60,5 @@ definirProvedorProxy({
   obterCredenciais: () => proxyRedeService.obterCredenciais(),
   aoRegistrarDesafio: desafio => log.info('Proxy solicitou autenticação', { esquema: desafio.esquema, host: desafio.host, porta: desafio.porta }),
   aoRecusarCredenciais: () => log.warn('Proxy recusou as credenciais informadas'),
+  aoFalharAutenticacao: (motivo, desafio) => notificarAutenticacaoNecessaria({ motivo, esquema: desafio?.esquema, host: desafio?.host, porta: desafio?.porta }),
 });

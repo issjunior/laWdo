@@ -270,6 +270,7 @@ export interface IpcAPI {
     estadoProxy: () => Promise<UserResponse>;
     salvarCredenciaisProxy: (usuario: string, senha: string) => Promise<UserResponse>;
     removerCredenciaisProxy: () => Promise<UserResponse>;
+    onAutenticacaoNecessaria: (callback: (aviso: import('../shared/types/rede.types.js').AvisoProxyRede) => void) => () => void;
   };
 
   // GDL
@@ -1652,6 +1653,15 @@ contextBridge.exposeInMainWorld('ipcAPI', {
     estadoProxy: () => invocarComDiagnostico('rede:estado-proxy'),
     salvarCredenciaisProxy: (usuario: string, senha: string) => invocarComDiagnostico('rede:salvar-credenciais-proxy', { usuario, senha }),
     removerCredenciaisProxy: () => invocarComDiagnostico('rede:remover-credenciais-proxy'),
+    onAutenticacaoNecessaria: (callback: (aviso: import('../shared/types/rede.types.js').AvisoProxyRede) => void) => {
+      const listener = (_evento: Electron.IpcRendererEvent, valor: unknown) => {
+        if (typeof valor !== 'object' || valor === null) return;
+        const { motivo } = valor as Record<string, unknown>;
+        if (motivo === 'sem_credenciais' || motivo === 'credenciais_recusadas') callback({ motivo });
+      };
+      ipcRenderer.on('rede:proxy-autenticacao-necessaria', listener);
+      return () => ipcRenderer.removeListener('rede:proxy-autenticacao-necessaria', listener);
+    },
   },
 
   gdl: {

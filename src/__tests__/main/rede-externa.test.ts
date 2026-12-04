@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   obterCredenciais: vi.fn(),
   registrarDesafio: vi.fn(),
   marcarRecusadas: vi.fn(),
+  falharAutenticacao: vi.fn(),
 }));
 
 vi.mock('electron', () => ({ session: { fromPartition: mocks.fromPartition }, net: { request: mocks.request } }));
@@ -143,8 +144,9 @@ describe('desafio de proxy (HTTP 407)', () => {
     mocks.obterCredenciais.mockReset();
     mocks.registrarDesafio.mockReset();
     mocks.marcarRecusadas.mockReset();
+    mocks.falharAutenticacao.mockReset();
     redefinirDesafioProxy();
-    definirProvedorProxy({ obterCredenciais: mocks.obterCredenciais, aoRegistrarDesafio: mocks.registrarDesafio, aoRecusarCredenciais: mocks.marcarRecusadas });
+    definirProvedorProxy({ obterCredenciais: mocks.obterCredenciais, aoRegistrarDesafio: mocks.registrarDesafio, aoRecusarCredenciais: mocks.marcarRecusadas, aoFalharAutenticacao: mocks.falharAutenticacao });
     mocks.fromPartition.mockReturnValue({
       fetch: mocks.fetch,
       webRequest: { onBeforeRequest: mocks.onBeforeRequest, onBeforeSendHeaders: mocks.onBeforeSendHeaders },
@@ -175,6 +177,7 @@ describe('desafio de proxy (HTTP 407)', () => {
     await expect(buscarRedeExterna(url, { signal: sinal() })).rejects.toMatchObject({ name: 'ErroAutenticacaoProxy', motivo: 'sem_credenciais' });
     expect(roteiro.respostasLogin).toEqual([[undefined, undefined]]);
     expect(mocks.marcarRecusadas).not.toHaveBeenCalled();
+    expect(mocks.falharAutenticacao).toHaveBeenCalledWith('sem_credenciais', expect.objectContaining({ host: 'proxy.local' }));
   });
 
   it('credenciais recusadas geram uma única tentativa e não se repetem nesta execução', async () => {
@@ -189,6 +192,7 @@ describe('desafio de proxy (HTTP 407)', () => {
     expect(mocks.request).toHaveBeenCalledTimes(1);
     expect(roteiro.respostasLogin).toEqual([['ana', 'errada']]);
     expect(mocks.marcarRecusadas).toHaveBeenCalledTimes(1);
+    expect(mocks.falharAutenticacao.mock.calls.map(([motivo]) => motivo)).toEqual(['credenciais_recusadas', 'credenciais_recusadas']);
   });
 
   it('um lote simultâneo com credenciais erradas faz uma única tentativa com a senha', async () => {
