@@ -13,7 +13,7 @@ Esta spec cobre a autenticação em proxy corporativo para o acesso externo do a
 | Botão de atalho para a tela do proxy | `src/renderer/components/rede/BotaoConfigurarProxy.tsx` |
 | Página `/proxy-rede` | `src/renderer/pages/ProxyRedePage.tsx` |
 
-Toda requisição externa passa por `buscarRedeExterna()`, que aceita somente HTTPS e usa a partição de sessão `rede-externa`, sem cache. Os consumidores atuais são `ia.handlers.ts`, `ia-execucao.service.ts`, `atualizacao.service.ts` e o cliente do Google Drive, que classifica o erro como `proxy_autenticacao`.
+As requisições de IA e de atualização passam por `buscarRedeExterna()`, que aceita somente HTTPS e usa a partição de sessão `rede-externa`, sem cache. Os consumidores são `ia.handlers.ts`, `ia-execucao.service.ts` e `atualizacao.service.ts`. O Google Drive não usa essa partição: suas chamadas passam por `fetchGoogle()` e pelo mesmo tratamento de desafio via `buscarComDesafioProxy()`, e a falha de autenticação é classificada como `proxy_autenticacao` (ver [Cópias no Google Drive](../14%20backup/google_drive.md)).
 
 ## Transporte e repetição após 407
 
@@ -49,7 +49,7 @@ Quando uma falha de autenticação ocorre, o processo principal envia `rede:prox
 - Remover exige confirmação explícita e deixa as credenciais ausentes.
 - Enquanto houver credenciais, a tela informa que a senha informada substitui a atual.
 
-`BotaoConfigurarProxy` aparece no painel de atualização e no painel do assistente de IA, e leva à mesma tela.
+`BotaoConfigurarProxy` aparece no painel de atualização, no painel do assistente de IA e no resultado do teste de conexão de IA em `ModelosIAPage`, e leva à mesma tela.
 
 ## Invariantes
 
