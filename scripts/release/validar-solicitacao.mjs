@@ -29,7 +29,8 @@ async function validarSolicitacao() {
     falhar('O modo deve ser criar ou retomar.');
   }
 
-  if (notasAtualizacao.length < 10 || /\bPENDENTE\b|<[^>]+>/i.test(notasAtualizacao)) {
+  // O marcador é em maiúsculas; a palavra "pendente" em texto corrente não é placeholder.
+  if (notasAtualizacao.length < 10 || /\bPENDENTE\b|<[^>]+>/.test(notasAtualizacao)) {
     falhar('Informe um resumo final da atualização, sem placeholders, para o manifesto assinado.');
   }
 
