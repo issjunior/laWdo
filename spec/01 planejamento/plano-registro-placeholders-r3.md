@@ -14,8 +14,8 @@ Este arquivo é atualizado a cada etapa concluída, decisão tomada ou informaç
 |---|---|
 | Preparação das branches | Concluída |
 | Fase 0 | Concluída e commitada, após a Fase 1 |
-| Fase 1 | Concluída e commitada; falta ver no app o B-601 sem peças |
-| Fase 2 | Não iniciada |
+| Fase 1 | Concluída e commitada; B-601 sem peças aceito sem teste no app |
+| Fase 2 | Concluída, validada no app e commitada |
 | Fase 3a | Não iniciada |
 | Fase 3b | Não iniciada |
 | Fase 4 | Não iniciada |
@@ -38,8 +38,26 @@ Este arquivo é atualizado a cada etapa concluída, decisão tomada ou informaç
 - **2026-12-05 (Fase 0), coexistência:** rótulo e chave de categoria são `UNIQUE`, então não podem se repetir. A categoria do usuário em conflito é **renomeada** (`Rótulo (personalizada)`, chave `..._personalizada`), mantendo placeholders e subcategorias. O conflito de chave, que abortava o seed, recebe o mesmo tratamento.
 - **2026-12-05 (Fase 0):** o handler também recusa renomear a chave de um placeholder de sistema. O valor perde o corte de 1000 caracteres; a descrição mantém o limite. Campos que não sejam texto são recusados.
 - **2026-12-05:** a pedido do usuário, a releitura dos dados do perito foi corrigida já, antes da Fase 3b. As regras de identidade não mudaram, e o restante da Fase 3b continua pendente.
+- **2026-12-05:** o usuário aceitou as pendências anteriores à Fase 2: o bloco do B-601 sem peças fica sem validação no app, e `spec/01 planejamento/plan_I801.md` permanece excluído (exclusão ainda sem commit).
+- **2026-12-05 (Fase 2), chaves canônicas:** `rep_prazo` virou `prazo_rep` e `perito.especialidade` virou `perito_especialidade`; as antigas são aliases. As duas entraram no catálogo comum, então aparecem no menu e na página. Os templates integrados não usavam chaves antigas: nada a converter neles.
+- **2026-12-05 (Fase 2):** o mapa emite só chaves canônicas; `criarConsultaPlaceholder` resolve alias e maiúsculas, inclusive nos dados do perito gravados no laudo.
+- **2026-12-05 (Fase 2):** personalizado gravado com alias é ignorado quando vazio ou quando usa `rep_`, `rep.` ou `perito.`, que o sistema sempre sobrepôs (`personalizadoIgnorado`). Sem isso, linhas antigas vazias esconderiam o valor canônico.
+- **2026-12-05 (Fase 2):** os grupos de menu B-602 sem resolvedor (envolvido, material encaminhado, cartucho, estojo individuais) foram removidos.
+- **2026-12-05 (Fase 2):** a prévia de templates usa o resolvedor; campo sem valor continua visível como `{{chave}}`. Deixaram de existir `{{laudo.numero}}`, `{{solicitante.nome}}`, `{{template.nome}}`, `{{tipo_exame.nome}}`, o formato de chave simples `{x}` e o negrito dos valores de exemplo.
+- **2026-12-05 (Fase 2):** a lista `exam-fields/placeholders.ts` foi removida; rótulo e caminho JSON passaram ao catálogo B-602. Os caminhos inválidos continuam para a Fase 3b.
+- **2026-12-05 (Fase 2):** `nome_envolvido`, `numero_bo`, `numero_ip`, `lacre_entrada` e `lacre_saida` deixam de ser tratadas como fixas; linhas antigas com essas chaves podem ser editadas e excluídas.
+- **2026-12-05 (Fase 2):** na restauração, linha de sistema sem valor é descartada; com valor, é renomeada para `_importado_` e as referências são remapeadas.
 
 ### Histórico
+**2026-12-05: validação da Fase 2 e commits**
+- O usuário validou a Fase 2 no app: menu de contexto B-602, página Placeholders, prévia de templates e abertura/saída sem editar.
+- Commits separados, sem envio: Fase 2; escolha e seletor de BO/IP com os avisos do formulário; este plano; exclusão de `plan_I801.md`.
+
+**2026-12-05: Fase 2**
+- Novos: `renderer/lib/placeholders/campos-formulario.ts` e `placeholders-consistencia.test.ts` (consistência do registro e guarda de regex; exceção para `{{ALIGN:...}}`).
+- Golden: só acréscimos (`prazo_rep` e `perito_especialidade`). A varredura passou a incluir as chaves antigas, que saíram idênticas.
+- Validação: `type-check`, `lint`, `npm test` (2153 passam, 1 pulado) e `build` sem falhas. Colisão de chave de sistema na restauração conferida por teste temporário, não mantido. **Não validado no Electron.**
+
 **2026-12-05: preparação**
 - Commits em `feature/retencao-instaladores-release`:
   - `fe410dc` `corrige_atualizacao_proxy_e_copia_de_contato`;
@@ -81,7 +99,13 @@ Este arquivo é atualizado a cada etapa concluída, decisão tomada ou informaç
 - Branch enviada para `origin`, sem PR. Ela inclui os commits da retenção que não estavam no remoto.
 
 ### Pontos em aberto
-- Validar no app: o bloco do B-601 sem peças. Na prévia do editor, `b601_tabela_material_*` sem peças agora aparece como bloco, não mais como `<p>` literal.
+- Fora do plano, na mesma branch (2026-12-05): `Nº BO` e `Nº IP` viraram seletor das origens do GDL (`exam-fields/numero-origem-select.tsx`), com preenchimento manual; sem origens, continuam campo de texto. Vale para B-601 e B-602. Falta teste de regressão e spec antes do PR.
+- Ajuste pedido após teste no app (2026-12-05): o aviso de mais de um número de BO/IP deixou de aparecer em verde no formulário (continua na consulta GDL); erros de Dados da Investigação ficaram curtos, em uma linha, com borda vermelha e rótulos alinhados ao topo. Seletor e visual validados pelo usuário no app.
+- Fora do plano, na mesma branch (2026-12-05): a importação do GDL passou a escolher o número de BO/IP quando há mais de um (data mais recente, comparada só quando todos têm data; sem isso, o tipo `BO`; IP sem data continua manual). Falta teste de regressão e atualizar a seção 3.2.2 de `spec/02 rep/b602/integracao_b602_apiGDL.md` antes do PR.
+- Personalizado já existente com a chave `prazo_rep` ou `perito_especialidade` passa a ser sobreposto pelo sistema até a v53 renomeá-lo (Fase 4).
+- Falta teste de regressão permanente para a colisão de chave de sistema na restauração; incluir antes do PR.
+- O retrato do perito em `apresentacao_json` ainda grava `perito.nome`, `perito.cargo` e `perito.especialidade`; a unificação é da Fase 3b.
+- Aceito sem validação no app (2026-12-05): o bloco do B-601 sem peças. Na prévia do editor, `b601_tabela_material_*` sem peças agora aparece como bloco, não mais como `<p>` literal.
 - A migration v16 ainda apaga categoria por rótulo; só roda em banco anterior à v16. A Fase 4 remove esse seed duplicado.
 - Valores já gravados sem `<`, `>` ou cortados em 1000 caracteres não são recuperáveis.
 - `feature/retencao-instaladores-release` não foi enviada: a local segue 3 commits à frente do remoto.
