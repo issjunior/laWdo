@@ -16,7 +16,7 @@ Este arquivo é atualizado a cada etapa concluída, decisão tomada ou informaç
 | Fase 0 | Concluída e commitada, após a Fase 1 |
 | Fase 1 | Concluída e commitada; B-601 sem peças aceito sem teste no app |
 | Fase 2 | Concluída, validada no app e commitada |
-| Fase 3a | Não iniciada |
+| Fase 3a | Concluída, dada como validada no app e commitada |
 | Fase 3b | Não iniciada |
 | Fase 4 | Não iniciada |
 | Fase 5 | Não iniciada |
@@ -47,8 +47,23 @@ Este arquivo é atualizado a cada etapa concluída, decisão tomada ou informaç
 - **2026-12-05 (Fase 2):** a lista `exam-fields/placeholders.ts` foi removida; rótulo e caminho JSON passaram ao catálogo B-602. Os caminhos inválidos continuam para a Fase 3b.
 - **2026-12-05 (Fase 2):** `nome_envolvido`, `numero_bo`, `numero_ip`, `lacre_entrada` e `lacre_saida` deixam de ser tratadas como fixas; linhas antigas com essas chaves podem ser editadas e excluídas.
 - **2026-12-05 (Fase 2):** na restauração, linha de sistema sem valor é descartada; com valor, é renomeada para `_importado_` e as referências são remapeadas.
+- **2026-12-05 (Fase 3a), local:** a montagem dispensa DOM, então `resolvedor.ts`, `resolvedores/` e `naturezas.ts` ficam em `shared/placeholders/`. Foram junto `tabelas.ts`, `pendente.ts` e `shared/utils/numero-extenso.ts`; `valores.ts` reúne os auxiliares comuns.
+- **2026-12-05 (Fase 3a), contrato:** em vez de `montarMapa`, há `montarValores(contexto)` e `resolverValores(valores, contexto)`, porque o ajuste de layout das tabelas (`aplicacao.ts`) fica entre os dois. O resolvedor de natureza acrescenta no objeto recebido, o que preserva o resultado parcial quando falha.
+- **2026-12-05 (Fase 3a):** `criarSessaoPlaceholders` expõe `mapa` e `aplicarEmHtml`. `valorComoTexto` não foi criado por não ter consumidor; a IA segue recebendo o mapa do editor.
+- **2026-12-05 (Fase 3a):** `LOC` não tem resolvedor (usa só o núcleo) e é a única exceção do teste cruzado.
+- **2026-12-05 (Fase 3a), única diferença de comportamento:** na prévia e na exportação de laudo, cabeçalho e fechamento passam a usar a mesma sessão do corpo, com a largura útil das margens. Antes usavam a largura padrão de 16 cm; só afeta tabela balística colocada no cabeçalho ou fechamento.
 
 ### Histórico
+**2026-12-05: validação da Fase 3a**
+- O usuário deu como sem erros os três itens: prévia e PDF dos laudos B-601, B-602 e I-801; prévia de cópia no Google Drive; abertura e saída sem editar.
+
+**2026-12-05: Fase 3a**
+- Golden idêntico. `type-check`, `lint`, `npm test` (2154 passam, 1 pulado) e `build` sem falhas.
+- Montagens por operação: 4 → 1 na prévia e na exportação de laudo e na prévia do Google Drive. Conferido por teste temporário, não mantido, em `buildPdfHeaderConfig` mais o corpo; as páginas, por leitura do código.
+- B-602 com 30 peças (jsdom, mediana): cerca de 1,8 s → 0,85 s por operação.
+- Teste cruzado entre `naturezas.ts` e `exam-fields` em `placeholders-consistencia.test.ts`.
+- **Não validado no Electron.**
+
 **2026-12-05: validação da Fase 2 e commits**
 - O usuário validou a Fase 2 no app: menu de contexto B-602, página Placeholders, prévia de templates e abertura/saída sem editar.
 - Commits separados, sem envio: Fase 2; escolha e seletor de BO/IP com os avisos do formulário; este plano; exclusão de `plan_I801.md`.
@@ -99,6 +114,12 @@ Este arquivo é atualizado a cada etapa concluída, decisão tomada ou informaç
 - Branch enviada para `origin`, sem PR. Ela inclui os commits da retenção que não estavam no remoto.
 
 ### Pontos em aberto
+- Divergências de identidade encontradas na Fase 3a, mantidas para a Fase 3b:
+  - o editor filtra as REPs de coleta do B-601 pelo ambiente GDL; prévia e exportação não informam o ambiente e aceitam qualquer um;
+  - a prévia de templates monta dois mapas: o cabeçalho só conhece o número da REP, o corpo conhece solicitante, tipo de exame e personalizados;
+  - no cabeçalho e fechamento, chave de perito ausente do retrato gravado no laudo é preenchida com o perito da sessão;
+  - a prévia do Google Drive não informa margens.
+- As specs ainda citam `exportacao-placeholders.ts` como local da resolução (`exportar_laudo.md`, `b601.md`, `padrao_elaboracao.md`) e `numero-extenso.ts` sem o novo caminho; atualizar na Fase 5.
 - Fora do plano, na mesma branch (2026-12-05): `Nº BO` e `Nº IP` viraram seletor das origens do GDL (`exam-fields/numero-origem-select.tsx`), com preenchimento manual; sem origens, continuam campo de texto. Vale para B-601 e B-602. Falta teste de regressão e spec antes do PR.
 - Ajuste pedido após teste no app (2026-12-05): o aviso de mais de um número de BO/IP deixou de aparecer em verde no formulário (continua na consulta GDL); erros de Dados da Investigação ficaram curtos, em uma linha, com borda vermelha e rótulos alinhados ao topo. Seletor e visual validados pelo usuário no app.
 - Fora do plano, na mesma branch (2026-12-05): a importação do GDL passou a escolher o número de BO/IP quando há mais de um (data mais recente, comparada só quando todos têm data; sem isso, o tipo `BO`; IP sem data continua manual). Falta teste de regressão e atualizar a seção 3.2.2 de `spec/02 rep/b602/integracao_b602_apiGDL.md` antes do PR.

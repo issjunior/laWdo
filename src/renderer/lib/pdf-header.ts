@@ -1,7 +1,7 @@
 import { lerApresentacaoLaudo } from '@shared/configuracoes/apresentacao-laudo';
 import { carregarApresentacaoPadrao, montarFechamentoHtml } from './apresentacao-laudo';
-import { construirMapaPlaceholdersResolvidos, resolverPlaceholdersExportacao, type ExportacaoContext } from './exportacao-placeholders';
-import { valorComoHtml } from './placeholders/aplicacao';
+import { criarSessaoPlaceholders, type SessaoPlaceholders } from './placeholders/sessao';
+import { valorComoHtml } from '@shared/placeholders/valores';
 import { escaparHtml } from '@shared/placeholders/escape';
 import { criarConsultaPlaceholder, obterDefinicao } from '@shared/placeholders/registro';
 import { lerReferencia, substituirReferencias } from '@shared/placeholders/referencia';
@@ -73,7 +73,8 @@ export interface PdfHeaderOptions {
   estrito?: boolean;
   apresentacaoJson?: unknown;
   usarCopiaLaudo?: boolean;
-  contexto?: ExportacaoContext;
+  /** Sessão da operação, compartilhada com o corpo. Sem ela, só o número da REP é conhecido. */
+  sessao?: SessaoPlaceholders;
 }
 
 /**
@@ -83,19 +84,21 @@ export interface PdfHeaderOptions {
 export async function buildPdfHeaderConfig(opts: PdfHeaderOptions = {}): Promise<PdfHeaderConfig> {
   try {
     const apresentacao = opts.usarCopiaLaudo ? lerApresentacaoLaudo(opts.apresentacaoJson) : await carregarApresentacaoPadrao();
-    const contexto: ExportacaoContext = opts.contexto ?? { repData: { numero: opts.numeroRepFallback ?? '' } };
+    const sessao = opts.sessao ?? criarSessaoPlaceholders({ repData: { numero: opts.numeroRepFallback ?? '' } });
     const textos: Record<string, string> = { ...opts.extraReplacements, ...apresentacao.perito };
     if (opts.numeroRepFallback) textos.numero_rep = opts.numeroRepFallback;
     const replacements = Object.fromEntries([
-      ...Object.entries(construirMapaPlaceholdersResolvidos(contexto)).map(([chave, resolvido]) => [chave, valorComoHtml(resolvido)]),
+      ...Object.entries(sessao.mapa).map(([chave, resolvido]) => [chave, valorComoHtml(resolvido)]),
       ...Object.entries(textos).map(([chave, valor]) => [chave, escaparHtml(valor)]),
     ]);
+    // Cabeçalho e fechamento usam o perito gravado no laudo; o corpo, o da sessão.
+    // `pagina` e `totalPaginas` ficam com o Chromium.
     const { cabecalho, perito } = apresentacao;
     return {
       // `replacements` já dá precedência ao perito do laudo.
       headerTemplate: buildHeaderTemplate(cabecalho.todasPaginasHabilitadas ? cabecalho.todasPaginas : '', replacements).html,
-      cabecalhoPrimeiraPagina: resolverPlaceholdersExportacao(cabecalho.primeiraPaginaHabilitada ? cabecalho.primeiraPagina : '', contexto, perito),
-      fechamentoHtml: montarFechamentoHtml(apresentacao.fechamento, perito, contexto),
+      cabecalhoPrimeiraPagina: sessao.aplicarEmHtml(cabecalho.primeiraPaginaHabilitada ? cabecalho.primeiraPagina : '', perito),
+      fechamentoHtml: montarFechamentoHtml(apresentacao.fechamento, perito, sessao),
     };
   } catch (erro: unknown) {
     if (opts.estrito) throw new ErroCabecalhoPdf();

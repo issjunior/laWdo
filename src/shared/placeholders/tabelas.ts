@@ -1,5 +1,5 @@
-import { projetarB602ParaLaudo } from '@shared/utils/b602-pecas-projecao';
-import { escaparHtml } from '@shared/placeholders/escape';
+import { projetarB602ParaLaudo } from '../utils/b602-pecas-projecao.js';
+import { escaparHtml } from './escape.js';
 
 /** Marcação interna (campos XXX, spans do B-601). Dados vindos de JSON não conseguem criar uma instância. */
 export class MarcacaoTabela {

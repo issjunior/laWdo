@@ -13,7 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Switch } from '@/components/ui/switch';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-import { resolverPlaceholdersExportacao } from '@/lib/exportacao-placeholders';
+import { criarSessaoPlaceholders } from '@/lib/placeholders/sessao';
 import { buildPdfHeaderConfig, montarCabecalhoPrimeiraPagina } from '@/lib/pdf-header';
 import { AlertTriangle, CheckCircle2, ChevronLeft, ChevronRight, Cloud, Download, ExternalLink, FileText, Info, Loader2, RefreshCw, ShieldCheck, Trash2, Unplug, Upload } from 'lucide-react';
 import { toast } from 'sonner';
@@ -221,23 +221,23 @@ export function GoogleDrivePage() {
         observacoes: rep.observacoes ?? undefined,
         campos_especificos: rep.campos_especificos ?? undefined,
       };
-      const contexto = {
+      const sessaoPlaceholders = criarSessaoPlaceholders({
         repData,
         solicitanteNome: preparada.data.contexto.solicitante?.nome,
         tipoExameNome: preparada.data.contexto.tipoExame.nome,
         tipoExameCodigo: preparada.data.contexto.tipoExame.codigo,
         placeholdersPersonalizados: preparada.data.contexto.placeholders,
-      };
+      });
       const apresentacao = await buildPdfHeaderConfig({
         numeroRepFallback: preparada.data.contexto.rep.numero,
         usarCopiaLaudo: Boolean(preparada.data.apresentacaoJson),
         apresentacaoJson: preparada.data.apresentacaoJson,
-        contexto,
+        sessao: sessaoPlaceholders,
         estrito: true,
       });
       // Cabeçalho e fechamento já chegam resolvidos; resolvê-los de novo varreria os valores inseridos.
       const html = montarCabecalhoPrimeiraPagina(apresentacao.cabecalhoPrimeiraPagina)
-        + resolverPlaceholdersExportacao(preparada.data.html, contexto)
+        + sessaoPlaceholders.aplicarEmHtml(preparada.data.html)
         + apresentacao.fechamentoHtml;
       const pdf = await window.ipcAPI.template.previewPDF(html, undefined, apresentacao.headerTemplate || undefined, preparada.data.titulo);
       if (!pdf.success || !pdf.data) { toast.error(pdf.error ?? 'Não foi possível gerar o PDF.'); return; }

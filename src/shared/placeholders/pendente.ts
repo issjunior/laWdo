@@ -1,4 +1,4 @@
-import { obterDefinicao } from '@shared/placeholders/registro';
+import { obterDefinicao } from './registro.js';
 
 interface PlaceholderPersonalizado {
   chave: string;

@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { buildPlaceholderMapping, resolverPlaceholdersExportacao } from '@/lib/exportacao-placeholders';
 import { buildPdfHeaderConfig } from '@/lib/pdf-header';
+import { criarSessaoPlaceholders } from '@/lib/placeholders/sessao';
 import { CABECALHO_LAUDO_PADRAO, FECHAMENTO_LAUDO_PADRAO } from '@shared/configuracoes/apresentacao-laudo';
 import { CHAVE_USUARIO_SESSAO } from '@/lib/usuario-sessao';
 import { laudoPadraoB601V3 } from '../../main/templates/integrados/b601/laudo-padrao-b601.v3';
@@ -67,8 +68,9 @@ describe.runIf(process.env.MEDIR_PLACEHOLDERS)('tempo no B-602 com muitas peças
     const tempos: number[] = [];
     for (let execucao = 0; execucao < 5; execucao++) {
       const inicio = performance.now();
-      const { fechamentoHtml } = await buildPdfHeaderConfig({ usarCopiaLaudo: true, apresentacaoJson, contexto, estrito: true });
-      const html = resolverPlaceholdersExportacao(corpo, contexto) + fechamentoHtml;
+      const sessao = criarSessaoPlaceholders(contexto);
+      const { fechamentoHtml } = await buildPdfHeaderConfig({ usarCopiaLaudo: true, apresentacaoJson, sessao, estrito: true });
+      const html = sessao.aplicarEmHtml(corpo) + fechamentoHtml;
       tempos.push(performance.now() - inicio);
       expect(html).not.toBe('');
     }

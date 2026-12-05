@@ -137,7 +137,7 @@ import {
   type SecaoEstruturalLaudo,
 } from '@/lib/estrutura-laudo';
 import { getMargens } from '@/lib/margens';
-import { descreverPlaceholderPendente } from '@/lib/placeholder-pendente';
+import { descreverPlaceholderPendente } from '@shared/placeholders/pendente';
 import {
   aplicarVisualizacaoPlaceholder,
   aplicarVisualizacaoPlaceholders,
@@ -146,12 +146,12 @@ import {
   type ModoVisualizacaoPlaceholders,
 } from '@/lib/apresentacao-placeholders';
 import { buildPdfHeaderConfig, ErroCabecalhoPdf, montarCabecalhoPrimeiraPagina } from '@/lib/pdf-header';
+import { criarSessaoPlaceholders } from '@/lib/placeholders/sessao';
 import { mensagemFalhaPdf, validarFalhaPdf } from '@/lib/falha-pdf';
 import type { FalhaPdf } from '@shared/types/pdf.types';
 import {
   construirMapaPlaceholdersResolvidos,
   limparIndicadoresCondicionais,
-  resolverPlaceholdersExportacao,
   type MapaPlaceholdersResolvidos,
 } from '@/lib/exportacao-placeholders';
 import { IndicadoresSecao } from '@/components/ui/indicadores-secao';
@@ -2305,19 +2305,8 @@ export const LaudosPage: React.FC = () => {
         } catch { /* silencioso: placeholder fica vazio */ }
       }
 
-      // Usar a apresentação preservada na criação do laudo.
-      const { headerTemplate, cabecalhoPrimeiraPagina, fechamentoHtml } = await buildPdfHeaderConfig({
-        numeroRepFallback: repData.numero || '',
-        usarCopiaLaudo: true,
-        apresentacaoJson: editando.apresentacao_json,
-        contexto: { repData, solicitanteNome, tipoExameNome, tipoExameCodigo, placeholdersPersonalizados: placeholders },
-        estrito: true,
-      });
-
-      // 3. Resolver só o corpo: cabeçalho e fechamento já chegam resolvidos e
-      // uma nova passada varreria os valores inseridos.
       const margensTabelas = await getMargens();
-      const corpoResolvido = resolverPlaceholdersExportacao(ocultarTitulosSecoesNaSaida(montarHtmlEstruturalAtual(secoesAtuais)), {
+      const sessaoPlaceholders = criarSessaoPlaceholders({
         larguraUtilTabelasCm: 21 - margensTabelas.left - margensTabelas.right,
         repData,
         solicitanteNome,
@@ -2325,6 +2314,19 @@ export const LaudosPage: React.FC = () => {
         tipoExameCodigo,
         placeholdersPersonalizados: placeholders,
       });
+
+      // Usar a apresentação preservada na criação do laudo.
+      const { headerTemplate, cabecalhoPrimeiraPagina, fechamentoHtml } = await buildPdfHeaderConfig({
+        numeroRepFallback: repData.numero || '',
+        usarCopiaLaudo: true,
+        apresentacaoJson: editando.apresentacao_json,
+        sessao: sessaoPlaceholders,
+        estrito: true,
+      });
+
+      // 3. Resolver só o corpo: cabeçalho e fechamento já chegam resolvidos e
+      // uma nova passada varreria os valores inseridos.
+      const corpoResolvido = sessaoPlaceholders.aplicarEmHtml(ocultarTitulosSecoesNaSaida(montarHtmlEstruturalAtual(secoesAtuais)));
       const htmlResolvido = renumerarTabelasHtml(montarCabecalhoPrimeiraPagina(cabecalhoPrimeiraPagina) + corpoResolvido + fechamentoHtml);
 
       // 6. Gerar PDF via IPC
@@ -2397,17 +2399,8 @@ export const LaudosPage: React.FC = () => {
         }
       }
 
-      const { headerTemplate, cabecalhoPrimeiraPagina, fechamentoHtml } = await buildPdfHeaderConfig({
-        numeroRepFallback: repData.numero || '',
-        usarCopiaLaudo: true,
-        apresentacaoJson: laudoCompleto.apresentacao_json,
-        contexto: { repData, solicitanteNome, tipoExameNome, tipoExameCodigo, placeholdersPersonalizados: placeholders },
-        estrito: true,
-      });
-
-      const corpo = reindexarFiguras(ocultarTitulosSecoesNaSaida(reindexarHtmlEstrutural(laudoCompleto.conteudo || '<p>&nbsp;</p>')));
       const margensTabelas = await getMargens();
-      const corpoResolvido = resolverPlaceholdersExportacao(corpo, {
+      const sessaoPlaceholders = criarSessaoPlaceholders({
         larguraUtilTabelasCm: 21 - margensTabelas.left - margensTabelas.right,
         repData,
         solicitanteNome,
@@ -2415,6 +2408,17 @@ export const LaudosPage: React.FC = () => {
         tipoExameCodigo,
         placeholdersPersonalizados: placeholders,
       });
+
+      const { headerTemplate, cabecalhoPrimeiraPagina, fechamentoHtml } = await buildPdfHeaderConfig({
+        numeroRepFallback: repData.numero || '',
+        usarCopiaLaudo: true,
+        apresentacaoJson: laudoCompleto.apresentacao_json,
+        sessao: sessaoPlaceholders,
+        estrito: true,
+      });
+
+      const corpo = reindexarFiguras(ocultarTitulosSecoesNaSaida(reindexarHtmlEstrutural(laudoCompleto.conteudo || '<p>&nbsp;</p>')));
+      const corpoResolvido = sessaoPlaceholders.aplicarEmHtml(corpo);
       const html = renumerarTabelasHtml(montarCabecalhoPrimeiraPagina(cabecalhoPrimeiraPagina) + corpoResolvido + fechamentoHtml);
 
       const margins = await getMargens();
@@ -2500,17 +2504,8 @@ export const LaudosPage: React.FC = () => {
         }
       }
 
-      const { headerTemplate, cabecalhoPrimeiraPagina, fechamentoHtml } = await buildPdfHeaderConfig({
-        numeroRepFallback: repData.numero || '',
-        usarCopiaLaudo: true,
-        apresentacaoJson: editando.apresentacao_json,
-        contexto: { repData, solicitanteNome, tipoExameNome, tipoExameCodigo, placeholdersPersonalizados: placeholders },
-        estrito: formato === 'pdf',
-      });
-
-      const secoesAtuais = editorMode === 'multi' ? obterSecoesAtuaisDoEditor() : conferirTabelasEditores(true);
       const margensTabelas = await getMargens();
-      const corpoResolvido = resolverPlaceholdersExportacao(ocultarTitulosSecoesNaSaida(montarHtmlEstruturalAtual(secoesAtuais)), {
+      const sessaoPlaceholders = criarSessaoPlaceholders({
         larguraUtilTabelasCm: 21 - margensTabelas.left - margensTabelas.right,
         repData,
         solicitanteNome,
@@ -2518,6 +2513,17 @@ export const LaudosPage: React.FC = () => {
         tipoExameCodigo,
         placeholdersPersonalizados: placeholders,
       });
+
+      const { headerTemplate, cabecalhoPrimeiraPagina, fechamentoHtml } = await buildPdfHeaderConfig({
+        numeroRepFallback: repData.numero || '',
+        usarCopiaLaudo: true,
+        apresentacaoJson: editando.apresentacao_json,
+        sessao: sessaoPlaceholders,
+        estrito: formato === 'pdf',
+      });
+
+      const secoesAtuais = editorMode === 'multi' ? obterSecoesAtuaisDoEditor() : conferirTabelasEditores(true);
+      const corpoResolvido = sessaoPlaceholders.aplicarEmHtml(ocultarTitulosSecoesNaSaida(montarHtmlEstruturalAtual(secoesAtuais)));
       const htmlResolvido = renumerarTabelasHtml(montarCabecalhoPrimeiraPagina(cabecalhoPrimeiraPagina) + corpoResolvido + fechamentoHtml);
 
       const htmlImpressao = await resolverImagensImpressaoLaudo(htmlResolvido, editando.id, margensTabelas);

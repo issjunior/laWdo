@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ajustarTabelasBalistica } from '@/lib/tabelas-balistica-layout';
-import { buildNumberedTable, MarcacaoTabela } from '@/lib/tabelas-placeholder';
+import { buildNumberedTable, MarcacaoTabela } from '@shared/placeholders/tabelas';
 import { renumerarTabelas } from '@/lib/numeracao-tabelas';
 import { ESTILOS_TABELAS_BALISTICA, planejarGruposColunas } from '@shared/utils/tabelas-balistica-layout';
 

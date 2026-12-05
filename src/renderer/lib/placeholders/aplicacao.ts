@@ -1,13 +1,19 @@
 import { normalizarHtmlCampo } from '@/lib/campos-reservados';
-import { escaparHtml } from '@shared/placeholders/escape';
+import { ajustarTabelasBalistica } from '@/lib/tabelas-balistica-layout';
 import { criarConsultaPlaceholder, obterDefinicao } from '@shared/placeholders/registro';
 import { lerReferencia, segmentarReferencias } from '@shared/placeholders/referencia';
+import { HTML_CAMPO_PENDENTE } from '@shared/placeholders/valores';
 import type { MapaPlaceholdersResolvidos, ValorPlaceholderResolvido } from '@shared/placeholders/tipos';
 
-export const HTML_CAMPO_PENDENTE = '<span class="campo-reservado" data-reservado="true">XXX</span>';
-
-export function valorComoHtml({ valor, formato }: Pick<ValorPlaceholderResolvido, 'valor' | 'formato'>): string {
-  return formato === 'texto' ? escaparHtml(valor) : valor;
+/** Ajusta à largura útil as tabelas balísticas montadas pelo sistema; valor do cadastro fica como está. */
+export function ajustarLayoutTabelas(valores: Record<string, string>, cadastrados: Map<string, string>, larguraCm?: number): void {
+  const documento = new DOMParser().parseFromString('', 'text/html');
+  for (const chave of Object.keys(valores)) {
+    if (!/^b60[12]_tabela_/.test(chave) || cadastrados.get(chave) === valores[chave]) continue;
+    documento.body.innerHTML = valores[chave];
+    ajustarTabelasBalistica(documento.body, larguraCm, true);
+    valores[chave] = documento.body.innerHTML;
+  }
 }
 
 function normalizarLarguraTabela(tabela: HTMLTableElement): void {

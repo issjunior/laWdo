@@ -1,11 +1,13 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { EXAM_MENU_REGISTRY } from '../../renderer/components/rep/exam-fields'
+import { EXAM_FIELD_MAP, EXAM_MENU_REGISTRY } from '../../renderer/components/rep/exam-fields'
 import { PLACEHOLDER_DO_CAMPO } from '../../renderer/lib/placeholders/campos-formulario'
 import { PLACEHOLDERS_COMUNS } from '../../shared/catalogos/placeholders-comuns.catalogo'
+import { RESOLVEDORES_NATUREZA } from '../../shared/placeholders/naturezas'
 import { normalizarChave } from '../../shared/placeholders/referencia'
 import { DEFINICOES_PLACEHOLDERS, ehChaveCanonica } from '../../shared/placeholders/registro'
+import { CONTEXTOS_GOLDEN } from '../fixtures/placeholders/reps'
 
 describe('consistência do registro de placeholders', () => {
   const canonicas = DEFINICOES_PLACEHOLDERS.map(definicao => normalizarChave(definicao.chave))
@@ -22,6 +24,21 @@ describe('consistência do registro de placeholders', () => {
     ))))
     const chaves = [...doMenu, ...PLACEHOLDERS_COMUNS.map(item => item.chave), ...Object.values(PLACEHOLDER_DO_CAMPO)]
     expect(chaves.filter(chave => !ehChaveCanonica(chave))).toEqual([])
+  })
+})
+
+describe('naturezas de exame', () => {
+  // Local de crime usa só as chaves do núcleo.
+  const SEM_CHAVES_PROPRIAS = ['LOC']
+
+  it('toda natureza com formulário tem resolvedor, definições e fixture', () => {
+    const comFormulario = Object.keys(EXAM_FIELD_MAP).filter(codigo => !SEM_CHAVES_PROPRIAS.includes(codigo))
+    expect(RESOLVEDORES_NATUREZA.map(natureza => natureza.codigo).sort()).toEqual(comFormulario.sort())
+    const fixtures = Object.values(CONTEXTOS_GOLDEN).map(contexto => contexto.tipoExameCodigo)
+    for (const { codigo, definicoes } of RESOLVEDORES_NATUREZA) {
+      expect(definicoes.length, codigo).toBeGreaterThan(0)
+      expect(fixtures, codigo).toContain(codigo)
+    }
   })
 })
 

@@ -5,7 +5,7 @@ import {
 import { obterFormasPerito } from '@shared/utils/perito-tratamento';
 import { normalizarRotuloCabecalho } from '@shared/configuracoes/cabecalhos-padrao';
 import { lerUsuarioSessao } from './usuario-sessao';
-import { resolverPlaceholdersExportacao, type ExportacaoContext } from './exportacao-placeholders';
+import { criarSessaoPlaceholders, type SessaoPlaceholders } from './placeholders/sessao';
 
 async function obterTextoConfiguracao(chave: string): Promise<string | null> {
   const resposta = await window.ipcAPI.configuracao.obter(chave);
@@ -39,10 +39,10 @@ export async function carregarApresentacaoPadrao(): Promise<ApresentacaoLaudo> {
 export function montarFechamentoHtml(
   fechamento: FechamentoLaudo,
   perito: Record<string, string>,
-  contexto: ExportacaoContext = { repData: {} },
+  sessao?: SessaoPlaceholders,
 ): string {
   if (!fechamento.habilitado) return '';
-  const conteudo = resolverPlaceholdersExportacao(fechamento.conteudo, contexto, perito);
+  const conteudo = (sessao ?? criarSessaoPlaceholders({ repData: {} })).aplicarEmHtml(fechamento.conteudo, perito);
   const documento = new DOMParser().parseFromString(conteudo, 'text/html');
   if (!documento.body.textContent?.trim() && !documento.body.querySelector('img,table')) return '';
   return `<div data-laudo-fechamento="true" data-espacamento-antes-pt="${fechamento.espacamentoAntesPt}" style="break-inside:avoid;page-break-inside:avoid;padding-top:${fechamento.espacamentoAntesPt}pt;">${conteudo}</div>`;
