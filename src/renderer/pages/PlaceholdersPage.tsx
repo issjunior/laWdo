@@ -13,7 +13,7 @@ import { DataTable } from '@/components/data-table/data-table';
 import { DataTableColumnHeader } from '@/components/data-table/data-table-column-header';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { toast } from 'sonner';
-import { CAMPOS_ESPECIFICOS_PLACEHOLDERS } from '@/components/rep/exam-fields/placeholders';
+import { ehChaveCanonica } from '@shared/placeholders/registro';
 import { ManageCategoriesModal, CategoriaPlaceholderRow } from '@/components/placeholders/ManageCategoriesModal';
 import { SortableCategoryTree } from '@/components/categorias/SortableCategoryTree';
 import { Loader2, AlertCircle, Plus, Lock, Check, FolderTree, Search, Edit, Trash2, Settings, Hash, Tag } from 'lucide-react';
@@ -46,17 +46,6 @@ const catEmptyForm = { label: '', descricao: '', cor: 'slate', icone: 'Tag', par
 
 const getMensagemErro = (erro: unknown, fallback: string): string =>
   erro instanceof Error ? erro.message : fallback;
-
-const PLACEHOLDERS_SISTEMA_CHAVES = [
-  'numero_rep', 'data_recebimento_rep', 'tipo_solicitacao_rep', 'numero_solicitacao_rep',
-  'data_solicitacao_rep', 'autoridade_solicitante_rep', 'nome_envolvido', 'local_fato',
-  'latitude', 'longitude', 'data_acionamento_local', 'data_chegada_local', 'data_saida_local',
-  'numero_bo', 'numero_ip', 'lacre_entrada', 'lacre_saida', 'observacoes_rep',
-  'solicitante_nome', 'tipo_exame_nome', 'tipo_exame_codigo',
-  'perito_nome', 'perito_cargo', 'perito_artigo', 'perito_titulo', 'perito_designado', 'perito_pelo', 'perito_qual', 'perito_lotacao', 'perito_matricula',
-  'data_atual',
-  'data_extenso_recebimento_rep'
-];
 
 /* ── COMPONENTE PRINCIPAL ── */
 export const PlaceholdersPage: React.FC = () => {
@@ -289,7 +278,7 @@ export const PlaceholdersPage: React.FC = () => {
         if (!cat) return null;
         const Icon = obterIconeCategoria(cat.icone, Tag);
         const p = row.original;
-        const sistema = PLACEHOLDERS_SISTEMA_CHAVES.includes(p.chave) || CAMPOS_ESPECIFICOS_PLACEHOLDERS.some(ep => ep.chave === p.chave);
+        const sistema = ehChaveCanonica(p.chave);
         return (
           <div className="flex items-center gap-1.5">
             <Badge variant="outline" className={`text-[10px] h-5 px-1.5 gap-1 border-${cat.cor}-200 text-${cat.cor}-600`}>
@@ -312,7 +301,7 @@ export const PlaceholdersPage: React.FC = () => {
       cell: ({ row }) => {
         const valor = row.getValue('valor') as string;
         const p = row.original;
-        if (PLACEHOLDERS_SISTEMA_CHAVES.includes(p.chave) || CAMPOS_ESPECIFICOS_PLACEHOLDERS.some(ep => ep.chave === p.chave)) {
+        if (ehChaveCanonica(p.chave)) {
           return <span className="text-xs text-muted-foreground italic">Automático</span>;
         }
         return valor
@@ -336,7 +325,7 @@ export const PlaceholdersPage: React.FC = () => {
       header: () => <span className="sr-only">Ações</span>,
       cell: ({ row }) => {
         const p = row.original;
-        const deletavel = !PLACEHOLDERS_SISTEMA_CHAVES.includes(p.chave) && !CAMPOS_ESPECIFICOS_PLACEHOLDERS.some(ep => ep.chave === p.chave);
+        const deletavel = !ehChaveCanonica(p.chave);
         return (
           <div className="flex justify-end gap-1">
             <Tooltip>
@@ -611,7 +600,7 @@ export const PlaceholdersPage: React.FC = () => {
                 <Input
                   id="chave" value={formData.chave}
                   onChange={e => setFormData({ ...formData, chave: e.target.value })}
-                  disabled={!!editingPlaceholder && PLACEHOLDERS_SISTEMA_CHAVES.includes(editingPlaceholder.chave)}
+                  disabled={!!editingPlaceholder && ehChaveCanonica(editingPlaceholder.chave)}
                 />
               </div>
 
@@ -629,7 +618,7 @@ export const PlaceholdersPage: React.FC = () => {
                 </Select>
               </div>
 
-              {!PLACEHOLDERS_SISTEMA_CHAVES.includes(formData.chave) && (
+              {!ehChaveCanonica(formData.chave) && (
                 <div className="space-y-2">
                   <Label htmlFor="valor">Valor padrão</Label>
                   <Input

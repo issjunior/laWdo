@@ -16,6 +16,14 @@ const MODELOS: Record<string, Array<{ secoes: ReadonlyArray<{ conteudo: string }
   i801: [laudoPadraoI801V2],
 };
 
+// Chaves antigas que o mapa emitia e hoje resolvem por alias.
+const CHAVES_ANTIGAS = [
+  'rep_numero', 'rep_data_requisicao', 'rep_prazo', 'rep_tipo_solicitacao', 'rep_numero_documento', 'rep_data_documento',
+  'rep_data_acionamento', 'rep_data_chegada', 'rep_data_saida', 'rep_observacoes',
+  'rep.numero', 'rep.documento', 'rep.local', 'rep.data', 'rep.autoridade', 'rep.requisicao',
+  'NUMERO_REP', 'NUMERO', 'LOCAL_FATO', 'AUTORIDADE', 'perito.nome', 'perito.cargo', 'perito.especialidade',
+];
+
 // Todas as chaves resolvidas pela fixture, como âncora e como texto solto.
 function varredura(chaves: string[]): string {
   return [...chaves].sort().map(chave => (
@@ -44,7 +52,7 @@ describe('golden do HTML exportado', () => {
   it.each(Object.keys(MODELOS))('%s', async natureza => {
     const contexto = CONTEXTOS_GOLDEN[natureza];
     const modelos = MODELOS[natureza].flatMap(modelo => modelo.secoes.map(secao => secao.conteudo)).join('');
-    const html = resolverPlaceholdersExportacao(modelos + varredura(Object.keys(buildPlaceholderMapping(contexto))), contexto);
+    const html = resolverPlaceholdersExportacao(modelos + varredura([...Object.keys(buildPlaceholderMapping(contexto)), ...CHAVES_ANTIGAS]), contexto);
     await expect(legivel(html)).toMatchFileSnapshot(`../fixtures/placeholders/golden-${natureza}.html`);
   }, 60000);
 });

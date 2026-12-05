@@ -1,3 +1,5 @@
+import { extrairReferencias, substituirReferencias } from '../../shared/placeholders/referencia.js';
+import { ehChaveSistema, personalizadoIgnorado } from '../../shared/placeholders/registro.js';
 import { placeholderService } from './placeholder.service.js';
 import { getLogger } from '../utils/logger.js';
 import { app } from 'electron';
@@ -97,14 +99,14 @@ export async function exportarBkpLaudo(laudoId: string, destino: string, opcoes:
     const respostas = Object.fromEntries(Object.entries(bruto).filter(([chave]) => !chave.startsWith('_')));
     const todas = await executeQuery<Record<string, unknown>>('SELECT chave, valor, descricao FROM placeholders');
     const fontes = [laudo.conteudo, ...estrutura.template.secoes.map(secao => secao.conteudo ?? ''), ...(estrutura.wizard?.pecas.map(peca => peca.conteudo) ?? [])];
-    const referencias = new Set(fontes.flatMap(fonte => Array.from(fonte.matchAll(/\{\{\s*([\w.-]+)\s*\}\}/g), item => item[1])));
-    const cadastrados = esquemaPacoteLaudo.shape.placeholders.parse(todas).filter(item => !placeholderService.ehChaveSistema(item.chave));
+    const referencias = new Set(fontes.flatMap(fonte => extrairReferencias(fonte)));
+    const cadastrados = esquemaPacoteLaudo.shape.placeholders.parse(todas).filter(item => placeholderService.entraNoPacote(item));
     let expandiu = true;
     while (expandiu) {
       expandiu = false;
       for (const item of cadastrados.filter(item => referencias.has(item.chave))) {
-        for (const referencia of item.valor.matchAll(/\{\{\s*([\w.-]+)\s*\}\}/g)) {
-          if (!referencias.has(referencia[1])) { referencias.add(referencia[1]); expandiu = true; }
+        for (const referencia of extrairReferencias(item.valor)) {
+          if (!referencias.has(referencia)) { referencias.add(referencia); expandiu = true; }
         }
       }
     }
@@ -153,9 +155,10 @@ export async function analisarConflitosBkp(pacote: PacoteLaudo): Promise<{ previ
 }
 
 function remapearTexto(texto: string, ids: Map<string, string>, chaves: Map<string, string>): string {
-  return texto.replace(/(data-(?:image-id|image-original-id|secao-id|parent-id|repeat-owner|peca-id)\s*=\s*["'])([^"']+)(["'])/g,
+  const comIds = texto.replace(/(data-(?:image-id|image-original-id|secao-id|parent-id|repeat-owner|peca-id)\s*=\s*["'])([^"']+)(["'])/g,
     (trecho, prefixo: string, id: string, sufixo: string) => ids.has(id) ? `${prefixo}${ids.get(id)}${sufixo}` : trecho)
-    .replace(/\{\{\s*([\w.-]+)\s*\}\}/g, (trecho, chave: string) => chaves.has(chave) ? `{{${chaves.get(chave)}}}` : trecho);
+;
+  return substituirReferencias(comIds, (chave, original) => chaves.has(chave) ? `{{${chaves.get(chave)}}}` : original);
 }
 
 export async function importarBkpLaudo(pacote: PacoteLaudo, diretorio: string, usuarioId: string, identidadeEsperada: string, confirmarSubstituicao: boolean): Promise<string> {
@@ -201,22 +204,29 @@ export async function importarBkpLaudo(pacote: PacoteLaudo, diretorio: string, u
         solicitanteId = existente?.id ?? randomUUID();
         if (!existente) await executeNonQuery('INSERT INTO solicitantes (id, nome, tipo, endereco, telefone, email) VALUES (?, ?, ?, ?, ?, ?)', [solicitanteId, ...valores]);
       }
-      const personalizados = pacote.placeholders.filter(item => !placeholderService.ehChaveSistema(item.chave));
+      // Uma linha de sistema sem valor não é personalizado; com valor, colide e é renomeada.
+      const personalizados = pacote.placeholders.filter(item => !ehChaveSistema(item.chave)
+        || (item.valor.trim() && !personalizadoIgnorado(item.chave, item.valor)));
+      const nomeImportado = (chave: string) => `${chave.slice(0, 150)}_importado_${randomUUID().replaceAll('-', '')}`;
       const chaves = new Map<string, string>();
       const valoresLocais = new Map<string, string>();
       for (const placeholder of personalizados) {
+        if (ehChaveSistema(placeholder.chave)) {
+          chaves.set(placeholder.chave, nomeImportado(placeholder.chave));
+          continue;
+        }
         const [local] = await executeQuery<{ valor: string }>('SELECT valor FROM placeholders WHERE chave = ?', [placeholder.chave]);
         if (local) valoresLocais.set(placeholder.chave, local.valor);
-        if (local && local.valor !== placeholder.valor) chaves.set(placeholder.chave, `${placeholder.chave.slice(0, 150)}_importado_${randomUUID().replaceAll('-', '')}`);
+        if (local && local.valor !== placeholder.valor) chaves.set(placeholder.chave, nomeImportado(placeholder.chave));
       }
       let mudou = true;
       while (mudou) {
         mudou = false;
         for (const placeholder of personalizados) {
           if (chaves.has(placeholder.chave) || !valoresLocais.has(placeholder.chave)) continue;
-          const dependencias = Array.from(placeholder.valor.matchAll(/\{\{\s*([\w.-]+)\s*\}\}/g), item => item[1]);
+          const dependencias = extrairReferencias(placeholder.valor);
           if (dependencias.some(chave => chaves.has(chave))) {
-            chaves.set(placeholder.chave, `${placeholder.chave.slice(0, 150)}_importado_${randomUUID().replaceAll('-', '')}`);
+            chaves.set(placeholder.chave, nomeImportado(placeholder.chave));
             mudou = true;
           }
         }

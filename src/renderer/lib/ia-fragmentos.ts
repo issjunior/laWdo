@@ -1,6 +1,7 @@
+import { FONTE_REFERENCIA } from '@shared/placeholders/referencia';
 import type { FragmentoIa } from '@shared/types/ia.types';
 
-const PADRAO_DADO_PROTEGIDO = /\{\{\s*[^{}]+\s*\}\}|https?:\/\/[^\s<>"']+|www\.[^\s<>"']+|\b\d{5,7}-\d{2}\.\d{4}\.\d\.\d{2}\.\d{4}\b|\b(?:REP|RDO|LAUDO)\s*[-:]?\s*\d+[-/]\d{2,4}\b|\b\d{1,2}[-/]\d{1,2}[-/]\d{2,4}\b|\b\d+(?:[.,]\d+)?\b/gi;
+const PADRAO_DADO_PROTEGIDO = new RegExp(`${FONTE_REFERENCIA}|${/https?:\/\/[^\s<>"']+|www\.[^\s<>"']+|\b\d{5,7}-\d{2}\.\d{4}\.\d\.\d{2}\.\d{4}\b|\b(?:REP|RDO|LAUDO)\s*[-:]?\s*\d+[-/]\d{2,4}\b|\b\d{1,2}[-/]\d{1,2}[-/]\d{2,4}\b|\b\d+(?:[.,]\d+)?\b/.source}`, 'gi');
 const PADRAO_TOKEN_PROTEGIDO = /\[\[DADO_PROTEGIDO_\d{4}\]\]/g;
 
 export interface ProtecaoFragmentosIa {

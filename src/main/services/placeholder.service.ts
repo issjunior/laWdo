@@ -1,6 +1,5 @@
 import { CATEGORIAS_PLACEHOLDERS_EXAME, CATEGORIAS_PLACEHOLDERS_COMUNS, PLACEHOLDERS_COMUNS as PLACEHOLDERS_SISTEMA } from '../../shared/catalogos/placeholders-comuns.catalogo.js';
-import { PLACEHOLDERS_B601 } from '../../shared/catalogos/b601-placeholders.catalogo.js';
-import { PLACEHOLDERS_ITEM_I801 } from '../../shared/catalogos/i801.catalogo.js';
+import { DEFINICOES_PLACEHOLDERS, ehChaveCanonica, ehChaveSistema, personalizadoIgnorado } from '../../shared/placeholders/registro.js';
 import { BaseService } from './base.service.js';
 import { getLogger } from '../utils/logger.js';
 import { executeNonQuery, withTransaction } from '../database/sqlite.js'
@@ -18,74 +17,34 @@ export interface PlaceholderRow {
 
 type PlaceholderCreateData = Omit<PlaceholderRow, 'id' | 'created_at' | 'updated_at'>;
 
-/** Mapeamento de renomeação: chave_antiga -> chave_nova (migração do prefixo rep_) */
-const RENOMEACOES: Record<string, string> = {
-  'rep_numero': 'numero_rep',
-  'rep_data_requisicao': 'data_recebimento_rep',
-  'rep_tipo_solicitacao': 'tipo_solicitacao_rep',
-  'rep_numero_documento': 'numero_solicitacao_rep',
-  'rep_data_documento': 'data_solicitacao_rep',
-  'rep_autoridade_solicitante': 'autoridade_solicitante_rep',
-  'rep_local_fato': 'local_fato',
-  'rep_latitude': 'latitude',
-  'rep_longitude': 'longitude',
-  'rep_data_acionamento': 'data_acionamento_local',
-  'rep_data_chegada': 'data_chegada_local',
-  'rep_data_saida': 'data_saida_local',
-  'rep_observacoes': 'observacoes_rep',
-  'numeracao_veiculo': 'veiculo',
-  'numeracao_placa': 'placa',
-  'numeracao_fabricacao': 'fabricacao_modelo',
-  'numeracao_cor': 'cor',
-  'numeracao_conservacao': 'conservacao',
-  'numeracao_chassi': 'chassi',
-  'numeracao_chassi_revelado': 'chassi_revelado',
-  'numeracao_motor': 'motor',
-  'numeracao_motor_revelado': 'motor_revelado',
-};
+/** Chaves antigas renomeadas no banco, derivadas dos aliases do registro. */
+const RENOMEACOES: Record<string, string> = Object.fromEntries(DEFINICOES_PLACEHOLDERS.flatMap(definicao => (
+  (definicao.aliases ?? [])
+    .filter(alias => /^(rep|numeracao)_/.test(alias) && alias !== 'rep_prazo')
+    .map(alias => [alias, definicao.chave])
+)));
 
-const CAMPOS_ESPECIFICOS_PLACEHOLDERS: PlaceholderCreateData[] = [
-  ...PLACEHOLDERS_B601.map(campo => ({ chave: campo.chave, valor: '', descricao: campo.descricao, categoria_id: 'cat-exam-B-601' })),
-  { chave: 'i801_tabela_pecas', valor: '', descricao: 'Tabela HTML de todos os itens examinados (I-801)', categoria_id: 'cat-exam-I-801' },
-  ...PLACEHOLDERS_ITEM_I801.map(({ campo, label }) => ({ chave: `i801_item_N_${campo}`, valor: '', descricao: `${label} do item I-801 indicado por N`, categoria_id: 'cat-exam-I-801' })),
-  { chave: 'b602_envolvidos',           valor: '', descricao: 'Lista de nomes dos envolvidos (B-602)',                categoria_id: 'cat-exam-B-602' },
-  { chave: 'b602_data_ocorrencia',      valor: '', descricao: 'Data da ocorrência (B-602)',                           categoria_id: 'cat-exam-B-602' },
-  { chave: 'b602_local',                valor: '', descricao: 'Local completo (bairro / cidade / UF) (B-602)',       categoria_id: 'cat-exam-B-602' },
-  { chave: 'b602_local_bairro',          valor: '', descricao: 'Bairro do local da ocorrência (B-602)',                  categoria_id: 'cat-exam-B-602' },
-  { chave: 'b602_local_cidade',          valor: '', descricao: 'Cidade do local da ocorrência (B-602)',                  categoria_id: 'cat-exam-B-602' },
-  { chave: 'b602_local_uf',              valor: '', descricao: 'UF do local da ocorrência (B-602)',                      categoria_id: 'cat-exam-B-602' },
-  { chave: 'b602_numero_bo',            valor: '', descricao: 'Número do Boletim de Ocorrência (B-602)',              categoria_id: 'cat-exam-B-602' },
-  { chave: 'b602_numero_ip',            valor: '', descricao: 'Número do Inquérito Policial (B-602)',                 categoria_id: 'cat-exam-B-602' },
-  { chave: 'b602_total_material_enc',    valor: '', descricao: 'Total de itens do Material Encaminhado (B-602)',        categoria_id: 'cat-exam-B-602' },
-  { chave: 'b602_total_cartuchos',       valor: '', descricao: 'Total de cartuchos (B-602)',                              categoria_id: 'cat-exam-B-602' },
-  { chave: 'b602_total_estojos',         valor: '', descricao: 'Total de estojos (B-602)',                                categoria_id: 'cat-exam-B-602' },
-  { chave: 'b602_total_armas',           valor: '', descricao: 'Total de armas (B-602)',                                  categoria_id: 'cat-exam-B-602' },
-  { chave: 'b602_tabela_armas',          valor: '', descricao: 'Tabela HTML com especificações das armas (B-602)',        categoria_id: 'cat-exam-B-602' },
-  { chave: 'b602_arma_N_letra',         valor: '', descricao: 'Letra sequencial da arma — valor computado em runtime (B-602)', categoria_id: 'cat-exam-B-602' },
-  { chave: 'b602_arma_N_tipo',          valor: '', descricao: 'Tipo da arma (B-602)', categoria_id: 'cat-exam-B-602' },
-  { chave: 'b602_arma_N_marca',         valor: '', descricao: 'Marca da arma (B-602)', categoria_id: 'cat-exam-B-602' },
-  { chave: 'b602_arma_N_modelo',        valor: '', descricao: 'Modelo da arma (B-602)', categoria_id: 'cat-exam-B-602' },
-  { chave: 'b602_arma_N_calibre',       valor: '', descricao: 'Calibre da arma (B-602)', categoria_id: 'cat-exam-B-602' },
-  { chave: 'b602_arma_N_numeracao_serie', valor: '', descricao: 'Numeração de série da arma (B-602)', categoria_id: 'cat-exam-B-602' },
-  { chave: 'b602_arma_N_numeracao_cano', valor: '', descricao: 'Numeração do cano da arma (B-602)', categoria_id: 'cat-exam-B-602' },
-  { chave: 'b602_arma_N_capacidade_carregador', valor: '', descricao: 'Capacidade do carregador da arma (B-602)', categoria_id: 'cat-exam-B-602' },
-  { chave: 'b602_arma_N_comprimento_cano', valor: '', descricao: 'Comprimento do cano da arma (B-602)', categoria_id: 'cat-exam-B-602' },
-  { chave: 'b602_arma_N_acabamento',    valor: '', descricao: 'Acabamento da arma (B-602)', categoria_id: 'cat-exam-B-602' },
-  { chave: 'b602_arma_N_funcionamento', valor: '', descricao: 'Funcionamento da arma (B-602)', categoria_id: 'cat-exam-B-602' },
-  { chave: 'b602_arma_N_estado_conservacao', valor: '', descricao: 'Estado de conservação da arma (B-602)', categoria_id: 'cat-exam-B-602' },
-  { chave: 'b602_arma_N_quantidade',    valor: '', descricao: 'Quantidade da arma (B-602)', categoria_id: 'cat-exam-B-602' },
-  { chave: 'b602_arma_N_dito_oficio',   valor: '', descricao: 'Dito do ofício da arma (B-602)', categoria_id: 'cat-exam-B-602' },
-  { chave: 'b602_arma_N_numero_lacre',  valor: '', descricao: 'Número do lacre da arma (B-602)', categoria_id: 'cat-exam-B-602' },
-];
+const CAMPOS_ESPECIFICOS_PLACEHOLDERS: PlaceholderCreateData[] = DEFINICOES_PLACEHOLDERS
+  .filter(definicao => definicao.exame)
+  .map(definicao => ({
+    chave: definicao.chave,
+    valor: '',
+    descricao: definicao.exame === 'B-602' ? `${definicao.descricao} (B-602)` : definicao.descricao,
+    categoria_id: definicao.categoriaId,
+  }));
 
 class PlaceholderService extends BaseService<PlaceholderRow> {
   constructor() {
     super('placeholders', 'id');
   }
 
-  ehChaveSistema(chave: string): boolean {
-    return chave.startsWith('perito.') || PLACEHOLDERS_SISTEMA.some(item => item.chave === chave)
-      || CAMPOS_ESPECIFICOS_PLACEHOLDERS.some(item => item.chave === chave);
+  /**
+   * Linha que um pacote de laudo precisa levar: fora do sistema, ou com alias
+   * e valor que o sistema não sobrepõe.
+   */
+  entraNoPacote({ chave, valor }: { chave: string; valor: string }): boolean {
+    if (!ehChaveSistema(chave)) return true;
+    return !ehChaveCanonica(chave) && !personalizadoIgnorado(chave, valor);
   }
 
   /** Sem o limite de findAll: os consumidores precisam do catálogo inteiro. */
@@ -97,11 +56,7 @@ class PlaceholderService extends BaseService<PlaceholderRow> {
     const row = await this.findById(id);
     if (!row) return false;
 
-    const sistemaChaves = [
-      ...PLACEHOLDERS_SISTEMA.map(p => p.chave),
-      ...CAMPOS_ESPECIFICOS_PLACEHOLDERS.map(p => p.chave),
-    ];
-    if (sistemaChaves.includes(row.chave)) {
+    if (ehChaveCanonica(row.chave)) {
       throw new Error('Placeholders do sistema não podem ser excluídos.');
     }
 

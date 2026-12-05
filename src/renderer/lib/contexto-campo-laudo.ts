@@ -1,3 +1,4 @@
+import { lerReferencia } from '@shared/placeholders/referencia';
 import { obterCampoFormulario, type MetadadoPlaceholderIndice } from './indice-placeholders';
 
 export interface ContextoCampoLaudo {
@@ -96,7 +97,7 @@ export function obterContextoCampoLaudo(
   const aviso = normalizarTexto(campo.getAttribute('data-aviso-reservado'));
   const descricao = aviso.replace(/^Campo (?:de preenchimento manual no (?:laudo|template)|pendente na REP):?\s*/i, '');
   const partes = descricao.match(/^(.*?)\s+[—–]\s+((?:PQ\s*\d+|(?:Estojo|Item|Arma)\s+\d+))$/i);
-  const chave = campo.getAttribute('data-placeholder')?.match(/^\{\{([^{}]+)\}\}$/)?.[1]
+  const chave = lerReferencia(campo.getAttribute('data-placeholder'))
     || campo.getAttribute('data-campo-rep-pendente');
   const nomeCatalogo = chave ? obterCampoFormulario(chave, metadados) : '';
   const nome = partes?.[1] || (descricao !== 'Campo de preenchimento manual no template' ? descricao : '')

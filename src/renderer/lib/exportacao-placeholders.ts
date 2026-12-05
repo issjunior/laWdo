@@ -3,7 +3,7 @@ import { projetarB601ParaLaudo } from '@shared/utils/b601-pecas-projecao';
 import { CAMPOS_PERSONALIZADOS_I801 } from '@shared/catalogos/i801.catalogo';
 import { promoverCamposConfirmadosI801 } from '@shared/gdl/i801-campos-adicionais';
 import type { PecaI801 } from '@shared/types/i801.types';
-import { CAMPOS_ESPECIFICOS_PLACEHOLDERS } from '@/components/rep/exam-fields/placeholders';
+import { PLACEHOLDERS_B602 } from '@shared/catalogos/b602-placeholders.catalogo';
 import { buildDadosInvestigacaoTable, buildNumberedTable, buildArmasTabela, buildTabelaPecasI801, MarcacaoTabela } from '@/lib/tabelas-placeholder';
 import { projetarB602ParaLaudo } from '@shared/utils/b602-pecas-projecao';
 import { lerUsuarioSessao } from '@/lib/usuario-sessao';
@@ -21,8 +21,8 @@ import { esquemaRepsMesmoCasoGdl, sugerirRepColeta } from '@shared/gdl/reps-mesm
 import { limparInteracaoColetaB601 } from '@/lib/b601-coleta';
 import { aplicarMapaNoDocumento, valorComoHtml, HTML_CAMPO_PENDENTE } from '@/lib/placeholders/aplicacao';
 import { escaparHtml } from '@shared/placeholders/escape';
-import { obterDefinicao } from '@shared/placeholders/registro';
-import { criarConsultaPorChave, segmentarReferencias, substituirReferencias } from '@shared/placeholders/referencia';
+import { criarConsultaPlaceholder, obterDefinicao, personalizadoIgnorado } from '@shared/placeholders/registro';
+import { segmentarReferencias, substituirReferencias } from '@shared/placeholders/referencia';
 import type { FormatoPlaceholder, MapaPlaceholdersResolvidos, ValorPlaceholderResolvido } from '@shared/placeholders/tipos';
 
 export type { MapaPlaceholdersResolvidos, ValorPlaceholderResolvido } from '@shared/placeholders/tipos';
@@ -179,36 +179,14 @@ export function buildPlaceholderMapping(ctx: ExportacaoContext): Record<string, 
 
   const mapping: Record<string, string> = {
     ...Object.fromEntries((ctx.placeholdersPersonalizados || [])
-      .filter(placeholder => placeholder.chave.trim())
+      .filter(placeholder => placeholder.chave.trim() && !personalizadoIgnorado(placeholder.chave, placeholder.valor || ''))
       .map(placeholder => [placeholder.chave, placeholder.valor || ''])),
-    'rep_numero': repData.numero || '',
-    'rep_data_requisicao': formatarData(repData.data_requisicao),
-    'rep_prazo': repData.prazo || '',
-    'rep_tipo_solicitacao': repData.tipo_solicitacao || '',
-    'rep_numero_documento': repData.numero_documento || '',
-    'rep_data_documento': formatarData(repData.data_documento),
-    'rep_data_acionamento': formatarDataHora(repData.data_acionamento),
-    'rep_data_chegada': formatarDataHora(repData.data_chegada),
-    'rep_data_saida': formatarDataHora(repData.data_saida),
-    'rep_observacoes': repData.observacoes || '',
-
-    'rep.numero': repData.numero || '',
-    'rep.documento': repData.numero_documento || '',
-    'rep.local': repData.local_fato || '',
-    'rep.data': formatarData(repData.data_requisicao),
-    'rep.autoridade': repData.autoridade_solicitante || '',
-    'rep.requisicao': repData.numero_documento || '',
-
     'solicitante_nome': ctx.solicitanteNome || '',
     'tipo_exame_nome': ctx.tipoExameNome || '',
     'tipo_exame_codigo': ctx.tipoExameCodigo || '',
 
-    'NUMERO_REP': repData.numero || '',
-    'NUMERO': repData.numero || '',
-    'LOCAL_FATO': repData.local_fato || '',
-    'AUTORIDADE': repData.autoridade_solicitante || '',
-
     'numero_rep': repData.numero || '',
+    'prazo_rep': repData.prazo || '',
     'data_recebimento_rep': formatarData(repData.data_requisicao),
     'tipo_solicitacao_rep': repData.tipo_solicitacao || '',
     'numero_solicitacao_rep': repData.numero_documento || '',
@@ -222,11 +200,8 @@ export function buildPlaceholderMapping(ctx: ExportacaoContext): Record<string, 
     'latitude': repData.latitude || '',
     'longitude': repData.longitude || '',
 
-    'perito.nome': perito?.nome || '',
-    'perito.cargo': formasPerito.perito_cargo,
-    'perito.especialidade': perito?.especialidade || '',
-
     'perito_nome': perito?.nome || '',
+    'perito_especialidade': perito?.especialidade || '',
     ...formasPerito,
     'perito_lotacao': perito?.lotacao || '',
     'perito_matricula': perito?.matricula || '',
@@ -238,10 +213,9 @@ export function buildPlaceholderMapping(ctx: ExportacaoContext): Record<string, 
   if (repData.campos_especificos) {
     try {
       const especificos = JSON.parse(repData.campos_especificos);
-      for (const placeholder of CAMPOS_ESPECIFICOS_PLACEHOLDERS) {
-        if (placeholder.computed) continue; // valor gerado em runtime (ex: letra da arma)
-        if (!placeholder.jsonPath) continue;
-        const partes = placeholder.jsonPath.split('.');
+      for (const placeholder of PLACEHOLDERS_B602) {
+        if (!placeholder.caminho) continue;
+        const partes = placeholder.caminho.split('.');
         let valor: unknown = especificos;
         for (const parte of partes) {
           valor = (valor as Record<string, unknown>)?.[parte];
@@ -540,7 +514,7 @@ interface ValorExpandido {
  * Continua texto enquanto nada exigir marcação; ciclo vira campo pendente.
  */
 function criarExpansorPersonalizados(mapping: Record<string, string>, cadastrados: Map<string, string>) {
-  const consultar = criarConsultaPorChave(Object.fromEntries(Object.keys(mapping).map(chave => [chave, chave])));
+  const consultar = criarConsultaPlaceholder(Object.fromEntries(Object.keys(mapping).map(chave => [chave, chave])));
 
   const expandir = (chave: string, visitadas: Set<string>): ValorExpandido => {
     const valor = mapping[chave];
@@ -639,7 +613,8 @@ export function limparIndicadoresCondicionais(html: string): string {
 
 export function resolverPlaceholdersExportacao(html: string, ctx: ExportacaoContext, fixos?: Record<string, string>): string {
   const mapa = construirMapaPlaceholdersResolvidos(ctx);
-  const chaves = Object.keys(mapa);
+  // Os aliases das chaves presentes também são reconhecidos no conteúdo salvo.
+  const chaves = Object.keys(mapa).flatMap(chave => [chave, ...obterDefinicao(chave)?.aliases ?? []]);
 
   try {
     const parser = new DOMParser();
@@ -672,7 +647,7 @@ export function resolverPlaceholdersExportacao(html: string, ctx: ExportacaoCont
     ajustarTabelasBalistica(doc.body, ctx.larguraUtilTabelasCm, true);
     return doc.body.innerHTML;
   } catch {
-    const consultar = criarConsultaPorChave(mapa);
+    const consultar = criarConsultaPlaceholder(mapa);
     const resultado = substituirReferencias(html, (chave, original) => {
       const resolvido = consultar(chave);
       if (!resolvido) return original;

@@ -1,7 +1,7 @@
 import { normalizarHtmlCampo } from '@/lib/campos-reservados';
 import { escaparHtml } from '@shared/placeholders/escape';
-import { obterDefinicao } from '@shared/placeholders/registro';
-import { criarConsultaPorChave, lerReferencia, segmentarReferencias } from '@shared/placeholders/referencia';
+import { criarConsultaPlaceholder, obterDefinicao } from '@shared/placeholders/registro';
+import { lerReferencia, segmentarReferencias } from '@shared/placeholders/referencia';
 import type { MapaPlaceholdersResolvidos, ValorPlaceholderResolvido } from '@shared/placeholders/tipos';
 
 export const HTML_CAMPO_PENDENTE = '<span class="campo-reservado" data-reservado="true">XXX</span>';
@@ -58,6 +58,21 @@ function substituirAncora(ancora: Element, fragmento: DocumentFragment): void {
   }
 }
 
+/** Prévia sem REP: só entra o que tem valor; o restante continua visível como {{chave}}. */
+export function aplicarMapaNaPrevia(html: string, mapa: MapaPlaceholdersResolvidos): string {
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  const preenchidos = Object.fromEntries(Object.entries(mapa).filter(([, resolvido]) => resolvido.preenchido));
+  const consultar = criarConsultaPlaceholder(preenchidos);
+  doc.querySelectorAll('span[data-placeholder]').forEach(ancora => {
+    const chave = lerReferencia(ancora.getAttribute('data-placeholder'));
+    if (chave && !consultar(chave) && obterDefinicao(chave)?.origem !== 'pdf') {
+      ancora.replaceWith(doc.createTextNode(ancora.getAttribute('data-placeholder') ?? ''));
+    }
+  });
+  aplicarMapaNoDocumento(doc, preenchidos);
+  return doc.body.innerHTML;
+}
+
 /**
  * Substitui as âncoras e as referências soltas em uma passada sobre os nós originais:
  * o que foi inserido nunca é varrido de novo.
@@ -70,8 +85,12 @@ export function aplicarMapaNoDocumento(
   mapa: MapaPlaceholdersResolvidos,
   fixos: Record<string, string> = {},
 ): void {
-  const fixo = (chave: string) => Object.hasOwn(fixos, chave) ? doc.createTextNode(fixos[chave]) : undefined;
-  const consultar = criarConsultaPorChave(mapa);
+  const consultarFixo = criarConsultaPlaceholder(fixos);
+  const fixo = (chave: string) => {
+    const valor = consultarFixo(chave);
+    return valor === undefined ? undefined : doc.createTextNode(valor);
+  };
+  const consultar = criarConsultaPlaceholder(mapa);
   const textos = listarNosTexto(doc.body);
 
   doc.querySelectorAll('span[data-placeholder]').forEach(ancora => {
@@ -106,7 +125,7 @@ export function aplicarMapaNoDocumento(
     if (!no.isConnected) continue;
     const segmentos = segmentarReferencias(no.data);
     if (!segmentos.some(segmento => segmento.tipo === 'referencia'
-      && (Object.hasOwn(fixos, segmento.chave) || consultar(segmento.chave)))) continue;
+      && (consultarFixo(segmento.chave) !== undefined || consultar(segmento.chave)))) continue;
     const fragmento = doc.createDocumentFragment();
     for (const segmento of segmentos) {
       const textoFixo = segmento.tipo === 'referencia' ? fixo(segmento.chave) : undefined;

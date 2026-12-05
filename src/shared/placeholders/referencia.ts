@@ -7,6 +7,9 @@ const PADRAO_REFERENCIA_UNICA = /^\{\{([^{}]+)\}\}$/
 /** Criação: chaves novas de personalizados. */
 export const PADRAO_CRIACAO = /^[a-z0-9_]+$/
 
+/** Para compor padrões maiores que precisem reconhecer referências. */
+export const FONTE_REFERENCIA = PADRAO_REFERENCIA.source
+
 export type SegmentoReferencia =
   | { tipo: 'texto'; valor: string }
   | { tipo: 'referencia'; chave: string; original: string }
@@ -30,6 +33,10 @@ export function segmentarReferencias(texto: string): SegmentoReferencia[] {
   }
   if (cursor < texto.length) segmentos.push({ tipo: 'texto', valor: texto.slice(cursor) })
   return segmentos
+}
+
+export function localizarReferencias(texto: string): Array<{ chave: string; original: string; indice: number }> {
+  return Array.from(texto.matchAll(PADRAO_REFERENCIA), item => ({ chave: item[1].trim(), original: item[0], indice: item.index }))
 }
 
 export function extrairReferencias(texto: string): string[] {

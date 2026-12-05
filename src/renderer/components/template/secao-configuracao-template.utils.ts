@@ -1,3 +1,4 @@
+import { extrairReferencias } from '@shared/placeholders/referencia';
 import { CATALOGO_TIPOS_PECA_B601 } from '@shared/catalogos/b601.catalogo';
 import { ehAgrupamentoB601 } from '@shared/utils/b601-descricao-agrupada';
 export interface SecaoTemplateEstrutural {
@@ -184,7 +185,7 @@ export function validarConfiguracaoSecaoTemplate(
     });
   }
 
-  if ((secao.repetir_titulo || '').trim() && !/\{\{[^}]*_1_[^}]*\}\}/.test(secao.repetir_titulo || '')) {
+  if ((secao.repetir_titulo || '').trim() && !extrairReferencias(secao.repetir_titulo || '').some(chave => chave.includes('_1_'))) {
     diagnosticos.push({
       tipo: 'aviso',
       mensagem: 'O título de cada arma deve usar placeholders com `_1_` para variar por item.',

@@ -13,7 +13,7 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import { TinyMceEditor } from '@/components/editor/TinyMceEditor';
 import { PlaceholderContextMenu, type CategoriaItem, type PlaceholderItem } from '@/components/editor/PlaceholderContextMenu';
 import { converterPlaceholdersTextuais, removerFormatacaoPlaceholders } from '@/lib/utils';
-import { CHAVES_PLACEHOLDERS_REP } from '@/lib/indice-placeholders';
+import { CHAVES_REFERENCIAVEIS } from '@shared/placeholders/registro';
 import { carregarApresentacaoPadrao } from '@/lib/apresentacao-laudo';
 import { buildPdfHeaderConfig, montarCabecalhoPrimeiraPagina } from '@/lib/pdf-header';
 import { getMargens } from '@/lib/margens';
@@ -41,7 +41,7 @@ export const CabecalhoPage: React.FC = () => {
   const [sucesso, setSucesso] = useState<string | null>(null);
   const [categorias, setCategorias] = useState<CategoriaItem[]>([]);
   const [placeholders, setPlaceholders] = useState<PlaceholderItem[]>([]);
-  const chaves = useMemo(() => [...new Set([...CHAVES_PLACEHOLDERS_REP, ...placeholders.map(item => item.chave), 'pagina', 'totalPaginas'])], [placeholders]);
+  const chaves = useMemo(() => [...new Set([...CHAVES_REFERENCIAVEIS, ...placeholders.map(item => item.chave), 'pagina', 'totalPaginas'])], [placeholders]);
 
   useEffect(() => {
     let cancelado = false;
@@ -54,7 +54,7 @@ export const CabecalhoPage: React.FC = () => {
         const categoriasValidas = esquemaCategorias.safeParse(respostaCategorias.success ? respostaCategorias.data : []);
         const placeholdersValidos = esquemaPlaceholders.safeParse(respostaPlaceholders.success ? respostaPlaceholders.data : []);
         const placeholdersCarregados = placeholdersValidos.success ? placeholdersValidos.data : [];
-        const chavesIniciais = [...CHAVES_PLACEHOLDERS_REP, ...placeholdersCarregados.map(item => item.chave), 'pagina', 'totalPaginas'];
+        const chavesIniciais = [...CHAVES_REFERENCIAVEIS, ...placeholdersCarregados.map(item => item.chave), 'pagina', 'totalPaginas'];
         setCategorias(categoriasValidas.success ? categoriasValidas.data : []);
         setPlaceholders(placeholdersCarregados);
         setCabecalho({

@@ -4,7 +4,7 @@ import { auditDelete } from '../../services/audit-log.service.js';
 import { placeholderService } from '../../services/placeholder.service.js';
 import { categoriaService } from '../../services/categoria-placeholder.service.js';
 import { sanitizeInput } from '../../security/index.js';
-import { validarChavePersonalizada } from '../../../shared/placeholders/registro.js';
+import { ehChaveCanonica, validarChavePersonalizada } from '../../../shared/placeholders/registro.js';
 import type { PlaceholderRow } from '../../services/placeholder.service.js';
 
 type PlaceholderPayload = Partial<Omit<PlaceholderRow, 'id' | 'created_at' | 'updated_at'>>;
@@ -83,7 +83,7 @@ export const registerPlaceholderHandlers = (): void => {
       if (data.chave !== undefined && data.chave !== atual.chave) {
         const chave = data.chave.trim();
         if (chave !== atual.chave) {
-          const recusa = placeholderService.ehChaveSistema(atual.chave)
+          const recusa = ehChaveCanonica(atual.chave)
             ? 'Placeholders do sistema não podem ter a chave alterada.'
             : validarChavePersonalizada(chave);
           if (recusa) return { success: false, error: recusa };

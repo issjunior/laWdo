@@ -78,7 +78,7 @@ import {
 } from '@/components/laudo/editor/ControlesEditorLaudo';
 import { IndicePlaceholdersDialog } from '@/components/laudo/IndicePlaceholdersDialog';
 import { AtalhosLaudoDialog } from '@/components/laudo/AtalhosLaudoDialog';
-import { CHAVES_PLACEHOLDERS_REP, extrairIndicePlaceholders, type ItemIndicePlaceholder } from '@/lib/indice-placeholders';
+import { extrairIndicePlaceholders, type ItemIndicePlaceholder } from '@/lib/indice-placeholders';
 import { obterContextoCampoLaudo, type ContextoCampoLaudo } from '@/lib/contexto-campo-laudo';
 import { removerFormatacaoPlaceholders, cn, converterPlaceholdersTextuais } from '@/lib/utils';
 import { obterClasseAbaStatusLocal, obterClasseIndicadorStatusLocal } from '@/lib/status-visual';
@@ -122,7 +122,7 @@ import { RepTimelineDialog } from '@/components/timeline/RepTimelineDialog';
 import { AtualizarRepGdlDialog } from '@/components/rep/AtualizarRepGdlDialog';
 import { PlaceholderContextMenu } from '@/components/editor/PlaceholderContextMenu';
 import { CorretorOrtograficoDialog } from '@/components/laudo/CorretorOrtograficoDialog';
-import { CAMPOS_ESPECIFICOS_PLACEHOLDERS } from '@/components/rep/exam-fields/placeholders';
+import { CHAVES_REFERENCIAVEIS, criarConsultaPlaceholder } from '@shared/placeholders/registro';
 import { EXAM_MENU_REGISTRY, EXAM_TOGGLES } from '@/components/rep/exam-fields/index';
 import type { ExamToggle } from '@/components/rep/exam-fields/index';
 import type { MenuSection } from '@/components/rep/exam-fields/types';
@@ -782,9 +782,8 @@ export const LaudosPage: React.FC = () => {
 
   const placeholderChaves = useMemo(
     () => Array.from(new Set([
-      ...CHAVES_PLACEHOLDERS_REP,
+      ...CHAVES_REFERENCIAVEIS,
       ...placeholders.map(p => p.chave),
-      ...CAMPOS_ESPECIFICOS_PLACEHOLDERS.map(p => p.chave),
     ])),
     [placeholders],
   );
@@ -4938,7 +4937,7 @@ export const LaudosPage: React.FC = () => {
             <div className="min-h-0 space-y-3 overflow-y-auto">
               {(() => {
                 const chave = campoReservadoSelecionadoRef.current?.elemento.getAttribute('data-placeholder')?.slice(2, -2);
-                const valor = chave ? mapaPlaceholdersResolvidos[chave]?.valor : '';
+                const valor = chave ? criarConsultaPlaceholder(mapaPlaceholdersResolvidos)(chave)?.valor : '';
                 const textoOriginal = valor ? new DOMParser().parseFromString(valor, 'text/html').body.textContent?.trim() : '';
                 if (!chave) return null;
                 return (

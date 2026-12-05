@@ -12,7 +12,7 @@ import { registrarDiagnosticoEditorLaudo } from '@/lib/diagnostico-editor-laudo'
 import { agruparAlteracoesEditorLaudo, instrumentarLeiturasEditorLaudo } from '@/lib/sincronizacao-editor-laudo';
 import { Editor } from '@tinymce/tinymce-react';
 import type { Editor as TinyMceEditorInstance, RawEditorOptions, Ui } from 'tinymce';
-import { placeholderChaveEhValida } from '@/lib/utils';
+import { criarFragmentoComPlaceholders } from '@/lib/utils';
 import {
   sincronizarAcoesBlocosCondicionais,
 } from '@/lib/blocos-periciais';
@@ -1929,38 +1929,10 @@ export const TinyMceEditor: React.FC<TinyMceEditorProps & Omit<React.HTMLAttribu
                 if (parent?.classList?.contains('placeholder-tag')) return;
                 if (parent?.getAttribute?.('data-placeholder')) return;
 
-                const text = textNode.textContent || '';
-                const regex = /\{\{([^{}]+)\}\}/g;
-                const substituicoes: { pos: number; fim: number; chave: string }[] = [];
-                let match: RegExpExecArray | null;
-
-                while ((match = regex.exec(text)) !== null) {
-                  if (placeholderChaveEhValida(match[1], chavesValidas)) {
-                    substituicoes.push({ pos: match.index, fim: match.index + match[0].length, chave: match[1] });
-                  }
-                }
-
-                if (substituicoes.length === 0) return;
+                const fragment = criarFragmentoComPlaceholders(textNode.textContent || '', chavesValidas);
+                if (!fragment) return;
 
                 const bookmark = editor.selection.getBookmark(2, true);
-
-                const fragment = document.createDocumentFragment();
-                let cursor = 0;
-                for (const s of substituicoes) {
-                  if (s.pos > cursor) {
-                    fragment.appendChild(document.createTextNode(text.substring(cursor, s.pos)));
-                  }
-                  const span = document.createElement('span');
-                  span.className = 'placeholder-tag';
-                  span.setAttribute('contenteditable', 'false');
-                  span.setAttribute('data-placeholder', `{{${s.chave}}}`);
-                  span.textContent = `{{${s.chave}}}`;
-                  fragment.appendChild(span);
-                  cursor = s.fim;
-                }
-                if (cursor < text.length) {
-                  fragment.appendChild(document.createTextNode(text.substring(cursor)));
-                }
 
                 textNode.parentNode?.replaceChild(fragment, textNode);
 

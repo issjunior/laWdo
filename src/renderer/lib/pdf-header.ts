@@ -3,8 +3,8 @@ import { carregarApresentacaoPadrao, montarFechamentoHtml } from './apresentacao
 import { construirMapaPlaceholdersResolvidos, resolverPlaceholdersExportacao, type ExportacaoContext } from './exportacao-placeholders';
 import { valorComoHtml } from './placeholders/aplicacao';
 import { escaparHtml } from '@shared/placeholders/escape';
-import { obterDefinicao } from '@shared/placeholders/registro';
-import { criarConsultaPorChave, substituirReferencias } from '@shared/placeholders/referencia';
+import { criarConsultaPlaceholder, obterDefinicao } from '@shared/placeholders/registro';
+import { lerReferencia, substituirReferencias } from '@shared/placeholders/referencia';
 import type { FalhaPdf } from '@shared/types/pdf.types';
 import { normalizarRotuloCabecalho } from '@shared/configuracoes/cabecalhos-padrao';
 
@@ -20,10 +20,10 @@ export class ErroCabecalhoPdf extends Error {
   }
 }
 
-const DATA_PLACEHOLDER_SPAN_RE = /<span\b[^>]*\bdata-placeholder="\{\{([^}]+)\}\}"[^>]*>[\s\S]*?<\/span>/gi;
+const SPAN_PLACEHOLDER_RE = /<span\b[^>]*\bdata-placeholder="([^"]*)"[^>]*>[\s\S]*?<\/span>/gi;
 
 function stripDataPlaceholderSpans(html: string): string {
-  return html.replace(DATA_PLACEHOLDER_SPAN_RE, '{{$1}}');
+  return html.replace(SPAN_PLACEHOLDER_RE, (span, referencia: string) => lerReferencia(referencia) ? referencia : span);
 }
 
 function detectAlignment(html: string): string {
@@ -43,7 +43,7 @@ function detectAlignment(html: string): string {
 export function buildHeaderTemplate(templateHtml: string, replacements: Record<string, string> = {}): { html: string; align: string } {
   if (!templateHtml) return { html: '', align: 'flex-start' };
 
-  const consultar = criarConsultaPorChave(replacements);
+  const consultar = criarConsultaPlaceholder(replacements);
   const html = substituirReferencias(stripDataPlaceholderSpans(normalizarRotuloCabecalho(templateHtml)), (chave, original) => {
     const definicao = obterDefinicao(chave);
     if (definicao?.origem === 'pdf') {

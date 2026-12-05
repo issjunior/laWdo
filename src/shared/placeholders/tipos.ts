@@ -6,6 +6,8 @@ export type OrigemPlaceholder = 'sistema' | 'pdf'
 export interface DefinicaoPlaceholder {
   chave: string
   descricao: string
+  /** Nome do campo exibido ao usuário em pendências e no índice. */
+  rotulo?: string
   categoriaId: string
   formato: FormatoPlaceholder
   origem: OrigemPlaceholder

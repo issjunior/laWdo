@@ -884,12 +884,6 @@ export const B602_MENU_STRUCTURE: MenuSection[] = [
     items: [
       { type: 'field', name: 'b602_tabela_dados_investigacao', label: 'Tabela completa' },
       { type: 'field', name: 'b602_envolvidos', label: 'Envolvidos (todos)' },
-      {
-        type: 'group',
-        label: 'Envolvidos',
-        prefix: 'b602_envolvido_',
-        fields: [{ name: '', label: 'Nome do envolvido' }],
-      },
       { type: 'field', name: 'b602_data_ocorrencia', label: 'Data da Ocorrência' },
       { type: 'field', name: 'b602_local_bairro', label: 'Bairro' },
       { type: 'field', name: 'b602_local_cidade', label: 'Cidade' },
@@ -904,18 +898,6 @@ export const B602_MENU_STRUCTURE: MenuSection[] = [
     label: 'Material Encaminhado',
     items: [
       { type: 'field', name: 'b602_tabela_material_enc', label: 'Tabela completa' },
-      {
-        type: 'group',
-        label: 'Item',
-        prefix: 'b602_material_enc_',
-        fields: [
-          { name: 'natureza', label: 'Natureza' },
-          { name: 'quantidade', label: 'Quantidade' },
-          { name: 'tipo', label: 'Tipo' },
-          { name: 'dito_oficio', label: 'Dito do Ofício' },
-          { name: 'numero_lacre', label: 'Nº do Lacre' },
-        ],
-      },
     ],
   },
   {
@@ -923,21 +905,6 @@ export const B602_MENU_STRUCTURE: MenuSection[] = [
     label: 'Cartuchos',
     items: [
       { type: 'field', name: 'b602_tabela_cartuchos', label: 'Tabela completa' },
-      {
-        type: 'group',
-        label: 'Cartucho',
-        prefix: 'b602_cartucho_',
-        fields: [
-          { name: 'quantidade', label: 'Quantidade' },
-          { name: 'calibre', label: 'Calibre' },
-          { name: 'marca', label: 'Marca' },
-          { name: 'origem', label: 'Origem' },
-          { name: 'espoleta', label: 'Espoleta' },
-          { name: 'estojo', label: 'Estojo' },
-          { name: 'projetil', label: 'Projétil' },
-          { name: 'observacao', label: 'Observação' },
-        ],
-      },
     ],
   },
   {
@@ -945,20 +912,6 @@ export const B602_MENU_STRUCTURE: MenuSection[] = [
     label: 'Estojos',
     items: [
       { type: 'field', name: 'b602_tabela_estojos', label: 'Tabela completa' },
-      {
-        type: 'group',
-        label: 'Estojo',
-        prefix: 'b602_estojo_',
-        fields: [
-          { name: 'quantidade', label: 'Quantidade' },
-          { name: 'calibre', label: 'Calibre' },
-          { name: 'marca', label: 'Marca' },
-          { name: 'origem', label: 'Origem' },
-          { name: 'espoleta', label: 'Espoleta' },
-          { name: 'estojo', label: 'Estojo' },
-          { name: 'observacao', label: 'Observação' },
-        ],
-      },
     ],
   },
   {

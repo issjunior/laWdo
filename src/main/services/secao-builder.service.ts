@@ -1,3 +1,4 @@
+import { substituirReferencias } from '../../shared/placeholders/referencia.js';
 import { ehRepeticaoB601, expandirSecaoB601 } from './b601-secoes.service.js';
 import { calcularNumeracaoSecoes } from '../../shared/utils/numeracao-secoes.js';
 import { SecaoTemplateRow } from '../types/database.js';
@@ -175,9 +176,7 @@ function avaliarToggleSecao(toggleId: string, camposEspecificos: Record<string, 
 }
 
 function substituirIndicePlaceholders(html: string, idx: number): string {
-  return html.replace(/\{\{([^}]+)\}\}/g, (_match, chave: string) => {
-    return '{{' + chave.replace(/_1_/g, `_${idx}_`) + '}}';
-  });
+  return substituirReferencias(html, (_chave, original) => original.replace(/_1_/g, `_${idx}_`));
 }
 
 function normalizarCondicaoPorArma(toggleId: string, idx: number): string {

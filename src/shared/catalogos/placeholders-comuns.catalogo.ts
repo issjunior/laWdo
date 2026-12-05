@@ -9,6 +9,7 @@ export const CATEGORIAS_PLACEHOLDERS_COMUNS = [
 export const PLACEHOLDERS_COMUNS = [
   { chave: 'numero_rep', valor: '', descricao: 'Nº da REP', categoria_id: 'cat-rep' },
   { chave: 'data_recebimento_rep', valor: '', descricao: 'Data de recebimento da REP', categoria_id: 'cat-rep' },
+  { chave: 'prazo_rep', valor: '', descricao: 'Prazo da REP', categoria_id: 'cat-rep' },
   { chave: 'tipo_solicitacao_rep', valor: '', descricao: 'Tipo de solicitação (Ofício, BOU, BO PM, etc.)', categoria_id: 'cat-rep' },
   { chave: 'numero_solicitacao_rep', valor: '', descricao: 'Nº da Solicitação (Ofício/Requisição)', categoria_id: 'cat-rep' },
   { chave: 'data_solicitacao_rep', valor: '', descricao: 'Data do documento de solicitação', categoria_id: 'cat-rep' },
@@ -25,6 +26,7 @@ export const PLACEHOLDERS_COMUNS = [
   { chave: 'tipo_exame_codigo', valor: '', descricao: 'Código do exame no GDL', categoria_id: 'cat-rep' },
   { chave: 'perito_nome', valor: '', descricao: 'Nome completo do perito', categoria_id: 'cat-perito' },
   { chave: 'perito_cargo', valor: '', descricao: 'Cargo do perito', categoria_id: 'cat-perito' },
+  { chave: 'perito_especialidade', valor: '', descricao: 'Especialidade do perito', categoria_id: 'cat-perito' },
   { chave: 'perito_artigo', valor: '', descricao: 'Artigo do perito (o/a)', categoria_id: 'cat-perito' },
   { chave: 'perito_titulo', valor: '', descricao: 'Título do perito (Perito/Perita)', categoria_id: 'cat-perito' },
   { chave: 'perito_designado', valor: '', descricao: 'Forma designado/designada', categoria_id: 'cat-perito' },

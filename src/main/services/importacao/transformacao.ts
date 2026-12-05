@@ -1,3 +1,4 @@
+import { localizarReferencias } from '../../../shared/placeholders/referencia.js';
 import { parseDocument, DomUtils } from 'htmlparser2';
 import { randomUUID } from 'crypto';
 import { criarHtmlFigura, URL_FIGURA_DUMMY } from '../../../shared/figura/html.js';
@@ -33,17 +34,17 @@ function unirPlaceholders(elemento: ElementoDocumento): void {
   };
   coletar(elemento.children);
   const texto = nos.map(no => no.data).join('');
-  const correspondencias = [...texto.matchAll(/\{\{[^{}]+\}\}/g)];
+  const correspondencias = localizarReferencias(texto);
   if (correspondencias.length > 2000) throw new Error('Bloco excede o limite de 2000 placeholders');
   for (const correspondencia of correspondencias.reverse()) {
     let posicao = 0;
-    const inicio = correspondencia.index;
-    const fim = inicio + correspondencia[0].length;
+    const inicio = correspondencia.indice;
+    const fim = inicio + correspondencia.original.length;
     let inserido = false;
     for (const no of nos) {
       const proxima = posicao + no.data.length;
       if (posicao < fim && proxima > inicio) {
-        no.data = no.data.slice(0, Math.max(0, inicio - posicao)) + (inserido ? '' : correspondencia[0]) + no.data.slice(Math.max(0, fim - posicao));
+        no.data = no.data.slice(0, Math.max(0, inicio - posicao)) + (inserido ? '' : correspondencia.original) + no.data.slice(Math.max(0, fim - posicao));
         inserido = true;
       }
       posicao = proxima;

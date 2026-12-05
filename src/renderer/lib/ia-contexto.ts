@@ -1,6 +1,7 @@
 import { normalizarHtmlCampo } from '@/lib/campos-reservados'
 import { listarNosTexto } from '@/lib/placeholders/aplicacao'
-import { criarConsultaPorChave, lerReferencia, substituirReferencias } from '@shared/placeholders/referencia'
+import { criarConsultaPlaceholder } from '@shared/placeholders/registro'
+import { lerReferencia, substituirReferencias } from '@shared/placeholders/referencia'
 import type { MapaPlaceholdersResolvidos, ValorPlaceholderResolvido } from '@shared/placeholders/tipos'
 
 function converterHtmlEmTexto(valor: string): string {
@@ -49,7 +50,7 @@ export function resolverHtmlContextoIa(html: string, mapa: MapaPlaceholdersResol
   const documento = new DOMParser().parseFromString(html, 'text/html')
   documento.querySelectorAll('[data-placeholder-preview="true"], [data-cond-suprimido="true"], [data-controles-bloco-condicional="true"], [data-acao-bloco-condicional], script, style').forEach(elemento => elemento.remove())
   removerAncorasTabelasPersonalizadas(documento)
-  const consultar = criarConsultaPorChave(mapa)
+  const consultar = criarConsultaPlaceholder(mapa)
   const nos = listarNosTexto(documento.body)
   documento.querySelectorAll<HTMLElement>('[data-placeholder]').forEach(elemento => {
     const personalizado = obterPersonalizacao(elemento)
@@ -77,7 +78,7 @@ export function resolverTextoContextoIa(
   const documento = new DOMParser().parseFromString(html, 'text/html')
   documento.querySelectorAll('[data-placeholder-preview="true"], [data-cond-suprimido="true"], [data-controles-bloco-condicional="true"], [data-acao-bloco-condicional], script, style').forEach(elemento => elemento.remove())
   removerAncorasTabelasPersonalizadas(documento)
-  const consultar = criarConsultaPorChave(mapa)
+  const consultar = criarConsultaPlaceholder(mapa)
   const nos = listarNosTexto(documento.body)
   documento.querySelectorAll<HTMLElement>('[data-placeholder]').forEach(elemento => {
     const personalizado = obterPersonalizacao(elemento)

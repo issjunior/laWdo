@@ -30,6 +30,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Plus, Edit, Trash2, X, FileText, AlertTriangle, Eye, ClipboardPen, Clock, Network, RefreshCw, List, ArrowLeft } from 'lucide-react';
 import { lerUsuarioSessao } from '@/lib/usuario-sessao';
+import { PLACEHOLDER_DO_CAMPO } from '@/lib/placeholders/campos-formulario';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import type { REP } from '@/lib/validators/rep.schema';
 import { z } from 'zod';
@@ -366,41 +367,6 @@ function formularioTemDadosRelevantesParaGdl(data: REPFormData, pecas: PecaBalis
   })
 }
 
-const FIELD_PLACEHOLDER: Record<string, string> = {
-  numero: 'numero_rep',
-  solicitante_id: 'solicitante_nome',
-  tipo_exame_id: 'tipo_exame_nome',
-  data_requisicao: 'data_recebimento_rep',
-  tipo_solicitacao: 'tipo_solicitacao_rep',
-  numero_documento: 'numero_solicitacao_rep',
-  data_documento: 'data_solicitacao_rep',
-  autoridade_solicitante: 'autoridade_solicitante_rep',
-  local_fato: 'local_fato',
-  latitude: 'latitude',
-  longitude: 'longitude',
-  data_acionamento: 'data_acionamento_local',
-  data_chegada: 'data_chegada_local',
-  data_saida: 'data_saida_local',
-  observacoes: 'observacoes_rep',
-  numeracao_veiculo: 'veiculo',
-  numeracao_placa: 'placa',
-  numeracao_fabricacao: 'fabricacao_modelo',
-  numeracao_cor: 'cor',
-  numeracao_conservacao: 'conservacao',
-  numeracao_chassi: 'chassi',
-  numeracao_chassi_revelado: 'chassi_revelado',
-  numeracao_motor: 'motor',
-  numeracao_motor_revelado: 'motor_revelado',
-  b602_envolvidos_0: 'b602_envolvidos',
-  b602_data_ocorrencia: 'b602_data_ocorrencia',
-  b602_local_bairro: 'b602_local_bairro',
-  b602_local_cidade: 'b602_local_cidade',
-  b602_local_uf: 'b602_local_uf',
-  b602_numero_bo: 'b602_numero_bo',
-  b602_numero_ip: 'b602_numero_ip',
-  b602_solicitante_nome: 'b602_solicitante_nome',
-};
-
 function formatarNumeroREP(raw: string): string {
   const digits = raw.replace(/\D/g, '').slice(0, 10);
   const len = digits.length;
@@ -488,7 +454,7 @@ const HelpIcon: React.FC<{ text: string }> = ({ text }) => (
 
 /** FormLabel que condicionalmente mostra o placeholder via Tooltip */
 const LabelWithPlaceholder: React.FC<{ field: string; children: React.ReactNode; mostrar: boolean }> = ({ field, children, mostrar }) => {
-  const chave = FIELD_PLACEHOLDER[field];
+  const chave = PLACEHOLDER_DO_CAMPO[field];
   if (!mostrar || !chave) {
     return <FormLabel>{children}</FormLabel>;
   }
