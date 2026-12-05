@@ -235,9 +235,10 @@ export function GoogleDrivePage() {
         contexto,
         estrito: true,
       });
-      let html = resolverPlaceholdersExportacao(preparada.data.html, contexto);
-      if (apresentacao.cabecalhoPrimeiraPagina) html = montarCabecalhoPrimeiraPagina(apresentacao.cabecalhoPrimeiraPagina) + html;
-      html = resolverPlaceholdersExportacao(html + apresentacao.fechamentoHtml, contexto);
+      // Cabeçalho e fechamento já chegam resolvidos; resolvê-los de novo varreria os valores inseridos.
+      const html = montarCabecalhoPrimeiraPagina(apresentacao.cabecalhoPrimeiraPagina)
+        + resolverPlaceholdersExportacao(preparada.data.html, contexto)
+        + apresentacao.fechamentoHtml;
       const pdf = await window.ipcAPI.template.previewPDF(html, undefined, apresentacao.headerTemplate || undefined, preparada.data.titulo);
       if (!pdf.success || !pdf.data) { toast.error(pdf.error ?? 'Não foi possível gerar o PDF.'); return; }
       if (urlPdf.current) URL.revokeObjectURL(urlPdf.current);

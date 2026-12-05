@@ -1,4 +1,16 @@
 import { projetarB602ParaLaudo } from '@shared/utils/b602-pecas-projecao';
+import { escaparHtml } from '@shared/placeholders/escape';
+
+/** Marcação interna (campos XXX, spans do B-601). Dados vindos de JSON não conseguem criar uma instância. */
+export class MarcacaoTabela {
+  constructor(readonly html: string) {}
+}
+
+/** Texto é escapado; marcação interna segue como está. */
+function conteudoCelula(valor: unknown, formatar: (texto: string) => string = texto => texto): string {
+  if (valor instanceof MarcacaoTabela) return formatar(valor.html);
+  return escaparHtml(formatar(String(valor || '')));
+}
 
 const TABLE_STYLES = {
   table:  { borderCollapse: 'collapse', width: '100%', margin: '8px 0', fontFamily: 'Arial, Helvetica, sans-serif' },
@@ -37,7 +49,7 @@ function formatarQuantidade(valor: string): string {
   return /^\d+$/.test(quantidade) ? quantidade.padStart(2, '0') : quantidade;
 }
 
-export function buildNumberedTable(titulo: string, headers: string[], rows: string[][]): string {
+export function buildNumberedTable(titulo: string, headers: string[], rows: Array<Array<string | MarcacaoTabela>>): string {
   if (rows.length === 0) return '';
 
   const allHeaders = ['Item', ...headers];
@@ -49,8 +61,8 @@ export function buildNumberedTable(titulo: string, headers: string[], rows: stri
     const cells = [
       `<td${atributoCelulaFixa()} style="${style({ ...TABLE_STYLES.td, ...TABLE_STYLES.item })};">${i + 1}</td>`,
       ...row.map((cell, indice) => {
-        const valorFormatado = indice === indiceQuantidade ? formatarQuantidade(cell ?? '') : cell;
-        const val = (valorFormatado ?? '').trim() === '' ? '-' : valorFormatado;
+        const conteudo = conteudoCelula(cell, indice === indiceQuantidade ? formatarQuantidade : undefined);
+        const val = conteudo.trim() === '' ? '-' : conteudo;
         return `<td style="${style(TABLE_STYLES.td)}">${val}</td>`;
       }),
     ].join('');
@@ -71,16 +83,18 @@ export function buildTabelaPecasI801(pecas: Array<{ tipoPeca?: unknown; comuns?:
 }
 
 export function buildDadosInvestigacaoTable(b602: Record<string, unknown>, solicitanteNome?: string, cidadeSolicitante?: string): string {
-  const envolvidos = (b602.envolvidos as string[] | undefined)?.filter(Boolean) ?? [];
-  const dataOcorrencia = formatarDataBrasileira(b602.data_ocorrencia);
-  const localObj = (b602.local && typeof b602.local === 'object' ? b602.local : null) as Record<string, string> | null;
+  const envolvidos = (Array.isArray(b602.envolvidos) ? b602.envolvidos : []).filter(Boolean).map(item => conteudoCelula(item));
+  const dataOcorrencia = b602.data_ocorrencia instanceof MarcacaoTabela
+    ? formatarDataBrasileira(b602.data_ocorrencia.html)
+    : escaparHtml(formatarDataBrasileira(b602.data_ocorrencia));
+  const localObj = (b602.local && typeof b602.local === 'object' && !(b602.local instanceof MarcacaoTabela) ? b602.local : null) as Record<string, unknown> | null;
   const local = localObj
-    ? [localObj.bairro, localObj.cidade, localObj.uf].filter(Boolean).join(' / ') || '-'
-    : String(b602.local || '-');
-  const numeroBo = String(b602.numero_bo || '-');
-  const numeroIp = String(b602.numero_ip || '-');
-  const nomeUnidade = solicitanteNome || String(b602.solicitante_nome || '-');
-  const cidade = cidadeSolicitante?.trim().replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    ? [localObj.bairro, localObj.cidade, localObj.uf].filter(Boolean).map(parte => conteudoCelula(parte)).join(' / ') || '-'
+    : conteudoCelula(b602.local || '-');
+  const numeroBo = conteudoCelula(b602.numero_bo || '-');
+  const numeroIp = conteudoCelula(b602.numero_ip || '-');
+  const nomeUnidade = conteudoCelula(solicitanteNome || b602.solicitante_nome || '-');
+  const cidade = escaparHtml(cidadeSolicitante?.trim() ?? '');
   const unidadePolicial = cidade ? `${nomeUnidade} / ${cidade}` : nomeUnidade;
 
   const s = TABLE_STYLES;
@@ -119,7 +133,7 @@ export function buildArmasTabela(b602: Record<string, unknown>, _solicitanteNome
     'Est. Conservação', 'Qtd', 'Dito Ofício', 'Nº Lacre'];
 
   const celula = (val: string, extra?: string, fixa = false) =>
-    `<td${fixa ? atributoCelulaFixa() : ''} style="${style(s.td)}${extra ? ';' + extra : ''}">${val || '-'}</td>`;
+    `<td${fixa ? atributoCelulaFixa() : ''} style="${style(s.td)}${extra ? ';' + extra : ''}">${escaparHtml(val || '-')}</td>`;
 
   const theadRow = `<tr>${headers.map((h) =>
     `<th style="${style(s.th)}">${h}</th>`

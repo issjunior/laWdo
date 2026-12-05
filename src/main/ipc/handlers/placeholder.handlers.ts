@@ -2,10 +2,17 @@ import { ipcMain } from 'electron';
 import { logDebug, logError } from '../../utils/logger.js';
 import { auditDelete } from '../../services/audit-log.service.js';
 import { placeholderService } from '../../services/placeholder.service.js';
+import { categoriaService } from '../../services/categoria-placeholder.service.js';
 import { sanitizeInput } from '../../security/index.js';
 import type { PlaceholderRow } from '../../services/placeholder.service.js';
 
 type PlaceholderPayload = Partial<Omit<PlaceholderRow, 'id' | 'created_at' | 'updated_at'>>;
+
+const CATEGORIA_INEXISTENTE = 'A categoria selecionada não existe mais. Atualize a página e escolha outra.';
+
+async function categoriaExiste(id: string | null | undefined): Promise<boolean> {
+  return !id || Boolean(await categoriaService.findById(id));
+}
 
 export const registerPlaceholderHandlers = (): void => {
   logDebug('Registrando handlers de placeholder...');
@@ -43,6 +50,7 @@ export const registerPlaceholderHandlers = (): void => {
         descricao: data.descricao ? sanitizeInput(data.descricao) : null,
         categoria_id: data.categoria_id ? sanitizeInput(data.categoria_id) : null,
       };
+      if (!await categoriaExiste(createData.categoria_id)) return { success: false, error: CATEGORIA_INEXISTENTE };
       const row = await placeholderService.create(createData);
       return { success: true, data: row, message: 'Placeholder criado com sucesso' };
     } catch (error) {
@@ -60,6 +68,7 @@ export const registerPlaceholderHandlers = (): void => {
       if (data.descricao !== undefined) updateData.descricao = data.descricao ? sanitizeInput(data.descricao) : null;
       if (data.categoria_id !== undefined) updateData.categoria_id = data.categoria_id ? sanitizeInput(data.categoria_id) : null;
 
+      if (!await categoriaExiste(updateData.categoria_id)) return { success: false, error: CATEGORIA_INEXISTENTE };
       const row = await placeholderService.update(id, updateData);
       if (!row) return { success: false, error: 'Placeholder não encontrado' };
       return { success: true, data: row, message: 'Placeholder atualizado com sucesso' };

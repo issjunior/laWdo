@@ -212,24 +212,6 @@ function formatarData(iso: string | undefined): string {
   }
 }
 
-interface RepPlaceholderData {
-  numero?: string;
-  numero_documento?: string;
-  local_fato?: string;
-  data_requisicao?: string;
-  autoridade_solicitante?: string;
-  prazo?: string;
-  tipo_solicitacao?: string;
-  data_documento?: string;
-  data_acionamento?: string;
-  data_chegada?: string;
-  data_saida?: string;
-  observacoes?: string;
-  solicitante_id?: string;
-  tipo_exame_id?: string;
-  campos_especificos?: string;
-}
-
 type TinymceWindow = Window & {
   tinymce?: {
     get: (id?: string) => TinyMceEditorInstance | null;
@@ -335,23 +317,6 @@ async function buscarConteudoLaudo(id: string): Promise<LaudoConteudo> {
   }
   return resposta.data;
 }
-
-const aplicarPlaceholders = (
-  html: string,
-  repData: RepPlaceholderData,
-  extraContext?: {
-    solicitanteNome?: string;
-    tipoExameNome?: string;
-    tipoExameCodigo?: string;
-    placeholdersPersonalizados?: Array<{ chave: string; valor: string }>;
-  },
-): string => resolverPlaceholdersExportacao(html, {
-  repData,
-  solicitanteNome: extraContext?.solicitanteNome,
-  tipoExameNome: extraContext?.tipoExameNome,
-  tipoExameCodigo: extraContext?.tipoExameCodigo,
-  placeholdersPersonalizados: extraContext?.placeholdersPersonalizados,
-});
 
 const converterHtmlEmTexto = (html: string): string => {
   try {
@@ -2350,28 +2315,18 @@ export const LaudosPage: React.FC = () => {
         estrito: true,
       });
 
-      // 3. Montar HTML completo
-      let fullHtml = montarCabecalhoPrimeiraPagina(cabecalhoPrimeiraPagina);
-      fullHtml += ocultarTitulosSecoesNaSaida(montarHtmlEstruturalAtual(secoesAtuais)) + fechamentoHtml;
-
-      // 4. Aplicar placeholders (incluindo relacionamentos)
-      const htmlProcessado = aplicarPlaceholders(fullHtml, repData, {
-        solicitanteNome,
-        tipoExameNome,
-        tipoExameCodigo,
-        placeholdersPersonalizados: placeholders,
-      });
-
-      // 5. Resolver placeholders de exame (B-602, I-801) incluindo armas computados
+      // 3. Resolver só o corpo: cabeçalho e fechamento já chegam resolvidos e
+      // uma nova passada varreria os valores inseridos.
       const margensTabelas = await getMargens();
-      const htmlResolvido = renumerarTabelasHtml(resolverPlaceholdersExportacao(htmlProcessado, {
+      const corpoResolvido = resolverPlaceholdersExportacao(ocultarTitulosSecoesNaSaida(montarHtmlEstruturalAtual(secoesAtuais)), {
         larguraUtilTabelasCm: 21 - margensTabelas.left - margensTabelas.right,
         repData,
         solicitanteNome,
         tipoExameNome,
         tipoExameCodigo,
         placeholdersPersonalizados: placeholders,
-      }));
+      });
+      const htmlResolvido = renumerarTabelasHtml(montarCabecalhoPrimeiraPagina(cabecalhoPrimeiraPagina) + corpoResolvido + fechamentoHtml);
 
       // 6. Gerar PDF via IPC
       const nomeArquivo = obterNomeArquivoLaudo(repData.numero || editando.rep_numero, 'pdf');
@@ -2451,27 +2406,17 @@ export const LaudosPage: React.FC = () => {
         estrito: true,
       });
 
-      let html = ocultarTitulosSecoesNaSaida(reindexarHtmlEstrutural(laudoCompleto.conteudo || '<p>&nbsp;</p>'));
-      if (cabecalhoPrimeiraPagina) {
-        html = montarCabecalhoPrimeiraPagina(cabecalhoPrimeiraPagina) + html;
-      }
-      html += fechamentoHtml;
-      html = reindexarFiguras(html);
-      html = aplicarPlaceholders(html, repData, {
-        solicitanteNome,
-        tipoExameNome,
-        tipoExameCodigo,
-        placeholdersPersonalizados: placeholders,
-      });
+      const corpo = reindexarFiguras(ocultarTitulosSecoesNaSaida(reindexarHtmlEstrutural(laudoCompleto.conteudo || '<p>&nbsp;</p>')));
       const margensTabelas = await getMargens();
-      html = renumerarTabelasHtml(resolverPlaceholdersExportacao(html, {
+      const corpoResolvido = resolverPlaceholdersExportacao(corpo, {
         larguraUtilTabelasCm: 21 - margensTabelas.left - margensTabelas.right,
         repData,
         solicitanteNome,
         tipoExameNome,
         tipoExameCodigo,
         placeholdersPersonalizados: placeholders,
-      }));
+      });
+      const html = renumerarTabelasHtml(montarCabecalhoPrimeiraPagina(cabecalhoPrimeiraPagina) + corpoResolvido + fechamentoHtml);
 
       const margins = await getMargens();
       const nomeArquivo = obterNomeArquivoLaudo(repData.numero || laudo.rep_numero, 'pdf');
@@ -2565,23 +2510,16 @@ export const LaudosPage: React.FC = () => {
       });
 
       const secoesAtuais = editorMode === 'multi' ? obterSecoesAtuaisDoEditor() : conferirTabelasEditores(true);
-      let html = ocultarTitulosSecoesNaSaida(montarHtmlEstruturalAtual(secoesAtuais));
-
-      if (cabecalhoPrimeiraPagina) {
-        html = montarCabecalhoPrimeiraPagina(cabecalhoPrimeiraPagina) + html;
-      }
-
-      html += fechamentoHtml;
-
       const margensTabelas = await getMargens();
-      const htmlResolvido = renumerarTabelasHtml(resolverPlaceholdersExportacao(html, {
+      const corpoResolvido = resolverPlaceholdersExportacao(ocultarTitulosSecoesNaSaida(montarHtmlEstruturalAtual(secoesAtuais)), {
         larguraUtilTabelasCm: 21 - margensTabelas.left - margensTabelas.right,
         repData,
         solicitanteNome,
         tipoExameNome,
         tipoExameCodigo,
         placeholdersPersonalizados: placeholders,
-      }));
+      });
+      const htmlResolvido = renumerarTabelasHtml(montarCabecalhoPrimeiraPagina(cabecalhoPrimeiraPagina) + corpoResolvido + fechamentoHtml);
 
       const htmlImpressao = await resolverImagensImpressaoLaudo(htmlResolvido, editando.id, margensTabelas);
       if (formato === 'pdf') {

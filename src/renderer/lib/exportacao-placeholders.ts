@@ -4,14 +4,13 @@ import { CAMPOS_PERSONALIZADOS_I801 } from '@shared/catalogos/i801.catalogo';
 import { promoverCamposConfirmadosI801 } from '@shared/gdl/i801-campos-adicionais';
 import type { PecaI801 } from '@shared/types/i801.types';
 import { CAMPOS_ESPECIFICOS_PLACEHOLDERS } from '@/components/rep/exam-fields/placeholders';
-import { buildDadosInvestigacaoTable, buildNumberedTable, buildArmasTabela, buildTabelaPecasI801 } from '@/lib/tabelas-placeholder';
+import { buildDadosInvestigacaoTable, buildNumberedTable, buildArmasTabela, buildTabelaPecasI801, MarcacaoTabela } from '@/lib/tabelas-placeholder';
 import { projetarB602ParaLaudo } from '@shared/utils/b602-pecas-projecao';
 import { lerUsuarioSessao } from '@/lib/usuario-sessao';
 import { obterFormasPerito, type FormaTratamentoLaudo } from '@/lib/perito-tratamento';
 import { numeroInteiroPorExtenso } from '@/lib/numero-extenso';
 import { TEXTOS_ESTOJOS_B602 } from '@shared/catalogos/b602-textos-estojos.catalogo';
 import { TEXTOS_CARTUCHOS_B602 } from '@shared/catalogos/b602-textos-cartuchos.catalogo';
-import { normalizarHtmlCampo } from '@/lib/campos-reservados';
 import { normalizarCodigoPlaceholders } from '@/lib/utils';
 import { normalizarApresentacaoTabelas } from '@/lib/tabelas-apresentacao';
 import { ajustarTabelasBalistica } from '@/lib/tabelas-balistica-layout';
@@ -20,6 +19,13 @@ import { limparInteracaoCamposB601 } from '@/lib/b601-campos-projetil';
 import { criarHtmlCampoReservado } from '@shared/utils/campo-reservado';
 import { esquemaRepsMesmoCasoGdl, sugerirRepColeta } from '@shared/gdl/reps-mesmo-caso';
 import { limparInteracaoColetaB601 } from '@/lib/b601-coleta';
+import { aplicarMapaNoDocumento, valorComoHtml, HTML_CAMPO_PENDENTE } from '@/lib/placeholders/aplicacao';
+import { escaparHtml } from '@shared/placeholders/escape';
+import { obterDefinicao } from '@shared/placeholders/registro';
+import { criarConsultaPorChave, segmentarReferencias, substituirReferencias } from '@shared/placeholders/referencia';
+import type { FormatoPlaceholder, MapaPlaceholdersResolvidos, ValorPlaceholderResolvido } from '@shared/placeholders/tipos';
+
+export type { MapaPlaceholdersResolvidos, ValorPlaceholderResolvido } from '@shared/placeholders/tipos';
 
 function numToLetra(n: number): string {
   if (n < 26) return String.fromCharCode(65 + n);
@@ -127,34 +133,6 @@ export interface ExportacaoContext {
   tipoExameNome?: string;
   tipoExameCodigo?: string;
   placeholdersPersonalizados?: Array<{ chave: string; valor: string }>;
-}
-
-type FormatoValorPlaceholder = 'texto' | 'html' | 'html-inline';
-
-export interface ValorPlaceholderResolvido {
-  chave: string;
-  valor: string;
-  preenchido: boolean;
-  formato: FormatoValorPlaceholder;
-}
-
-export type MapaPlaceholdersResolvidos = Record<string, ValorPlaceholderResolvido>;
-
-function ehHtmlEstrutural(valor: string): boolean {
-  return /<(table|div|figure)\b/i.test(valor);
-}
-
-function ehHtmlInline(valor: string): boolean {
-  return /<span\b[^>]*\bcampo-reservado\b/i.test(valor);
-}
-
-function escaparHtml(texto: string): string {
-  return texto
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
 }
 
 function juntarComE(itens: string[]): string {
@@ -293,8 +271,8 @@ export function buildPlaceholderMapping(ctx: ExportacaoContext): Record<string, 
 
       if (especificos.b601) {
         const { dados, pecas } = projetarB601ParaLaudo(especificos.b601);
-        const escapar = (texto: string): string => texto.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-        const ausente = (texto: string, chave: string): string => texto.trim() ? escapar(texto) : criarCampoReservado(chave);
+        const ausente = (texto: string, chave: string): string => texto.trim() ? escaparHtml(texto) : criarCampoReservado(chave);
+        const marcar = (html: string) => new MarcacaoTabela(html);
         mapping.b601_envolvidos = dados.envolvidos.join(', ');
         mapping.b601_data_ocorrencia = dados.data_ocorrencia;
         mapping.b601_local = [dados.local.bairro, dados.local.cidade, dados.local.uf].filter(Boolean).join(' / ');
@@ -305,9 +283,7 @@ export function buildPlaceholderMapping(ctx: ExportacaoContext): Record<string, 
         const orgaoGdl = typeof dadosSolicitacao?.orgao === 'string' ? dadosSolicitacao.orgao.trim() : '';
         mapping.b601_solicitante_nome = ctx.solicitanteNome || dados.solicitante_nome.trim() || orgaoGdl;
         if (!mapping.solicitante_nome) mapping.solicitante_nome = mapping.b601_solicitante_nome;
-        const valorInvestigacao = (chave: string): string => mapping[chave]?.trim()
-          ? escapar(mapping[chave])
-          : criarCampoReservado(chave);
+        const valorInvestigacao = (chave: string) => marcar(ausente(mapping[chave] ?? '', chave));
         mapping.b601_tabela_dados_investigacao = buildDadosInvestigacaoTable({
           envolvidos: [valorInvestigacao('b601_envolvidos')],
           data_ocorrencia: valorInvestigacao('b601_data_ocorrencia'),
@@ -320,10 +296,10 @@ export function buildPlaceholderMapping(ctx: ExportacaoContext): Record<string, 
           : buildNumberedTable('TABELA 2 – MATERIAL ENCAMINHADO', ['Natureza', 'Qtd', 'Tipo', 'Dito no Ofício', 'Nº do Lacre'],
             pecas.map(peca => {
               const prefixo = `b601_peca_${peca.indice}_`;
-              const quantidade = escapar(peca.campos.quantidade) + ' ' + ausente(peca.campos.medida, prefixo + 'medida');
+              const quantidade = escaparHtml(peca.campos.quantidade) + ' ' + ausente(peca.campos.medida, prefixo + 'medida');
               return [ausente(peca.campos.natureza, prefixo + 'natureza'), quantidade,
                 ausente(peca.campos.tipo, prefixo + 'tipo'), ausente(peca.campos.identificacao, prefixo + 'identificacao'),
-                ausente(peca.campos.lacre_entrada, prefixo + 'lacre_entrada')];
+                ausente(peca.campos.lacre_entrada, prefixo + 'lacre_entrada')].map(marcar);
             }));
         const referencias = esquemaRepsMesmoCasoGdl.safeParse(integracaoGdl?.repsMesmoCaso);
         const identificacaoColeta = String(repData.numero || '').match(/^([\d.\s]+)\s*[-/]\s*(\d{4})$/);
@@ -332,16 +308,16 @@ export function buildPlaceholderMapping(ctx: ExportacaoContext): Record<string, 
           && referencias.data.anoRep === identificacaoColeta[2]
           ? referencias.data : undefined;
         mapping.b601_tabela_material_coleta = dados.semPecas ? '<p>REP declarada sem peças para exame.</p>'
-          : `<div data-b601-coleta="true"${snapshot ? ` data-b601-referencias="${escapar(JSON.stringify(snapshot))}"` : ''}>`
+          : `<div data-b601-coleta="true"${snapshot ? ` data-b601-referencias="${escaparHtml(JSON.stringify(snapshot))}"` : ''}>`
             + buildNumberedTable('TABELA 2 – MATERIAL ENCAMINHADO A EXAME', ['Tipo', 'Qtde', 'Origem', 'Nº Exame Coleta', 'Lacre'],
               pecas.map(peca => {
                 const origem = peca.campos.origem_coleta || '';
                 const sugestao = sugerirRepColeta(origem, snapshot);
                 return [`<span data-b601-campo-coleta="tipo">${ausente(peca.campos.tipo, `b601_peca_${peca.indice}_tipo`)}</span>`,
-                  `<span data-b601-campo-coleta="quantidade" data-b601-unidade="${escapar(peca.campos.medida)}" data-b601-quantidade-original="${escapar(`${peca.campos.quantidade} ${peca.campos.medida}`)}">${escapar(`${peca.campos.quantidade} ${peca.campos.medida}`)}</span>`,
-                  `<span data-b601-campo-coleta="origem">${origem ? escapar(origem) : criarCampoReservado()}</span>`,
-                  `<span data-b601-exame-coleta="true" data-b601-peca-id="${escapar(peca.idLocal)}" data-b601-origem="${escapar(origem)}">${sugestao ? escapar(sugestao) : criarCampoReservado()}</span>`,
-                  ausente(peca.campos.lacre_entrada, `b601_peca_${peca.indice}_lacre_entrada`)];
+                  `<span data-b601-campo-coleta="quantidade" data-b601-unidade="${escaparHtml(peca.campos.medida)}" data-b601-quantidade-original="${escaparHtml(`${peca.campos.quantidade} ${peca.campos.medida}`)}">${escaparHtml(`${peca.campos.quantidade} ${peca.campos.medida}`)}</span>`,
+                  `<span data-b601-campo-coleta="origem">${origem ? escaparHtml(origem) : criarCampoReservado()}</span>`,
+                  `<span data-b601-exame-coleta="true" data-b601-peca-id="${escaparHtml(peca.idLocal)}" data-b601-origem="${escaparHtml(origem)}">${sugestao ? escaparHtml(sugestao) : criarCampoReservado()}</span>`,
+                  ausente(peca.campos.lacre_entrada, `b601_peca_${peca.indice}_lacre_entrada`)].map(marcar);
               })) + '</div>';
         for (const peca of pecas) {
           for (const [campo, valor] of Object.entries(peca.campos)) mapping['b601_peca_' + peca.indice + '_' + campo] = valor;
@@ -538,8 +514,9 @@ export function buildPlaceholderMapping(ctx: ExportacaoContext): Record<string, 
   }
 
   const documentoTabelas = new DOMParser().parseFromString('', 'text/html');
+  const cadastrados = lerValoresCadastrados(ctx);
   for (const chave of Object.keys(mapping)) {
-    if (!/^b60[12]_tabela_/.test(chave)) continue;
+    if (!/^b60[12]_tabela_/.test(chave) || cadastrados.get(chave) === mapping[chave]) continue;
     documentoTabelas.body.innerHTML = mapping[chave];
     ajustarTabelasBalistica(documentoTabelas.body, ctx.larguraUtilTabelasCm, true);
     mapping[chave] = documentoTabelas.body.innerHTML;
@@ -547,16 +524,57 @@ export function buildPlaceholderMapping(ctx: ExportacaoContext): Record<string, 
   return mapping;
 }
 
+function lerValoresCadastrados(ctx: ExportacaoContext): Map<string, string> {
+  return new Map((ctx.placeholdersPersonalizados || []).map(item => [item.chave, item.valor || '']));
+}
+
+const PROFUNDIDADE_MAXIMA_PERSONALIZADO = 5;
+
+interface ValorExpandido {
+  valor: string;
+  formato: FormatoPlaceholder;
+}
+
+/**
+ * O valor de um personalizado é um modelo e pode referenciar outras chaves.
+ * Continua texto enquanto nada exigir marcação; ciclo vira campo pendente.
+ */
+function criarExpansorPersonalizados(mapping: Record<string, string>, cadastrados: Map<string, string>) {
+  const consultar = criarConsultaPorChave(Object.fromEntries(Object.keys(mapping).map(chave => [chave, chave])));
+
+  const expandir = (chave: string, visitadas: Set<string>): ValorExpandido => {
+    const valor = mapping[chave];
+    // Só o valor vindo do sistema tem formato declarado; o do cadastro é sempre texto.
+    if (cadastrados.get(chave) !== valor) return { valor, formato: obterDefinicao(chave)?.formato ?? 'texto' };
+
+    const proximas = new Set(visitadas).add(chave);
+    let formato: FormatoPlaceholder = 'texto';
+    const partes = segmentarReferencias(valor).map((segmento): ValorExpandido => {
+      if (segmento.tipo === 'texto') return { valor: segmento.valor, formato: 'texto' };
+      const referida = consultar(segmento.chave);
+      if (referida === undefined) return { valor: segmento.original, formato: 'texto' };
+      const pendente = proximas.has(referida) || proximas.size > PROFUNDIDADE_MAXIMA_PERSONALIZADO || !mapping[referida].trim();
+      const parte: ValorExpandido = pendente ? { valor: HTML_CAMPO_PENDENTE, formato: 'html-inline' } : expandir(referida, proximas);
+      if (parte.formato === 'html') formato = 'html';
+      else if (parte.formato === 'html-inline' && formato === 'texto') formato = 'html-inline';
+      return parte;
+    });
+    return {
+      valor: partes.map(parte => formato === 'texto' ? parte.valor : valorComoHtml(parte)).join(''),
+      formato,
+    };
+  };
+
+  return (chave: string) => expandir(chave, new Set());
+}
+
 export function construirMapaPlaceholdersResolvidos(ctx: ExportacaoContext): MapaPlaceholdersResolvidos {
   const mapping = buildPlaceholderMapping(ctx);
-  return Object.fromEntries(Object.entries(mapping).map(([chave, valor]) => {
+  const expandir = criarExpansorPersonalizados(mapping, lerValoresCadastrados(ctx));
+  return Object.fromEntries(Object.keys(mapping).map((chave): [string, ValorPlaceholderResolvido] => {
+    const { valor, formato } = expandir(chave);
     const valorNormalizado = valor.trim();
-    return [chave, {
-      chave,
-      valor,
-      preenchido: Boolean(valorNormalizado) && valorNormalizado !== '-',
-      formato: ehHtmlEstrutural(valor) ? 'html' : (ehHtmlInline(valor) ? 'html-inline' : 'texto'),
-    }];
+    return [chave, { chave, valor, formato, preenchido: Boolean(valorNormalizado) && valorNormalizado !== '-' }];
   }));
 }
 
@@ -564,28 +582,7 @@ function criarCampoReservado(chaveRep?: string): string {
   if (chaveRep) {
     return criarHtmlCampoReservado(descreverPlaceholderPendente(chaveRep, [], {}), chaveRep);
   }
-  return '<span class="campo-reservado" data-reservado="true">XXX</span>';
-}
-
-function normalizarLarguraTabela(tabela: HTMLTableElement): void {
-  tabela.setAttribute('width', '100%');
-  tabela.style.setProperty('width', '100%', 'important');
-  tabela.style.setProperty('max-width', '100%', 'important');
-}
-
-function criarFragmentoResolvido(doc: Document, valor: string): DocumentFragment {
-  const fragmento = doc.createRange().createContextualFragment(valor);
-  fragmento.querySelectorAll('table').forEach(normalizarLarguraTabela);
-  return fragmento;
-}
-
-function normalizarValorEstrutural(doc: Document, valor: string): string {
-  if (!ehHtmlEstrutural(valor)) return valor;
-
-  const contenedor = doc.createElement('div');
-  contenedor.innerHTML = valor;
-  contenedor.querySelectorAll('table').forEach(normalizarLarguraTabela);
-  return contenedor.innerHTML;
+  return HTML_CAMPO_PENDENTE;
 }
 
 function paragrafoContemSomentePlaceholder(paragrafo: HTMLParagraphElement, placeholder: Element): boolean {
@@ -641,14 +638,15 @@ export function limparIndicadoresCondicionais(html: string): string {
 }
 
 export function resolverPlaceholdersExportacao(html: string, ctx: ExportacaoContext): string {
-  const mapping = buildPlaceholderMapping(ctx);
+  const mapa = construirMapaPlaceholdersResolvidos(ctx);
+  const chaves = Object.keys(mapa);
 
   try {
     const parser = new DOMParser();
     const doc = parser.parseFromString(html, 'text/html');
 
-    normalizarCodigoPlaceholders(doc.body, Object.keys(mapping));
-    if (/^B-?60[12]$/i.test(ctx.tipoExameCodigo || '') || Object.keys(mapping).some(chave => /^b60[12]_tabela_/.test(chave))) {
+    normalizarCodigoPlaceholders(doc.body, chaves);
+    if (/^B-?60[12]$/i.test(ctx.tipoExameCodigo || '') || chaves.some(chave => /^b60[12]_tabela_/.test(chave))) {
       doc.querySelectorAll<HTMLTableElement>('table:has([data-placeholder-celula-fixa])').forEach(tabela => {
         if (!tabela.querySelector('figure')) tabela.setAttribute('data-tabela-laudo', 'balistica');
       });
@@ -667,61 +665,18 @@ export function resolverPlaceholdersExportacao(html: string, ctx: ExportacaoCont
       campo.removeAttribute('data-placeholder-personalizado-html');
       campo.removeAttribute('aria-label');
     });
-    const placeholderSpans = doc.querySelectorAll('span[data-placeholder]');
-    placeholderSpans.forEach(span => {
-      const htmlPersonalizado = span.getAttribute('data-placeholder-personalizado-html');
-      if (htmlPersonalizado) {
-        try {
-          const fragmento = criarFragmentoResolvido(doc, normalizarHtmlCampo(decodeURIComponent(htmlPersonalizado)));
-          span.replaceWith(fragmento);
-          return;
-        } catch { /* valor inválido volta à resolução da REP */ }
-      }
-      const rawPlaceholder = span.getAttribute('data-placeholder') || '';
-      const chaveMatch = rawPlaceholder.match(/^\{\{(.+)\}\}$/);
-      if (chaveMatch) {
-        const chave = chaveMatch[1];
-        const valor = mapping[chave];
-        const resolvido = valor?.trim() ? valor : criarCampoReservado();
-        const fragmento = criarFragmentoResolvido(doc, resolvido);
-        const pai = span.parentElement;
-        const paragrafo = pai instanceof HTMLParagraphElement ? pai : null;
-        const possuiTabela = fragmento.querySelector('table') !== null;
-
-        if (possuiTabela && paragrafo) {
-          if (paragrafoContemSomentePlaceholder(paragrafo, span)) {
-            paragrafo.replaceWith(fragmento);
-          } else {
-            paragrafo.after(fragmento);
-            span.remove();
-          }
-        } else {
-          span.replaceWith(fragmento);
-        }
-      }
-    });
-
-    let resultado = doc.body.innerHTML;
-
-    Object.entries(mapping).forEach(([chave, valor]) => {
-      const displayValue = valor
-        ? normalizarValorEstrutural(doc, valor)
-        : criarCampoReservado();
-      const escapedChave = chave.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      const tagRegex = new RegExp(`\\{\\{${escapedChave}\\}\\}`, 'gi');
-      resultado = resultado.replace(tagRegex, displayValue);
-    });
+    aplicarMapaNoDocumento(doc, mapa);
+    const resultado = doc.body.innerHTML;
 
     doc.body.innerHTML = limparIndicadoresCondicionais(preencherBlocosPericiaisVazios(resultado));
     ajustarTabelasBalistica(doc.body, ctx.larguraUtilTabelasCm, true);
     return doc.body.innerHTML;
   } catch {
-    let resultado = html;
-    Object.entries(mapping).forEach(([chave, valor]) => {
-      const displayValue = valor || criarCampoReservado();
-      const escapedChave = chave.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      const tagRegex = new RegExp(`\\{\\{${escapedChave}\\}\\}`, 'gi');
-      resultado = resultado.replace(tagRegex, displayValue);
+    const consultar = criarConsultaPorChave(mapa);
+    const resultado = substituirReferencias(html, (chave, original) => {
+      const resolvido = consultar(chave);
+      if (!resolvido) return original;
+      return resolvido.valor.trim() ? valorComoHtml(resolvido) : criarCampoReservado();
     });
     return limparIndicadoresCondicionais(preencherBlocosPericiaisVazios(resultado));
   }

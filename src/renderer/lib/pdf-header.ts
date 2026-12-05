@@ -1,6 +1,10 @@
 import { lerApresentacaoLaudo } from '@shared/configuracoes/apresentacao-laudo';
 import { carregarApresentacaoPadrao, montarFechamentoHtml, resolverDadosPerito } from './apresentacao-laudo';
-import { buildPlaceholderMapping, resolverPlaceholdersExportacao, type ExportacaoContext } from './exportacao-placeholders';
+import { construirMapaPlaceholdersResolvidos, resolverPlaceholdersExportacao, type ExportacaoContext } from './exportacao-placeholders';
+import { valorComoHtml } from './placeholders/aplicacao';
+import { escaparHtml } from '@shared/placeholders/escape';
+import { obterDefinicao } from '@shared/placeholders/registro';
+import { criarConsultaPorChave, substituirReferencias } from '@shared/placeholders/referencia';
 import type { FalhaPdf } from '@shared/types/pdf.types';
 import { normalizarRotuloCabecalho } from '@shared/configuracoes/cabecalhos-padrao';
 
@@ -39,15 +43,14 @@ function detectAlignment(html: string): string {
 export function buildHeaderTemplate(templateHtml: string, replacements: Record<string, string> = {}): { html: string; align: string } {
   if (!templateHtml) return { html: '', align: 'flex-start' };
 
-  let html = stripDataPlaceholderSpans(normalizarRotuloCabecalho(templateHtml));
-
-  html = html.replace(/\{\{pagina\}\}/g, '<span class="pageNumber"></span>');
-  html = html.replace(/\{\{totalPaginas\}\}/g, '<span class="totalPages"></span>');
-
-  for (const [key, value] of Object.entries(replacements)) {
-    const escapedKey = key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    html = html.replace(new RegExp(`\\{\\{${escapedKey}\\}\\}`, 'gi'), () => value || '');
-  }
+  const consultar = criarConsultaPorChave(replacements);
+  const html = substituirReferencias(stripDataPlaceholderSpans(normalizarRotuloCabecalho(templateHtml)), (chave, original) => {
+    const definicao = obterDefinicao(chave);
+    if (definicao?.origem === 'pdf') {
+      return `<span class="${definicao.chave === 'pagina' ? 'pageNumber' : 'totalPages'}"></span>`;
+    }
+    return consultar(chave) ?? original;
+  });
 
   const align = detectAlignment(html);
 
@@ -81,13 +84,16 @@ export async function buildPdfHeaderConfig(opts: PdfHeaderOptions = {}): Promise
   try {
     const apresentacao = opts.usarCopiaLaudo ? lerApresentacaoLaudo(opts.apresentacaoJson) : await carregarApresentacaoPadrao();
     const contexto: ExportacaoContext = opts.contexto ?? { repData: { numero: opts.numeroRepFallback ?? '' } };
-    const replacements = { ...buildPlaceholderMapping(contexto), ...opts.extraReplacements, ...apresentacao.perito };
-    if (opts.numeroRepFallback) replacements.numero_rep = opts.numeroRepFallback;
-    const escapar = (valor: string) => valor.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    const textos: Record<string, string> = { ...opts.extraReplacements, ...apresentacao.perito };
+    if (opts.numeroRepFallback) textos.numero_rep = opts.numeroRepFallback;
+    const replacements = Object.fromEntries([
+      ...Object.entries(construirMapaPlaceholdersResolvidos(contexto)).map(([chave, resolvido]) => [chave, valorComoHtml(resolvido)]),
+      ...Object.entries(textos).map(([chave, valor]) => [chave, escaparHtml(valor)]),
+    ]);
     const primeiraPagina = apresentacao.cabecalho.primeiraPaginaHabilitada ? resolverDadosPerito(apresentacao.cabecalho.primeiraPagina, apresentacao.perito) : '';
     const todasPaginas = apresentacao.cabecalho.todasPaginasHabilitadas ? resolverDadosPerito(apresentacao.cabecalho.todasPaginas, apresentacao.perito) : '';
     return {
-      headerTemplate: buildHeaderTemplate(todasPaginas, Object.fromEntries(Object.entries(replacements).map(([chave, valor]) => [chave, escapar(valor)]))).html,
+      headerTemplate: buildHeaderTemplate(todasPaginas, replacements).html,
       cabecalhoPrimeiraPagina: resolverPlaceholdersExportacao(primeiraPagina, contexto),
       fechamentoHtml: resolverPlaceholdersExportacao(montarFechamentoHtml(apresentacao.fechamento, apresentacao.perito), contexto),
     };

@@ -1,4 +1,5 @@
 import { CATALOGO_TIPOS_PECA_B601 } from './b601.catalogo.js'
+import type { FormatoPlaceholder } from '../placeholders/tipos.js'
 
 const CAMPOS_COMUNS = [
   ['numero', 'Número do item'],
@@ -25,4 +26,10 @@ export const PLACEHOLDERS_B601 = [
   ...CAMPOS_PECA_PLACEHOLDERS_B601.map(campo => ({ chave: `b601_peca_N_${campo.chave}`, label: campo.label })),
 ].map(campo => ({
   ...campo, descricao: `${campo.label} (B-601)`, categoria_exam_codigo: 'B-601', computed: true as const,
+  formato: formatoB601(campo.chave),
 }))
+
+function formatoB601(chave: string): FormatoPlaceholder {
+  if (chave.startsWith('b601_tabela_')) return 'html'
+  return chave === 'b601_resumo_lacres_saida' ? 'html-inline' : 'texto'
+}

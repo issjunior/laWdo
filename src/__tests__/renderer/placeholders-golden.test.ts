@@ -1,0 +1,69 @@
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { buildPlaceholderMapping, resolverPlaceholdersExportacao } from '@/lib/exportacao-placeholders';
+import { buildPdfHeaderConfig } from '@/lib/pdf-header';
+import { CABECALHO_LAUDO_PADRAO, FECHAMENTO_LAUDO_PADRAO } from '@shared/configuracoes/apresentacao-laudo';
+import { CHAVE_USUARIO_SESSAO } from '@/lib/usuario-sessao';
+import { laudoPadraoB601V3 } from '../../main/templates/integrados/b601/laudo-padrao-b601.v3';
+import { laudoPadraoB601LocalNecropsiaV5 } from '../../main/templates/integrados/b601/laudo-padrao-b601-local-necropsia.v5';
+import { laudoPadraoB602V12 } from '../../main/templates/integrados/b602/laudo-padrao-b602.v12';
+import { laudoPadraoI801V2 } from '../../main/templates/integrados/i801/laudo-padrao-i801.v2';
+import { CONTEXTOS_GOLDEN, PERITO_SESSAO } from '../fixtures/placeholders/reps';
+
+const MODELOS: Record<string, Array<{ secoes: ReadonlyArray<{ conteudo: string }> }>> = {
+  b601: [laudoPadraoB601V3, laudoPadraoB601LocalNecropsiaV5],
+  b602: [laudoPadraoB602V12],
+  'b602-muitas-pecas': [laudoPadraoB602V12],
+  i801: [laudoPadraoI801V2],
+};
+
+// Todas as chaves resolvidas pela fixture, como âncora e como texto solto.
+function varredura(chaves: string[]): string {
+  return [...chaves].sort().map(chave => (
+    `<div data-chave="${chave}"><p><span data-placeholder="{{${chave}}}">{{${chave}}}</span></p><p>[{{${chave}}}]</p></div>`
+  )).join('');
+}
+
+function legivel(html: string): string {
+  return html
+    .replace(/data:image\/[^"']+/g, 'data:image/omitida')
+    .replace(/></g, '>\n<');
+}
+
+beforeAll(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date(2026, 6, 15, 12, 0, 0));
+  window.sessionStorage.setItem(CHAVE_USUARIO_SESSAO, JSON.stringify(PERITO_SESSAO));
+});
+
+afterAll(() => {
+  vi.useRealTimers();
+  window.sessionStorage.clear();
+});
+
+describe('golden do HTML exportado', () => {
+  it.each(Object.keys(MODELOS))('%s', async natureza => {
+    const contexto = CONTEXTOS_GOLDEN[natureza];
+    const modelos = MODELOS[natureza].flatMap(modelo => modelo.secoes.map(secao => secao.conteudo)).join('');
+    const html = resolverPlaceholdersExportacao(modelos + varredura(Object.keys(buildPlaceholderMapping(contexto))), contexto);
+    await expect(legivel(html)).toMatchFileSnapshot(`../fixtures/placeholders/golden-${natureza}.html`);
+  }, 60000);
+});
+
+// Sob demanda: MEDIR_PLACEHOLDERS=1. Reproduz a sequência de resoluções da prévia e da exportação.
+describe.runIf(process.env.MEDIR_PLACEHOLDERS)('tempo no B-602 com muitas peças', () => {
+  it('registra a mediana de cinco execuções', async () => {
+    vi.useRealTimers();
+    const contexto = CONTEXTOS_GOLDEN['b602-muitas-pecas'];
+    const corpo = laudoPadraoB602V12.secoes.map(secao => secao.conteudo).join('');
+    const apresentacaoJson = { versao: 1, cabecalho: CABECALHO_LAUDO_PADRAO, fechamento: FECHAMENTO_LAUDO_PADRAO, perito: { perito_nome: 'Perita' } };
+    const tempos: number[] = [];
+    for (let execucao = 0; execucao < 5; execucao++) {
+      const inicio = performance.now();
+      const { fechamentoHtml } = await buildPdfHeaderConfig({ usarCopiaLaudo: true, apresentacaoJson, contexto, estrito: true });
+      const html = resolverPlaceholdersExportacao(corpo, contexto) + fechamentoHtml;
+      tempos.push(performance.now() - inicio);
+      expect(html).not.toBe('');
+    }
+    process.stdout.write(`MEDICAO mediana=${tempos.sort((a, b) => a - b)[2].toFixed(0)}ms\n`);
+  }, 120000);
+});
