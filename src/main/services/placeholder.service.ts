@@ -148,12 +148,35 @@ class PlaceholderService extends BaseService<PlaceholderRow> {
   }
 
   /**
+   * Rótulo e chave são únicos: a categoria do usuário que ocupa o do sistema é
+   * renomeada, sem perder placeholders nem subcategorias.
+   */
+  private async liberarIdentificador(coluna: 'label' | 'chave', valor: string, idSistema: string): Promise<void> {
+    const [conflito] = await this.executeCustomQuery<{ id: string }>(
+      `SELECT id FROM categorias_placeholders WHERE ${coluna} = ? AND id != ?`, [valor, idSistema]
+    );
+    if (!conflito) return;
+
+    const base = `${valor}${coluna === 'label' ? ' (personalizada)' : '_personalizada'}`;
+    let novo = base;
+    for (let n = 2; (await this.executeCustomQuery(
+      `SELECT id FROM categorias_placeholders WHERE ${coluna} = ?`, [novo]
+    )).length > 0; n++) novo = `${base}_${n}`;
+
+    await executeNonQuery(
+      `UPDATE categorias_placeholders SET ${coluna} = ?, updated_at = ? WHERE id = ?`,
+      [novo, new Date().toISOString(), conflito.id]
+    );
+    log.warn('Categoria renomeada por conflito com categoria do sistema', { id: conflito.id, coluna });
+  }
+
+  /**
    * Semear placeholders do sistema (UPSERT por chave)
    */
   async seedSistema(): Promise<void> {
     try {
       await withTransaction(async () => {
-      // Safety net: garantir categorias de sistema antes do seed, resolvendo conflitos de label
+      // Safety net: garantir categorias de sistema antes do seed
       const categoriasSistema = [
         ...CATEGORIAS_PLACEHOLDERS_COMUNS,
         { id: 'cat-lacres', chave: 'Lacres', label: 'Lacres', descricao: 'Lacres de entrada e saída', cor: 'emerald', icone: 'ShieldCheck', is_sistema: 1, ordem: 3 },
@@ -162,30 +185,13 @@ class PlaceholderService extends BaseService<PlaceholderRow> {
       ];
 
       for (const cat of categoriasSistema) {
-        // Resolve conflito: categoria com mesmo label mas ID diferente (criada pelo usuário)
-        const conflitantes = await this.executeCustomQuery<{ id: string }>(
-          'SELECT id FROM categorias_placeholders WHERE label = ? AND id != ?',
-          [cat.label, cat.id]
-        );
-
-        // Guarda placeholders antes de deletar (FK ON DELETE SET NULL)
-        const placeholderIds: string[] = [];
-        for (const conflito of conflitantes) {
-          const pids = await this.executeCustomQuery<{ id: string }>(
-            'SELECT id FROM placeholders WHERE categoria_id = ?', [conflito.id]
-          );
-          placeholderIds.push(...pids.map(p => p.id));
-        }
-
-        // Deleta conflitantes
-        for (const conflito of conflitantes) {
-          await executeNonQuery('DELETE FROM categorias_placeholders WHERE id = ?', [conflito.id]);
-        }
-
-        // Insere ou atualiza a categoria do sistema
         const existente = await this.executeCustomQuery<{ id: string }>(
           'SELECT id FROM categorias_placeholders WHERE id = ?', [cat.id]
         );
+
+        // O rótulo só é gravado na inserção; no update, apenas a chave.
+        if (existente.length === 0) await this.liberarIdentificador('label', cat.label, cat.id);
+        await this.liberarIdentificador('chave', cat.chave, cat.id);
 
         if (existente.length === 0) {
           await executeNonQuery(
@@ -198,24 +204,11 @@ class PlaceholderService extends BaseService<PlaceholderRow> {
             [cat.is_sistema, cat.chave, cat.descricao, cat.cor, cat.icone, cat.ordem, new Date().toISOString(), cat.id]
           );
         }
-
-        // Move placeholders órfãos para a categoria sistema
-        for (const pid of placeholderIds) {
-          await executeNonQuery(
-            'UPDATE placeholders SET categoria_id = ?, updated_at = ? WHERE id = ?',
-            [cat.id, new Date().toISOString(), pid]
-          );
-        }
       }
 
       for (const examCat of CATEGORIAS_PLACEHOLDERS_EXAME) {
-        const conflitantes = await this.executeCustomQuery<{ id: string }>(
-          'SELECT id FROM categorias_placeholders WHERE label = ? AND id != ?',
-          [examCat.label, examCat.id]
-        );
-        for (const conflito of conflitantes) {
-          await executeNonQuery('DELETE FROM categorias_placeholders WHERE id = ?', [conflito.id]);
-        }
+        await this.liberarIdentificador('label', examCat.label, examCat.id);
+        await this.liberarIdentificador('chave', examCat.codigo, examCat.id);
 
         const existente = await this.executeCustomQuery<{ id: string }>(
           'SELECT id FROM categorias_placeholders WHERE id = ?', [examCat.id]
