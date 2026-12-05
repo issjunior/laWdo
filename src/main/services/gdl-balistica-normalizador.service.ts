@@ -71,9 +71,19 @@ function obterTextoPorAlias(fonte: unknown, aliases: string[]): string {
   return ''
 }
 
+// Órgão e cidade só acompanham a origem quando ela própria informa o órgão.
+function extrairOrgaoECidade(fonte: unknown): { orgao: string; cidade?: string } {
+  const orgao = obterTextoPorAlias(fonte, ['orgao', 'orgao origem', 'orgaoOrigem'])
+  const cidade = orgao ? obterTextoPorAlias(fonte, ['cidade', 'cidade origem', 'cidadeOrigem']) : ''
+  return { orgao, ...(cidade ? { cidade } : {}) }
+}
+
 function extrairOrigensDisponiveis(rep: GdlRepValidada): ReferenciaOrigemGdl[] {
   const origens = rep.origens
-    .map(criarReferenciaOrigem)
+    .map(origem => {
+      const { orgao, cidade } = extrairOrgaoECidade(origem)
+      return { ...criarReferenciaOrigem(origem), ...(orgao ? { orgao, ...(cidade ? { cidade } : {}) } : {}) }
+    })
     .filter(origem => Boolean(origem.tipo))
 
   return origens.filter((origem, indice) => (
@@ -106,10 +116,13 @@ function selecionarOrigemInicial(origens: ReferenciaOrigemGdl[]): ReferenciaOrig
 
 function extrairDadosSolicitacao(rep: GdlRepValidada): DadosSolicitacaoGdl {
   const origem = rep.origens[0]
-  const orgaoOrigem = obterTextoPorAlias(origem, ['orgao', 'orgao origem', 'orgaoOrigem'])
-  const orgao = orgaoOrigem
-    || obterTextoPorAlias(rep, ['orgao', 'orgao origem', 'orgaoOrigem'])
-  const cidade = orgao ? obterTextoPorAlias(orgaoOrigem ? origem : rep, ['cidade', 'cidade origem', 'cidadeOrigem']) : ''
+  const origensDisponiveis = extrairOrigensDisponiveis(rep)
+  // O órgão é o da origem usada como solicitação; sem ele, vale a primeira origem e depois a raiz.
+  const origemSolicitacao = selecionarOrigemInicial(origensDisponiveis)
+  let solicitante = origemSolicitacao?.orgao
+    ? { orgao: origemSolicitacao.orgao, ...(origemSolicitacao.cidade ? { cidade: origemSolicitacao.cidade } : {}) }
+    : extrairOrgaoECidade(origem)
+  if (!solicitante.orgao) solicitante = extrairOrgaoECidade(rep)
   const responsavel = obterTextoPorAlias(rep, [
     'responsavel', 'responsavel contato', 'nome responsavel',
   ]) || obterTextoPorAlias(origem, [
@@ -121,11 +134,10 @@ function extrairDadosSolicitacao(rep: GdlRepValidada): DadosSolicitacaoGdl {
     'autoridade', 'nome autoridade', 'autoridade solicitante', 'nome autoridade solicitante',
   ])
   return {
-    orgao,
-    ...(cidade ? { cidade } : {}),
+    ...solicitante,
     responsavel,
     autoridade,
-    origensDisponiveis: extrairOrigensDisponiveis(rep),
+    origensDisponiveis,
   }
 }
 

@@ -209,6 +209,7 @@ function montarCamposMapeados(
       tipo_solicitacao: origemSelecionada.tipo,
       numero_documento: origemSelecionada.numero,
       data_documento: origemSelecionada.dataDocumento ?? '',
+      ...(origemSelecionada.orgao ? { [`${prefixo}_solicitante_nome`]: origemSelecionada.orgao } : {}),
     } : {}),
   }
   const tiposBo = [...new Set(resultado.camposEspecificos.dadosInvestigacao.boletinsOcorrencia.map(referencia => referencia.tipo))]
@@ -615,11 +616,19 @@ export const GdlConsultaModal: React.FC<GdlConsultaModalProps> = ({
           tipo_solicitacao: origemSelecionada.tipo,
           numero_documento: origemSelecionada.numero,
           data_documento: origemSelecionada.dataDocumento ?? '',
+          ...(origemSelecionada.orgao ? { [`${prefixo}_solicitante_nome`]: origemSelecionada.orgao } : {}),
         },
         ...(resultadoConsulta.metadadosIntegracaoGdl ? {
           metadadosIntegracaoGdl: {
             ...resultadoConsulta.metadadosIntegracaoGdl,
             origemSolicitacaoSelecionada: origemSelecionada,
+            ...(origemSelecionada.orgao && resultadoConsulta.metadadosIntegracaoGdl.dadosSolicitacao ? {
+              dadosSolicitacao: {
+                ...resultadoConsulta.metadadosIntegracaoGdl.dadosSolicitacao,
+                orgao: origemSelecionada.orgao,
+                cidade: origemSelecionada.cidade,
+              },
+            } : {}),
           },
         } : {}),
       } : resultadoConsulta;

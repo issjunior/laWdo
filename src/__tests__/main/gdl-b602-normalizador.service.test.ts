@@ -551,7 +551,7 @@ describe('contrato GDL B602', () => {
       responsavel: 'RESPONSÁVEL TESTE',
       autoridade: 'AUTORIDADE TESTE',
       origensDisponiveis: [
-        { tipo: 'BO', numero: '123/2026' },
+        { tipo: 'BO', numero: '123/2026', orgao: 'ÓRGÃO TESTE', cidade: 'LONDRINA' },
         { tipo: 'BO/PM', numero: '123/2026' },
         { tipo: 'IP/APFD', numero: '456/2026' },
         { tipo: 'IP/PM', numero: '456/2026' },
@@ -590,6 +590,19 @@ describe('contrato GDL B602', () => {
       { tipo: 'BO/PM', numero: '4/2026' },
       { tipo: 'OFÍCIO COMPLEMENTAR', numero: '5/2026' },
     ])
+  })
+
+  it('usa o órgão e a cidade da origem escolhida como solicitação, não os da primeira origem', () => {
+    const resultado = converterRepB602(validarGdlRep({
+      ...fixture,
+      origens: [
+        { tipo: 'PROCESSO', numero: '1', ano: 2024, cidade: 'CIDADE A', orgaoOrigem: 'VARA TESTE' },
+        { tipo: 'OFÍCIO REQUISITANTE', numero: '2', ano: 2026, cidade: 'CIDADE B', orgaoOrigem: 'DELEGACIA TESTE' },
+      ],
+    }))
+
+    expect(resultado.camposGerais.b602_solicitante_nome).toBe('DELEGACIA TESTE')
+    expect(resultado.camposEspecificos.dadosSolicitacao).toMatchObject({ orgao: 'DELEGACIA TESTE', cidade: 'CIDADE B' })
   })
 
   it('prioriza a última origem BO ou IP quando não há Ofício', () => {
@@ -649,7 +662,7 @@ describe('contrato GDL B602', () => {
         responsavel: 'RESPONSÁVEL TESTE',
         autoridade: 'AUTORIDADE TESTE',
         origensDisponiveis: [
-          { tipo: 'BO', numero: '123/2026' },
+          { tipo: 'BO', numero: '123/2026', orgao: 'ÓRGÃO TESTE', cidade: 'LONDRINA' },
           { tipo: 'BO/PM', numero: '123/2026' },
           { tipo: 'IP/APFD', numero: '456/2026' },
           { tipo: 'IP/PM', numero: '456/2026' },

@@ -8,6 +8,8 @@ const referenciaOrigemGdlSchema = z.object({
   numero: z.string(),
   dataDocumento: z.string().optional(),
   iniciais: z.string().optional(),
+  orgao: z.string().optional(),
+  cidade: z.string().optional(),
 })
 
 const dadosSolicitacaoGdlSchema = z.object({
