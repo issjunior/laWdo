@@ -1,7 +1,7 @@
 import { lerApresentacaoLaudo } from '@shared/configuracoes/apresentacao-laudo';
 import { carregarApresentacaoPadrao, montarFechamentoHtml } from './apresentacao-laudo';
 import { criarSessaoPlaceholders, type SessaoPlaceholders } from './placeholders/sessao';
-import { valorComoHtml } from '@shared/placeholders/valores';
+import { criarCampoReservado, valorComoHtml } from '@shared/placeholders/valores';
 import { escaparHtml } from '@shared/placeholders/escape';
 import { criarConsultaPlaceholder, obterDefinicao } from '@shared/placeholders/registro';
 import { lerReferencia, substituirReferencias } from '@shared/placeholders/referencia';
@@ -85,20 +85,31 @@ export async function buildPdfHeaderConfig(opts: PdfHeaderOptions = {}): Promise
   try {
     const apresentacao = opts.usarCopiaLaudo ? lerApresentacaoLaudo(opts.apresentacaoJson) : await carregarApresentacaoPadrao();
     const sessao = opts.sessao ?? criarSessaoPlaceholders({ repData: { numero: opts.numeroRepFallback ?? '' } });
-    const textos: Record<string, string> = { ...opts.extraReplacements, ...apresentacao.perito };
+    const { cabecalho, perito } = apresentacao;
+    // Dado ausente no perito gravado no laudo fica pendente: não é completado pelo da sessão.
+    const consultarPerito = criarConsultaPlaceholder(perito);
+    const chavesPerito = Object.keys(sessao.mapa).filter(chave => obterDefinicao(chave)?.categoriaId === 'cat-perito');
+    const ausentes = opts.usarCopiaLaudo ? chavesPerito.filter(chave => consultarPerito(chave) === undefined) : [];
+    const sessaoApresentacao = sessao.comPendentes(ausentes);
+    const textos: Record<string, string> = { ...opts.extraReplacements, ...perito };
+    // O dado gravado só com a chave antiga também vale para a canônica.
+    for (const chave of chavesPerito) {
+      const gravado = consultarPerito(chave);
+      if (gravado !== undefined) textos[chave] = gravado;
+    }
     if (opts.numeroRepFallback) textos.numero_rep = opts.numeroRepFallback;
     const replacements = Object.fromEntries([
-      ...Object.entries(sessao.mapa).map(([chave, resolvido]) => [chave, valorComoHtml(resolvido)]),
+      ...Object.entries(sessaoApresentacao.mapa).map(([chave, resolvido]) => [chave, valorComoHtml(resolvido)]),
+      ...ausentes.map(chave => [chave, criarCampoReservado()]),
       ...Object.entries(textos).map(([chave, valor]) => [chave, escaparHtml(valor)]),
     ]);
     // Cabeçalho e fechamento usam o perito gravado no laudo; o corpo, o da sessão.
     // `pagina` e `totalPaginas` ficam com o Chromium.
-    const { cabecalho, perito } = apresentacao;
     return {
       // `replacements` já dá precedência ao perito do laudo.
       headerTemplate: buildHeaderTemplate(cabecalho.todasPaginasHabilitadas ? cabecalho.todasPaginas : '', replacements).html,
-      cabecalhoPrimeiraPagina: sessao.aplicarEmHtml(cabecalho.primeiraPaginaHabilitada ? cabecalho.primeiraPagina : '', perito),
-      fechamentoHtml: montarFechamentoHtml(apresentacao.fechamento, perito, sessao),
+      cabecalhoPrimeiraPagina: sessaoApresentacao.aplicarEmHtml(cabecalho.primeiraPaginaHabilitada ? cabecalho.primeiraPagina : '', perito),
+      fechamentoHtml: montarFechamentoHtml(apresentacao.fechamento, perito, sessaoApresentacao),
     };
   } catch (erro: unknown) {
     if (opts.estrito) throw new ErroCabecalhoPdf();

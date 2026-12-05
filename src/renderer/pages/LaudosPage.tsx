@@ -2306,8 +2306,10 @@ export const LaudosPage: React.FC = () => {
       }
 
       const margensTabelas = await getMargens();
+      const preferenciasGdl = await obterPreferenciasAmbienteGdlEstritas().catch(() => null);
       const sessaoPlaceholders = criarSessaoPlaceholders({
         larguraUtilTabelasCm: 21 - margensTabelas.left - margensTabelas.right,
+        ambienteGdl: preferenciasGdl?.ambiente ?? null,
         repData,
         solicitanteNome,
         tipoExameNome,
@@ -2400,8 +2402,10 @@ export const LaudosPage: React.FC = () => {
       }
 
       const margensTabelas = await getMargens();
+      const preferenciasGdl = await obterPreferenciasAmbienteGdlEstritas().catch(() => null);
       const sessaoPlaceholders = criarSessaoPlaceholders({
         larguraUtilTabelasCm: 21 - margensTabelas.left - margensTabelas.right,
+        ambienteGdl: preferenciasGdl?.ambiente ?? null,
         repData,
         solicitanteNome,
         tipoExameNome,
@@ -2505,8 +2509,10 @@ export const LaudosPage: React.FC = () => {
       }
 
       const margensTabelas = await getMargens();
+      const preferenciasGdl = await obterPreferenciasAmbienteGdlEstritas().catch(() => null);
       const sessaoPlaceholders = criarSessaoPlaceholders({
         larguraUtilTabelasCm: 21 - margensTabelas.left - margensTabelas.right,
+        ambienteGdl: preferenciasGdl?.ambiente ?? null,
         repData,
         solicitanteNome,
         tipoExameNome,

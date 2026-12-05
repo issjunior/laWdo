@@ -17,7 +17,7 @@ Este arquivo é atualizado a cada etapa concluída, decisão tomada ou informaç
 | Fase 1 | Concluída e commitada; B-601 sem peças aceito sem teste no app |
 | Fase 2 | Concluída, validada no app e commitada |
 | Fase 3a | Concluída, dada como validada no app e commitada |
-| Fase 3b | Não iniciada |
+| Fase 3b | Iniciada: divergências da 3a corrigidas e commitadas, sem validação no app; demais itens pendentes |
 | Fase 4 | Não iniciada |
 | Fase 5 | Não iniciada |
 
@@ -52,8 +52,17 @@ Este arquivo é atualizado a cada etapa concluída, decisão tomada ou informaç
 - **2026-12-05 (Fase 3a):** `criarSessaoPlaceholders` expõe `mapa` e `aplicarEmHtml`. `valorComoTexto` não foi criado por não ter consumidor; a IA segue recebendo o mapa do editor.
 - **2026-12-05 (Fase 3a):** `LOC` não tem resolvedor (usa só o núcleo) e é a única exceção do teste cruzado.
 - **2026-12-05 (Fase 3a), única diferença de comportamento:** na prévia e na exportação de laudo, cabeçalho e fechamento passam a usar a mesma sessão do corpo, com a largura útil das margens. Antes usavam a largura padrão de 16 cm; só afeta tabela balística colocada no cabeçalho ou fechamento.
+- **2026-12-05 (Fase 3b), ambiente GDL:** prévia e exportação de laudo e prévia do Google Drive informam o ambiente, como o editor.
+- **2026-12-05 (Fase 3b), Google Drive:** a prévia usa as margens configuradas, nas tabelas e no PDF (antes, o PDF saía com as margens padrão).
+- **2026-12-05 (Fase 3b), templates:** a prévia monta uma só sessão; o cabeçalho passa a conhecer solicitante, tipo de exame e personalizados.
+- **2026-12-05 (Fase 3b), perito, decisão do usuário:** dado ausente no perito gravado no laudo fica pendente (`XXX`) no cabeçalho e fechamento, sem ser completado pelo usuário atual.
+- **2026-12-05 (Fase 3b), perito:** no cabeçalho repetido, dado gravado só com a chave antiga (caso de `perito.especialidade` em todos os laudos) era sobreposto pelo do usuário atual; agora vale o do laudo.
 
 ### Histórico
+**2026-12-05: Fase 3b, divergências**
+- Golden inalterado. `type-check`, `lint`, `npm test` (2154 passam, 1 pulado) e `build` sem falhas.
+- Perito conferido por teste temporário, não mantido; as páginas, só por leitura do código. **Não validado no Electron.**
+
 **2026-12-05: validação da Fase 3a**
 - O usuário deu como sem erros os três itens: prévia e PDF dos laudos B-601, B-602 e I-801; prévia de cópia no Google Drive; abertura e saída sem editar.
 
@@ -114,11 +123,9 @@ Este arquivo é atualizado a cada etapa concluída, decisão tomada ou informaç
 - Branch enviada para `origin`, sem PR. Ela inclui os commits da retenção que não estavam no remoto.
 
 ### Pontos em aberto
-- Divergências de identidade encontradas na Fase 3a, mantidas para a Fase 3b:
-  - o editor filtra as REPs de coleta do B-601 pelo ambiente GDL; prévia e exportação não informam o ambiente e aceitam qualquer um;
-  - a prévia de templates monta dois mapas: o cabeçalho só conhece o número da REP, o corpo conhece solicitante, tipo de exame e personalizados;
-  - no cabeçalho e fechamento, chave de perito ausente do retrato gravado no laudo é preenchida com o perito da sessão;
-  - a prévia do Google Drive não informa margens.
+- Faltam testes de regressão das correções de divergência (ambiente GDL, margens, sessão da prévia de templates e perito); incluir antes do PR.
+- Personalizado que referencia chave de perito continua expandindo com o usuário atual, inclusive no cabeçalho e fechamento; tratar na unificação do bloco do perito.
+- O bloco do perito gravado pelo main ainda registra `perito.especialidade` vazia; item da Fase 3b.
 - As specs ainda citam `exportacao-placeholders.ts` como local da resolução (`exportar_laudo.md`, `b601.md`, `padrao_elaboracao.md`) e `numero-extenso.ts` sem o novo caminho; atualizar na Fase 5.
 - Fora do plano, na mesma branch (2026-12-05): `Nº BO` e `Nº IP` viraram seletor das origens do GDL (`exam-fields/numero-origem-select.tsx`), com preenchimento manual; sem origens, continuam campo de texto. Vale para B-601 e B-602. Falta teste de regressão e spec antes do PR.
 - Ajuste pedido após teste no app (2026-12-05): o aviso de mais de um número de BO/IP deixou de aparecer em verde no formulário (continua na consulta GDL); erros de Dados da Investigação ficaram curtos, em uma linha, com borda vermelha e rótulos alinhados ao topo. Seletor e visual validados pelo usuário no app.

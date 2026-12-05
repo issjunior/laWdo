@@ -61,7 +61,8 @@ import {
 } from '@/components/template/secao-configuracao-template.utils';
 import { getMargens } from '@/lib/margens';
 import { buildPdfHeaderConfig, montarCabecalhoPrimeiraPagina } from '@/lib/pdf-header';
-import { construirMapaPlaceholdersResolvidos, limparIndicadoresCondicionais } from '@/lib/exportacao-placeholders';
+import { limparIndicadoresCondicionais } from '@/lib/exportacao-placeholders';
+import { criarSessaoPlaceholders } from '@/lib/placeholders/sessao';
 import { aplicarMapaNaPrevia } from '@/lib/placeholders/aplicacao';
 import { lerConteudoAtualEditorLaudo } from '@/lib/sincronizacao-editor-laudo';
 
@@ -1203,8 +1204,16 @@ export const TemplatesPage: React.FC = () => {
     secoesFonte: SecaoPreview[],
     tipoExameNome: string,
   ): Promise<{ fullHtml: string; headerTemplate: string }> => {
+    const personalizados = await window.ipcAPI.placeholder.findAll();
+    const sessaoPlaceholders = criarSessaoPlaceholders({
+      repData: { numero: '321.654-2026' },
+      solicitanteNome: 'Delegacia de Polícia Civil',
+      tipoExameNome,
+      placeholdersPersonalizados: personalizados.success ? personalizados.data ?? [] : [],
+    });
     const { headerTemplate, cabecalhoPrimeiraPagina, fechamentoHtml } = await buildPdfHeaderConfig({
       numeroRepFallback: '321.654-2026',
+      sessao: sessaoPlaceholders,
     });
 
     const secoesNormalizadas = normalizarSecoesHierarquicas(secoesFonte);
@@ -1245,15 +1254,8 @@ export const TemplatesPage: React.FC = () => {
       })
       .join('\n');
 
-    const personalizados = await window.ipcAPI.placeholder.findAll();
-    const mapa = construirMapaPlaceholdersResolvidos({
-      repData: { numero: '321.654-2026' },
-      solicitanteNome: 'Delegacia de Polícia Civil',
-      tipoExameNome,
-      placeholdersPersonalizados: personalizados.success ? personalizados.data ?? [] : [],
-    });
     // Cabeçalho e fechamento já chegam resolvidos; varrê-los de novo reprocessaria os valores.
-    const corpo = aplicarMapaNaPrevia(secoesHtml || '<p style="color:#999;">Nenhuma seção definida.</p>', mapa);
+    const corpo = aplicarMapaNaPrevia(secoesHtml || '<p style="color:#999;">Nenhuma seção definida.</p>', sessaoPlaceholders.mapa);
     const fullHtml = limparIndicadoresCondicionais(montarCabecalhoPrimeiraPagina(cabecalhoPrimeiraPagina) + corpo + fechamentoHtml);
 
     return { fullHtml, headerTemplate };
