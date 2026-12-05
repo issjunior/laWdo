@@ -9,12 +9,6 @@ import { formatarData, isRecord } from '../valores.js';
 function resolver({ especificos, valores: mapping }: EntradaResolvedor): void {
   const i801 = especificos.i801 as Record<string, unknown> | undefined;
   if (i801) {
-    // Sem solicitante local, vale o órgão importado do GDL, como nos exames balísticos.
-    const integracaoGdl = isRecord(especificos.integracaoGdl) ? especificos.integracaoGdl : undefined;
-    const dadosSolicitacao = isRecord(integracaoGdl?.dadosSolicitacao) ? integracaoGdl.dadosSolicitacao : undefined;
-    if (!mapping.solicitante_nome && typeof dadosSolicitacao?.orgao === 'string') {
-      mapping.solicitante_nome = dadosSolicitacao.orgao.trim();
-    }
     const pecas = Array.isArray(i801.pecas) ? i801.pecas.filter(item => typeof item === 'object' && item !== null) as Array<Record<string, unknown>> : [];
     mapping.i801_tabela_pecas = buildTabelaPecasI801(pecas);
     pecas.forEach((peca, indice) => {

@@ -37,7 +37,7 @@ function criarResumoLacresSaidaB602(
   return juntarComE(partes);
 }
 
-function resolver({ contexto: ctx, especificos, valores: mapping }: EntradaResolvedor): void {
+function resolver({ especificos, valores: mapping, nomeSolicitante }: EntradaResolvedor): void {
   for (const placeholder of PLACEHOLDERS_B602) {
     if (!placeholder.caminho) continue;
     const partes = placeholder.caminho.split('.');
@@ -59,22 +59,17 @@ function resolver({ contexto: ctx, especificos, valores: mapping }: EntradaResol
     if (partesLocal.length >= 2 && !mapping['b602_local_uf']) mapping['b602_local_uf'] = partesLocal[partesLocal.length - 1];
   }
 
-  if (!mapping['b602_solicitante_nome']) {
-    mapping['b602_solicitante_nome'] = ctx.solicitanteNome || '';
-  }
-
   const b602 = especificos.b602 as Record<string, unknown> | undefined;
+  mapping['b602_solicitante_nome'] = nomeSolicitante(b602?.solicitante_nome);
   if (b602) {
     const projecaoB602 = projetarB602ParaLaudo(b602);
     const integracaoGdl = isRecord(especificos.integracaoGdl) ? especificos.integracaoGdl : undefined;
     const dadosSolicitacao = isRecord(integracaoGdl?.dadosSolicitacao)
       ? integracaoGdl.dadosSolicitacao
       : undefined;
-    const solicitanteB602 = String(b602.solicitante_nome || '').trim();
-    const orgaoGdl = String(dadosSolicitacao?.orgao || '').trim();
     const autoridadeGdl = String(dadosSolicitacao?.autoridade || '').trim();
     if (!mapping['solicitante_nome']) {
-      mapping['solicitante_nome'] = solicitanteB602 || orgaoGdl;
+      mapping['solicitante_nome'] = mapping['b602_solicitante_nome'];
     }
     if (!mapping['autoridade_solicitante_rep'] && autoridadeGdl) {
       mapping['autoridade_solicitante_rep'] = autoridadeGdl;
@@ -93,9 +88,8 @@ function resolver({ contexto: ctx, especificos, valores: mapping }: EntradaResol
     }
     mapping['b602_numero_bo'] = String(b602.numero_bo || '');
     mapping['b602_numero_ip'] = String(b602.numero_ip || '');
-    mapping['b602_solicitante_nome'] = String(b602.solicitante_nome || '');
 
-    mapping['b602_tabela_dados_investigacao'] = buildDadosInvestigacaoTable(b602, ctx.solicitanteNome,
+    mapping['b602_tabela_dados_investigacao'] = buildDadosInvestigacaoTable(b602, mapping['b602_solicitante_nome'],
       typeof dadosSolicitacao?.cidade === 'string' ? dadosSolicitacao.cidade : undefined);
 
     const material = projecaoB602.materialEncaminhado as Record<string, string>[];

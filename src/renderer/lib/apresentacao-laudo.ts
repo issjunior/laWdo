@@ -2,7 +2,7 @@ import {
   CHAVE_CABECALHO_DOCUMENTO, CHAVE_FECHAMENTO_LAUDO, FECHAMENTO_DESATIVADO,
   esquemaCabecalhoLaudo, esquemaFechamentoLaudo, type ApresentacaoLaudo, type FechamentoLaudo,
 } from '@shared/configuracoes/apresentacao-laudo';
-import { obterFormasPerito } from '@shared/utils/perito-tratamento';
+import { montarBlocoPerito } from '@shared/placeholders/perito';
 import { normalizarRotuloCabecalho } from '@shared/configuracoes/cabecalhos-padrao';
 import { lerUsuarioSessao } from './usuario-sessao';
 import { criarSessaoPlaceholders, type SessaoPlaceholders } from './placeholders/sessao';
@@ -25,14 +25,9 @@ export async function carregarApresentacaoPadrao(): Promise<ApresentacaoLaudo> {
   };
   const fechamento = fechamentoJson !== null ? esquemaFechamentoLaudo.parse(JSON.parse(fechamentoJson)) : { ...FECHAMENTO_DESATIVADO };
   const usuario = lerUsuarioSessao();
-  const formas = obterFormasPerito(usuario?.cargo || usuario?.role, usuario?.forma_tratamento);
   return {
     versao: 1, cabecalho: { ...cabecalho, todasPaginas: normalizarRotuloCabecalho(cabecalho.todasPaginas) }, fechamento,
-    perito: {
-      ...formas, perito_nome: usuario?.nome ?? '', 'perito.nome': usuario?.nome ?? '', 'perito.cargo': formas.perito_cargo,
-      perito_lotacao: usuario?.lotacao ?? '', 'perito.lotacao': usuario?.lotacao ?? '',
-      perito_matricula: usuario?.matricula ?? '', 'perito.matricula': usuario?.matricula ?? '', 'perito.especialidade': usuario?.especialidade ?? '',
-    },
+    perito: montarBlocoPerito(usuario && { ...usuario, cargo: usuario.cargo || usuario.role }),
   };
 }
 

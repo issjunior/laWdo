@@ -6,7 +6,7 @@ import { buildDadosInvestigacaoTable, buildNumberedTable, MarcacaoTabela } from 
 import type { EntradaResolvedor, ResolvedorNatureza } from '../tipos.js';
 import { criarCampoReservado, formatarNumeroLacre, isRecord, juntarComE } from '../valores.js';
 
-function resolver({ contexto: ctx, especificos, valores: mapping }: EntradaResolvedor): void {
+function resolver({ contexto: ctx, especificos, valores: mapping, nomeSolicitante }: EntradaResolvedor): void {
   if (!especificos.b601) return;
   const repData = ctx.repData;
   const { dados, pecas } = projetarB601ParaLaudo(especificos.b601);
@@ -19,8 +19,7 @@ function resolver({ contexto: ctx, especificos, valores: mapping }: EntradaResol
   mapping.b601_numero_ip = dados.numero_ip;
   const integracaoGdl = isRecord(especificos.integracaoGdl) ? especificos.integracaoGdl : undefined;
   const dadosSolicitacao = isRecord(integracaoGdl?.dadosSolicitacao) ? integracaoGdl.dadosSolicitacao : undefined;
-  const orgaoGdl = typeof dadosSolicitacao?.orgao === 'string' ? dadosSolicitacao.orgao.trim() : '';
-  mapping.b601_solicitante_nome = ctx.solicitanteNome || dados.solicitante_nome.trim() || orgaoGdl;
+  mapping.b601_solicitante_nome = nomeSolicitante(dados.solicitante_nome);
   if (!mapping.solicitante_nome) mapping.solicitante_nome = mapping.b601_solicitante_nome;
   const valorInvestigacao = (chave: string) => marcar(ausente(mapping[chave] ?? '', chave));
   mapping.b601_tabela_dados_investigacao = buildDadosInvestigacaoTable({

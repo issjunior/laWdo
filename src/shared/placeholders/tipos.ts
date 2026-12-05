@@ -73,6 +73,8 @@ export interface EntradaResolvedor {
   especificos: Record<string, unknown>
   /** Valores já montados; o resolvedor lê e acrescenta, preservando o que fez se falhar. */
   valores: Record<string, string>
+  /** Solicitante da REP; sem ele, o informado no exame e, por último, o órgão importado do GDL. */
+  nomeSolicitante(informadoNoExame?: unknown): string
 }
 
 export interface ResolvedorNatureza {

@@ -1,5 +1,5 @@
-import { obterFormasPerito } from '../utils/perito-tratamento.js';
 import { RESOLVEDORES_NATUREZA } from './naturezas.js';
+import { montarBlocoPerito } from './perito.js';
 import { segmentarReferencias } from './referencia.js';
 import { criarConsultaPlaceholder, obterDefinicao, personalizadoIgnorado } from './registro.js';
 import type {
@@ -45,11 +45,15 @@ function extrairDataExecucaoLaudo(camposEspecificos: string | undefined): string
   }
 }
 
+function extrairOrgaoGdl(especificos: unknown): string {
+  if (!isRecord(especificos) || !isRecord(especificos.integracaoGdl)) return '';
+  const dados = especificos.integracaoGdl.dadosSolicitacao;
+  return isRecord(dados) && typeof dados.orgao === 'string' ? dados.orgao.trim() : '';
+}
+
 /** Valores crus por chave: núcleo (REP, solicitante, perito, datas) e naturezas. */
 export function montarValores(ctx: ContextoPlaceholders): Record<string, string> {
   const repData = ctx.repData;
-  const perito = ctx.perito;
-  const formasPerito = obterFormasPerito(perito?.cargo, perito?.forma_tratamento);
   const dataExtensoRecebimentoRep = extrairDataExecucaoLaudo(repData.campos_especificos)
     || repData.data_requisicao;
 
@@ -76,19 +80,21 @@ export function montarValores(ctx: ContextoPlaceholders): Record<string, string>
     'latitude': repData.latitude || '',
     'longitude': repData.longitude || '',
 
-    'perito_nome': perito?.nome || '',
-    'perito_especialidade': perito?.especialidade || '',
-    ...formasPerito,
-    'perito_lotacao': perito?.lotacao || '',
-    'perito_matricula': perito?.matricula || '',
+    ...montarBlocoPerito(ctx.perito),
 
     'data_atual': new Date().toLocaleDateString('pt-BR'),
     'data_extenso_recebimento_rep': formatarDataExtenso(dataExtensoRecebimentoRep),
   };
 
+  let orgaoGdl = '';
+  const nomeSolicitante = (informadoNoExame?: unknown): string => (
+    ctx.solicitanteNome || (typeof informadoNoExame === 'string' ? informadoNoExame.trim() : '') || orgaoGdl
+  );
+
   if (repData.campos_especificos) {
     try {
       const especificos = JSON.parse(repData.campos_especificos) as Record<string, unknown>;
+      orgaoGdl = extrairOrgaoGdl(especificos);
       const numeracao = isRecord(especificos) && isRecord(especificos.numeracao)
         ? especificos.numeracao
         : undefined;
@@ -107,10 +113,11 @@ export function montarValores(ctx: ContextoPlaceholders): Record<string, string>
         mapping.motor_revelado = textoNumeracao('motor_revelado');
       }
 
-      for (const natureza of RESOLVEDORES_NATUREZA) natureza.resolver({ contexto: ctx, especificos, valores: mapping });
+      for (const natureza of RESOLVEDORES_NATUREZA) natureza.resolver({ contexto: ctx, especificos, valores: mapping, nomeSolicitante });
     } catch { /* mantém mapping atual */ }
   }
 
+  if (!mapping.solicitante_nome) mapping.solicitante_nome = nomeSolicitante();
   return mapping;
 }
 

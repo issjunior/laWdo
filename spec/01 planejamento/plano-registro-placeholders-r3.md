@@ -17,7 +17,7 @@ Este arquivo é atualizado a cada etapa concluída, decisão tomada ou informaç
 | Fase 1 | Concluída e commitada; B-601 sem peças aceito sem teste no app |
 | Fase 2 | Concluída, validada no app e commitada |
 | Fase 3a | Concluída, dada como validada no app e commitada |
-| Fase 3b | Iniciada: divergências da 3a corrigidas e commitadas, sem validação no app; demais itens pendentes |
+| Fase 3b | Concluída e commitada; validada por testes automatizados, não no app |
 | Fase 4 | Não iniciada |
 | Fase 5 | Não iniciada |
 
@@ -56,9 +56,27 @@ Este arquivo é atualizado a cada etapa concluída, decisão tomada ou informaç
 - **2026-12-05 (Fase 3b), Google Drive:** a prévia usa as margens configuradas, nas tabelas e no PDF (antes, o PDF saía com as margens padrão).
 - **2026-12-05 (Fase 3b), templates:** a prévia monta uma só sessão; o cabeçalho passa a conhecer solicitante, tipo de exame e personalizados.
 - **2026-12-05 (Fase 3b), perito, decisão do usuário:** dado ausente no perito gravado no laudo fica pendente (`XXX`) no cabeçalho e fechamento, sem ser completado pelo usuário atual.
-- **2026-12-05 (Fase 3b), perito:** no cabeçalho repetido, dado gravado só com a chave antiga (caso de `perito.especialidade` em todos os laudos) era sobreposto pelo do usuário atual; agora vale o do laudo.
+- **2026-12-05 (Fase 3b), perito:** no cabeçalho repetido, dado gravado só com a chave antiga era sobreposto pelo do usuário atual; agora vale o do laudo. Correção de registro: não atingia a especialidade na prática, porque o usuário não tem esse campo.
+- **2026-12-05 (Fase 3b), solicitante:** o órgão do GDL é lido no núcleo. A ordem é a mesma nas três naturezas e nas chaves comum, específica e tabela: solicitante da REP, informado no exame, órgão do GDL.
+- **2026-12-05 (Fase 3b):** `b602_solicitante_nome` passa a seguir essa ordem; antes mostrava só o informado no exame, e a tabela B-602 saía com `-` quando só havia o órgão do GDL.
+- **2026-12-05 (Fase 3b), menu B-602:** a contagem de armas usa `projetarB602ParaLaudo()`.
+- **2026-12-05 (Fase 3b), caminhos B-602:** removidos os que o cadastro não grava e o de `b602.local`. O "[object Object]" não aparecia mais na saída; sem o caminho, não pode voltar.
+- **2026-12-05 (Fase 3b), perito:** `shared/placeholders/perito.ts` (`montarBlocoPerito`) é usado pelo resolvedor, pelo main e pelo renderer. O retrato novo grava só chaves canônicas; as antigas continuam lidas por alias.
+- **2026-12-05 (Fase 3b), perito:** personalizado que referencia o perito segue o gravado no laudo no cabeçalho e fechamento (`sessao.comValores`).
+- **2026-12-05 (Fase 3b), formato:** nada a alterar; `apresentacao-placeholders.ts` já usa o formato que o resolvedor lê da definição.
 
 ### Histórico
+**2026-12-05: validação completa e commit da Fase 3b**
+- Passaram: `type-check`, `lint`, `test:coverage` (2154 testes, 1 pulado), `test:release`, `test:carga:unitarios`, `test:saude`, `build`, `smoke:schema` (versão 52), `git diff --check`, `pack` e `smoke:imagens` no pacote Windows.
+- `saude:completa --sem-pacote` parou na primeira fase (`npm ls`): o `node_modules` local está desatualizado em relação ao `package.json` (`react-router`, `typescript-eslint` e pacotes sobrando). As demais fases foram rodadas uma a uma; o painel de saúde não foi atualizado.
+- `npm audit --omit=dev` aponta 3 vulnerabilidades altas na cadeia de `tar` (via `sqlite3`). As dependências não mudaram neste trabalho.
+- A pedido do usuário, a Fase 4 não foi iniciada.
+
+**2026-12-05: Fase 3b, demais itens**
+- Golden atualizado com duas diferenças revisadas: `b602_solicitante_nome` preenchido pelo órgão do GDL e "Unidade Policial" da tabela B-602.
+- `type-check`, `lint`, `npm test` (2154 passam, 1 pulado) e `build` sem falhas.
+- Ordem do solicitante, contagem de armas e personalizado com perito conferidos por teste temporário, não mantido. **Não validado no Electron.**
+
 **2026-12-05: Fase 3b, divergências**
 - Golden inalterado. `type-check`, `lint`, `npm test` (2154 passam, 1 pulado) e `build` sem falhas.
 - Perito conferido por teste temporário, não mantido; as páginas, só por leitura do código. **Não validado no Electron.**
@@ -124,8 +142,9 @@ Este arquivo é atualizado a cada etapa concluída, decisão tomada ou informaç
 
 ### Pontos em aberto
 - Faltam testes de regressão das correções de divergência (ambiente GDL, margens, sessão da prévia de templates e perito); incluir antes do PR.
-- Personalizado que referencia chave de perito continua expandindo com o usuário atual, inclusive no cabeçalho e fechamento; tratar na unificação do bloco do perito.
-- O bloco do perito gravado pelo main ainda registra `perito.especialidade` vazia; item da Fase 3b.
+- `perito_especialidade` não tem origem: a tabela `users` não tem o campo, então sai sempre vazio. Falta decidir entre criar o campo (migration) ou retirar o placeholder.
+- O fallback da autoridade do GDL continua só no B-602.
+- Faltam testes de regressão da ordem do solicitante e da contagem de armas no menu; incluir antes do PR.
 - As specs ainda citam `exportacao-placeholders.ts` como local da resolução (`exportar_laudo.md`, `b601.md`, `padrao_elaboracao.md`) e `numero-extenso.ts` sem o novo caminho; atualizar na Fase 5.
 - Fora do plano, na mesma branch (2026-12-05): `Nº BO` e `Nº IP` viraram seletor das origens do GDL (`exam-fields/numero-origem-select.tsx`), com preenchimento manual; sem origens, continuam campo de texto. Vale para B-601 e B-602. Falta teste de regressão e spec antes do PR.
 - Ajuste pedido após teste no app (2026-12-05): o aviso de mais de um número de BO/IP deixou de aparecer em verde no formulário (continua na consulta GDL); erros de Dados da Investigação ficaram curtos, em uma linha, com borda vermelha e rótulos alinhados ao topo. Seletor e visual validados pelo usuário no app.

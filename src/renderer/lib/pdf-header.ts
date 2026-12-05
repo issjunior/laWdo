@@ -86,11 +86,13 @@ export async function buildPdfHeaderConfig(opts: PdfHeaderOptions = {}): Promise
     const apresentacao = opts.usarCopiaLaudo ? lerApresentacaoLaudo(opts.apresentacaoJson) : await carregarApresentacaoPadrao();
     const sessao = opts.sessao ?? criarSessaoPlaceholders({ repData: { numero: opts.numeroRepFallback ?? '' } });
     const { cabecalho, perito } = apresentacao;
-    // Dado ausente no perito gravado no laudo fica pendente: não é completado pelo da sessão.
+    // Com o perito gravado no laudo, nada é completado pelo da sessão: dado ausente fica pendente.
     const consultarPerito = criarConsultaPlaceholder(perito);
     const chavesPerito = Object.keys(sessao.mapa).filter(chave => obterDefinicao(chave)?.categoriaId === 'cat-perito');
     const ausentes = opts.usarCopiaLaudo ? chavesPerito.filter(chave => consultarPerito(chave) === undefined) : [];
-    const sessaoApresentacao = sessao.comPendentes(ausentes);
+    const sessaoApresentacao = opts.usarCopiaLaudo
+      ? sessao.comValores(Object.fromEntries(chavesPerito.map(chave => [chave, consultarPerito(chave) ?? ''])))
+      : sessao;
     const textos: Record<string, string> = { ...opts.extraReplacements, ...perito };
     // O dado gravado só com a chave antiga também vale para a canônica.
     for (const chave of chavesPerito) {
