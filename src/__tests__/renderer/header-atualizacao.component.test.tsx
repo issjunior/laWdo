@@ -47,6 +47,7 @@ describe('Header - atualizações', () => {
         instalarAgora: vi.fn(),
         agendar: vi.fn(),
         mostrarPacote: vi.fn().mockResolvedValue({ success: true }),
+        copiarDetalhes: vi.fn().mockResolvedValue({ success: true }),
         onProgresso: vi.fn().mockReturnValue(() => undefined),
         onSolicitarReinicio: vi.fn().mockReturnValue(() => undefined),
       },
@@ -93,11 +94,8 @@ describe('Header - atualizações', () => {
     expect(await screen.findByText('Reiniciar e instalar a atualização?')).toBeInTheDocument();
   });
 
-  it('trata a recusa de permissão ao copiar o contato sem rejeição não tratada', async () => {
-    Object.defineProperty(navigator, 'clipboard', {
-      configurable: true,
-      value: { writeText: vi.fn().mockRejectedValue(new DOMException('Write permission denied.', 'NotAllowedError')) },
-    });
+  it('trata a falha ao copiar o contato sem rejeição não tratada', async () => {
+    Object.assign(window.ipcAPI, { copiarEmailContato: vi.fn().mockRejectedValue(new Error('IPC indisponível')) });
     render(<MemoryRouter><Header currentUser={null} /></MemoryRouter>);
 
     fireEvent.click(screen.getByRole('button', { name: 'Informações do aplicativo' }));
@@ -106,17 +104,15 @@ describe('Header - atualizações', () => {
     await vi.waitFor(() => expect(toast.error).toHaveBeenCalledWith('Não foi possível copiar o e-mail.'));
   });
 
-  it('inclui os canais de suporte no diagnóstico copiável da atualização', async () => {
-    const escrever = vi.fn().mockResolvedValue(undefined);
-    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: escrever } });
+  it('copia o diagnóstico da atualização pelo processo principal', async () => {
     render(<MemoryRouter><Header currentUser={null} /></MemoryRouter>);
 
     fireEvent.click(screen.getByRole('button', { name: 'Atualizações' }));
     fireEvent.click(await screen.findByText('Ver detalhes técnicos'));
     fireEvent.click(screen.getByRole('button', { name: /copiar detalhes/i }));
 
-    await vi.waitFor(() => expect(escrever).toHaveBeenCalledWith(expect.stringContaining('izaias.santos@policiacientifica.pr.gov.br')));
-    expect(escrever).toHaveBeenCalledWith(expect.stringContaining('https://github.com/issjunior/laWdo'));
+    await vi.waitFor(() => expect(window.ipcAPI.atualizacao?.copiarDetalhes).toHaveBeenCalledWith(expect.objectContaining({ codigo: 'REDE_INDISPONIVEL' })));
+    await vi.waitFor(() => expect(toast.success).toHaveBeenCalledWith('Detalhes do erro copiados.'));
   });
 
   it('oferece tema e informações como ações diretas sem repetir o nome da sessão', () => {

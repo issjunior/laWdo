@@ -22,6 +22,7 @@ vi.mock('../../main/utils/rede-externa', () => ({
   definirProvedorProxy: mocks.definirProvedorProxy,
   obterEstadoDesafioProxy: mocks.obterEstadoDesafioProxy,
   redefinirDesafioProxy: mocks.redefinirDesafioProxy,
+  esquecerAutenticacaoProxy: vi.fn(),
 }));
 
 vi.mock('../../main/services/configuracao.service', () => ({

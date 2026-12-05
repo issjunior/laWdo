@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { EMAIL_CONTATO_LAWDO } from '@shared/contato';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -225,8 +226,9 @@ export const Header: React.FC<HeaderProps> = ({ currentUser }) => {
                     <button
                       onClick={async () => {
                         try {
-                          await navigator.clipboard.writeText('izaias.santos@policiacientifica.pr.gov.br');
-                          toast.success('E-mail copiado!');
+                          const resposta = await window.ipcAPI.copiarEmailContato();
+                          if (resposta.success) toast.success('E-mail copiado!');
+                          else toast.error('Não foi possível copiar o e-mail.');
                         } catch {
                           toast.error('Não foi possível copiar o e-mail.');
                         }
@@ -238,7 +240,7 @@ export const Header: React.FC<HeaderProps> = ({ currentUser }) => {
                       </div>
                       <div className="flex flex-col">
                         <span className="text-xs font-medium">Dúvidas e sugestões</span>
-                        <span className="text-[10px] text-muted-foreground">izaias.santos@policiacientifica.pr.gov.br</span>
+                        <span className="text-[10px] text-muted-foreground">{EMAIL_CONTATO_LAWDO}</span>
                       </div>
                     </button>
                   </div>

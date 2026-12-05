@@ -1,6 +1,6 @@
 import { BrowserWindow } from 'electron';
 import { configuracaoService } from './configuracao.service.js';
-import { definirProvedorProxy, obterEstadoDesafioProxy, redefinirDesafioProxy } from '../utils/rede-externa.js';
+import { definirProvedorProxy, esquecerAutenticacaoProxy, obterEstadoDesafioProxy, redefinirDesafioProxy } from '../utils/rede-externa.js';
 import type { CredenciaisProxy } from '../utils/rede-externa.js';
 import { getLogger } from '../utils/logger.js';
 import { CANAL_PROXY_AUTENTICACAO_NECESSARIA } from '../../shared/types/rede.types.js';
@@ -22,9 +22,14 @@ function notificarAutenticacaoNecessaria(aviso: AvisoProxyRede): void {
   }
 }
 
-function reiniciarEstadoProxy(): void {
+async function reiniciarEstadoProxy(): Promise<void> {
   redefinirDesafioProxy();
   ultimoAviso.clear();
+  try {
+    await esquecerAutenticacaoProxy();
+  } catch (erro) {
+    log.warn('Não foi possível descartar a autenticação do proxy em memória', { mensagem: erro instanceof Error ? erro.message : 'Erro inesperado' });
+  }
 }
 
 class ProxyRedeService {
@@ -43,13 +48,13 @@ class ProxyRedeService {
   async salvarCredenciais(usuario: string, senha: string): Promise<void> {
     await configuracaoService.salvar(CHAVE_USUARIO, usuario, 'senha', 'Usuário do proxy da rede');
     await configuracaoService.salvar(CHAVE_SENHA, senha, 'senha', 'Senha do proxy da rede');
-    reiniciarEstadoProxy();
+    await reiniciarEstadoProxy();
     log.info('Credenciais do proxy salvas');
   }
 
   async removerCredenciais(): Promise<void> {
     await configuracaoService.excluirCredenciaisProxy();
-    reiniciarEstadoProxy();
+    await reiniciarEstadoProxy();
     log.info('Credenciais do proxy removidas');
   }
 }

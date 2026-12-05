@@ -134,13 +134,14 @@ export function PainelAtualizacao({ atualizacao, versaoAtual, acao, aoVerificar,
             <AlertTitle>Não foi possível concluir a atualização</AlertTitle>
             <AlertDescription className="space-y-2">
               <p>{falha.mensagem}</p>
+              {falha.codigo === 'PROXY_AUTENTICACAO' && <BotaoConfigurarProxy className="w-full text-foreground" onAntesNavegar={aoFechar} />}
               <Collapsible>
                 <CollapsibleTrigger className="text-xs font-medium underline underline-offset-2">Ver detalhes técnicos</CollapsibleTrigger>
                 <CollapsibleContent className="mt-2 space-y-2 rounded-md bg-destructive/10 p-2 text-xs">
                   <p><span className="font-medium">Código:</span> {falha.codigo}</p>
                   <p><span className="font-medium">Etapa:</span> {falha.etapa}</p>
                   <p><span className="font-medium">Detalhe:</span> {falha.detalheTecnico}</p>
-                  <Button type="button" size="sm" variant="outline" className="h-7" onClick={() => void copiarDetalhesFalha(falha, versaoAtual)}>
+                  <Button type="button" size="sm" variant="outline" className="h-7" onClick={() => void copiarDetalhesFalha(falha)}>
                     <Copy className="mr-1.5 h-3.5 w-3.5" /> Copiar detalhes
                   </Button>
                 </CollapsibleContent>
@@ -157,7 +158,6 @@ export function PainelAtualizacao({ atualizacao, versaoAtual, acao, aoVerificar,
             <Button size="sm" variant="outline" className="w-full" onClick={aoVerificar} disabled={acao !== null || ocupado}>
               <RefreshCw className={`mr-1.5 h-3.5 w-3.5 ${acao === 'verificar' ? 'animate-spin' : ''}`} /> Verificar atualizações
             </Button>
-            {falha?.codigo === 'PROXY_AUTENTICACAO' && <BotaoConfigurarProxy className="w-full" onAntesNavegar={aoFechar} />}
             {falha?.acaoSugerida === 'baixar' && (
               <Button size="sm" className="w-full" onClick={aoBaixar} disabled={acao !== null}>
                 {icone('baixar', Download)} Tentar baixar novamente

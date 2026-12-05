@@ -129,7 +129,7 @@ export function CentralAtualizacao({ versaoApp }: { versaoApp?: string }) {
         progresso={atualizacao?.progressoDetalhado}
         aoTentarNovamente={() => void instalar()}
         aoVoltar={() => setSituacao(null)}
-        aoCopiarDetalhes={falha => void copiarDetalhesFalha(falha, versaoAtual)}
+        aoCopiarDetalhes={falha => void copiarDetalhesFalha(falha)}
       />
     </>
   );

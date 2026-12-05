@@ -59,7 +59,7 @@ function detalheTecnico(erro: unknown): string {
 function mensagemFalha(codigo: CodigoFalhaAtualizacao): string {
   return {
     REDE_INDISPONIVEL: 'O laWdo não conseguiu acessar o servidor de atualizações. A conexão pode estar indisponível ou o endereço pode estar bloqueado pela rede.',
-    PROXY_AUTENTICACAO: 'A rede exige autenticação no proxy. Informe o usuário e a senha do proxy em Configurações > Proxy da rede ou procure o suporte de TI.',
+    PROXY_AUTENTICACAO: 'A rede exige autenticação no proxy. Informe as credenciais ou procure o suporte de TI.',
     TEMPO_ESGOTADO: 'O servidor de atualizações não respondeu no tempo esperado. Tente novamente mais tarde.',
     SERVICO_INDISPONIVEL: 'O serviço de atualizações está indisponível no momento. Tente novamente mais tarde.',
     RECURSO_INDISPONIVEL: 'O arquivo de atualização não está disponível no servidor.',
@@ -329,6 +329,13 @@ export class AtualizacaoService {
       this.definirFalha(erro, 'verificacao', 'verificar', sinal);
     }
     return this.obterEstado();
+  }
+
+  // O resultado anterior deixa de valer quando as credenciais do proxy mudam.
+  async reverificarAposMudancaDeRede(): Promise<void> {
+    this.descartarRegistroUltimaVerificacao();
+    const falhouAoVerificar = this.estado === 'falhou' && this.falha?.etapa === 'verificacao';
+    if (this.estado === 'ociosa' || falhouAoVerificar) await this.verificar(true);
   }
 
   async baixar(): Promise<EstadoAtualizacaoResposta> {
@@ -666,10 +673,22 @@ export class AtualizacaoService {
     }
   }
 
+  // Sem o registro, a próxima abertura verifica de novo em vez de aguardar 24 horas.
+  private descartarRegistroUltimaVerificacao(): void {
+    try {
+      fs.rmSync(this.caminhoUltimaVerificacao, { force: true });
+    } catch (erro) {
+      log.warn('Não foi possível descartar a data da última verificação de atualização.', {
+        mensagem: erro instanceof Error ? erro.message : 'Erro inesperado.',
+      });
+    }
+  }
+
   private definirFalha(erro: unknown, etapa: EtapaFalhaAtualizacao, acaoSugerida?: AcaoAtualizacao, sinal?: AbortSignal): void {
     const falha = normalizarFalhaAtualizacao(erro, etapa, acaoSugerida, sinal);
     this.estado = 'falhou';
     this.falha = falha;
+    if (etapa === 'verificacao') this.descartarRegistroUltimaVerificacao();
     this.notificarEstado();
     log.warn('Falha na atualização.', { codigo: falha.codigo, etapa, detalheTecnico: falha.detalheTecnico });
   }

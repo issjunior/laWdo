@@ -1,6 +1,7 @@
 import { registrarLaudoBkpHandlers } from './handlers/laudo-bkp.handlers.js';
 import { registrarGoogleDriveHandlers } from './handlers/google-drive.handlers.js';
-import { ipcMain, BrowserWindow, app } from 'electron';
+import { ipcMain, BrowserWindow, app, clipboard } from 'electron';
+import { EMAIL_CONTATO_LAWDO } from '../../shared/contato.js';
 import { getLogger, type LogModule } from '../utils/logger.js'
 const log = getLogger('ipc');
 import { sanitizeInput } from '../security/index.js';
@@ -121,6 +122,14 @@ const registerUtilityHandlers = (): void => {
   ipcMain.handle('ping', async (): Promise<string> => {
     log.debug('Ping recebido');
     return 'pong';
+  });
+
+  // Sem argumentos: o renderer não escolhe o que vai para a área de transferência.
+  ipcMain.handle('app:copiar-email-contato', async () => {
+    try {
+      await clipboard.writeText(EMAIL_CONTATO_LAWDO);
+      return { success: true };
+    } catch { return { success: false }; }
   });
 
   // Informações do aplicativo
