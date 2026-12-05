@@ -30,7 +30,7 @@ const DB_DIR = app.getPath('userData');
 const DB_PATH = path.join(DB_DIR, 'laudopericial.db');
 
 // Versão atual do schema
-export const CURRENT_SCHEMA_VERSION = 51;
+export const CURRENT_SCHEMA_VERSION = 52;
 
 interface ResultadoIntegridadeSchema {
   tabelasVerificadas: string[];
@@ -2662,6 +2662,24 @@ const applyMigrations = async (fromVersion: number): Promise<void> => {
   if (fromVersion < 51) {
     await withTransaction(normalizarTimestampsTecnicosV51);
     log.info('Migration v51: timestamps técnicos normalizados em UTC ISO 8601.');
+  }
+
+  if (fromVersion < 52) {
+    await withTransaction(async () => {
+      for (const [categoria, chaves] of [
+        ['cat-solicitante', ['solicitante_nome', 'autoridade_solicitante_rep']],
+        ['cat-local', ['local_fato', 'latitude', 'longitude', 'data_acionamento_local', 'data_chegada_local', 'data_saida_local']],
+      ] as const) {
+        // Só move quem ainda está no agrupamento original, preservando escolhas do usuário.
+        await executeNonQuery(
+          `UPDATE placeholders SET categoria_id = ?, updated_at = ?
+           WHERE categoria_id = 'cat-rep' AND chave IN (${chaves.map(() => '?').join(', ')})
+             AND EXISTS (SELECT 1 FROM categorias_placeholders WHERE id = ?)`,
+          [categoria, new Date().toISOString(), ...chaves, categoria]
+        );
+      }
+    });
+    log.info('Migration v52: placeholders de solicitante e local reagrupados.');
   }
 
   log.debug(`Aplicadas migrations da versão ${fromVersion}`);

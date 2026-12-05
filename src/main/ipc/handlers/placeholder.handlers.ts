@@ -12,7 +12,7 @@ export const registerPlaceholderHandlers = (): void => {
 
   ipcMain.handle('placeholder:findAll', async () => {
     try {
-      const rows = await placeholderService.findAll();
+      const rows = await placeholderService.listarTodos();
       return { success: true, data: rows };
     } catch (error) {
       logError('Erro ao buscar placeholders', error);

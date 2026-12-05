@@ -88,6 +88,11 @@ class PlaceholderService extends BaseService<PlaceholderRow> {
       || CAMPOS_ESPECIFICOS_PLACEHOLDERS.some(item => item.chave === chave);
   }
 
+  /** Sem o limite de findAll: os consumidores precisam do catálogo inteiro. */
+  async listarTodos(): Promise<PlaceholderRow[]> {
+    return this.executeCustomQuery<PlaceholderRow>('SELECT * FROM placeholders ORDER BY created_at DESC');
+  }
+
   async delete(id: string): Promise<boolean> {
     const row = await this.findById(id);
     if (!row) return false;
@@ -152,8 +157,6 @@ class PlaceholderService extends BaseService<PlaceholderRow> {
       const categoriasSistema = [
         ...CATEGORIAS_PLACEHOLDERS_COMUNS,
         { id: 'cat-lacres', chave: 'Lacres', label: 'Lacres', descricao: 'Lacres de entrada e saída', cor: 'emerald', icone: 'ShieldCheck', is_sistema: 1, ordem: 3 },
-        { id: 'cat-solicitante', chave: 'Solicitante', label: 'Solicitante', descricao: 'Dados do órgão solicitante', cor: 'orange', icone: 'Building2', is_sistema: 1, ordem: 4 },
-        { id: 'cat-local', chave: 'Local', label: 'Local', descricao: 'Dados do local do fato', cor: 'teal', icone: 'MapPin', is_sistema: 1, ordem: 5 },
         { id: 'cat-personalizados', chave: 'Personalizados', label: 'Personalizados', descricao: 'Placeholders personalizados pelo usuário', cor: 'pink', icone: 'Edit', is_sistema: 0, ordem: 7 },
         { id: 'cat-sem-categoria', chave: 'sem_categoria', label: 'Sem Categoria', descricao: 'Placeholders sem categoria definida', cor: 'slate', icone: 'Puzzle', is_sistema: 1, ordem: 999 },
       ];
