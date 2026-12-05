@@ -210,6 +210,6 @@ describe('integridade do schema', () => {
     await fecharBanco()
     expect(await consultarBanco<{ version: number }>(caminhoBanco, 'SELECT version FROM schema_version')).toEqual([{ version: 49 }])
     const snapshots = await fs.readdir(path.join(diretorioBanco, 'backups-migracoes'))
-    expect(snapshots.some(snapshot => snapshot.includes('-v51.db'))).toBe(true)
+    expect(snapshots.some(snapshot => snapshot.includes(`-v${database.CURRENT_SCHEMA_VERSION}.db`))).toBe(true)
   })
 })

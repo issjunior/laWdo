@@ -15,7 +15,8 @@ describe('placeholders comuns no menu de contexto', () => {
     for (const campo of PLACEHOLDERS_COMUNS.filter(item => item.categoria_id === 'cat-rep')) {
       expect(await screen.findByText(`{{${campo.chave}}}`)).toBeInTheDocument()
     }
-    fireEvent.click(screen.getByText('{{solicitante_nome}}'))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Solicitante' }))
+    fireEvent.click(await screen.findByText('{{solicitante_nome}}'))
     expect(inserir).toHaveBeenCalledExactlyOnceWith('template', 'solicitante_nome')
   })
 
@@ -29,7 +30,7 @@ describe('placeholders comuns no menu de contexto', () => {
     ]} onInsertPlaceholder={vi.fn()}><div>Editor do template</div></PlaceholderContextMenu>)
     fireEvent.contextMenu(screen.getByText('Editor do template'))
     expect(screen.getAllByRole('menuitem', { name: 'REP/Laudo' })).toHaveLength(1)
-    fireEvent.click(screen.getByRole('menuitem', { name: 'REP/Laudo' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Solicitante' }))
     expect(await screen.findAllByText('{{solicitante_nome}}')).toHaveLength(1)
     expect(screen.getByText('Órgão do cadastro')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('menuitem', { name: 'Meus campos' }))
