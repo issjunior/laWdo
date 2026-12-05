@@ -245,6 +245,34 @@ function obterNumeroUnico(referencias: ReferenciaOrigemGdl[]): string {
   return numeros.length === 1 ? numeros[0] : ''
 }
 
+/**
+ * Entre números diferentes, vale o de data mais recente. A comparação exige data em
+ * todas as referências; sem isso, prevalece o tipo preferido, quando houver.
+ */
+function escolherNumero(referencias: ReferenciaOrigemGdl[], tipoPreferido?: string): string {
+  const unico = obterNumeroUnico(referencias)
+  if (unico) return unico
+
+  let candidatas = referencias
+  if (referencias.every(referencia => referencia.dataDocumento)) {
+    const maisRecente = referencias.map(referencia => referencia.dataDocumento ?? '').sort().at(-1)
+    candidatas = referencias.filter(referencia => referencia.dataDocumento === maisRecente)
+    const daData = obterNumeroUnico(candidatas)
+    if (daData) return daData
+  }
+  return obterNumeroUnico(candidatas.filter(referencia => normalizarChave(referencia.tipo) === tipoPreferido))
+}
+
+function avisarMultiplosNumeros(referencias: ReferenciaOrigemGdl[], familia: 'BO' | 'IP', escolhido: string): AvisoImportacao[] {
+  if (referencias.length < 2 || obterNumeroUnico(referencias)) return []
+  return [{
+    codigo: `MULTIPLOS_NUMEROS_${familia}`,
+    mensagem: escolhido
+      ? `O GDL retornou mais de um número de ${familia}; foi preenchido ${escolhido}. Confira antes de salvar.`
+      : `O GDL retornou mais de um número de ${familia}; selecione manualmente o número aplicável.`,
+  }]
+}
+
 function extrairDadosInvestigacao(rep: GdlRepValidada): DadosInvestigacaoGdl {
   return {
     envolvidos: extrairNomesEnvolvidos(rep),
@@ -317,6 +345,8 @@ export function montarImportacaoBalistica<T extends PecaBalistica, TCodigo exten
   const dataExecucaoLaudo = extrairDataExecucaoLaudo(rep)
   const { envolvidos, boletinsOcorrencia, inqueritosPoliciais } = dadosInvestigacao
   const origemInicial = selecionarOrigemInicial(dadosSolicitacao.origensDisponiveis)
+  const numeroBo = escolherNumero(boletinsOcorrencia, 'bo')
+  const numeroIp = escolherNumero(inqueritosPoliciais)
   return {
     codigoExame,
     camposGerais: {
@@ -326,8 +356,8 @@ export function montarImportacaoBalistica<T extends PecaBalistica, TCodigo exten
       data_documento: origemInicial?.dataDocumento ?? '',
       ...(rep.quesitoAberto ? { observacoes: rep.quesitoAberto } : {}),
       [`${prefixo}_local_cidade`]: rep.origens[0]?.cidade ?? '',
-      [`${prefixo}_numero_bo`]: obterNumeroUnico(boletinsOcorrencia),
-      [`${prefixo}_numero_ip`]: obterNumeroUnico(inqueritosPoliciais),
+      [`${prefixo}_numero_bo`]: numeroBo,
+      [`${prefixo}_numero_ip`]: numeroIp,
       [`${prefixo}_solicitante_nome`]: dadosSolicitacao.orgao,
       ...Object.fromEntries(envolvidos.slice(0, 10).flatMap((envolvido, indice) => {
         const { qualificacao, nome } = separarEnvolvido(envolvido)
@@ -347,8 +377,8 @@ export function montarImportacaoBalistica<T extends PecaBalistica, TCodigo exten
       ...avisosPecas,
       ...(envolvidos.length > 10 ? [{ codigo: 'LIMITE_ENVOLVIDOS_EXCEDIDO', mensagem: 'O GDL retornou mais de 10 envolvidos; somente os 10 primeiros foram preenchidos.' }] : []),
       ...(envolvidos.length === 0 ? [{ codigo: 'ENVOLVIDOS_NAO_RETORNADOS', mensagem: 'A API do GDL não retornou nomes de envolvidos reconhecíveis nesta consulta.' }] : []),
-      ...(boletinsOcorrencia.length > 1 && !obterNumeroUnico(boletinsOcorrencia) ? [{ codigo: 'MULTIPLOS_NUMEROS_BO', mensagem: 'O GDL retornou mais de um número de BO; selecione manualmente o número aplicável.' }] : []),
-      ...(inqueritosPoliciais.length > 1 && !obterNumeroUnico(inqueritosPoliciais) ? [{ codigo: 'MULTIPLOS_NUMEROS_IP', mensagem: 'O GDL retornou mais de um número de IP; selecione manualmente o número aplicável.' }] : []),
+      ...avisarMultiplosNumeros(boletinsOcorrencia, 'BO', numeroBo),
+      ...avisarMultiplosNumeros(inqueritosPoliciais, 'IP', numeroIp),
     ],
   }
 }

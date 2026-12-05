@@ -1,5 +1,5 @@
 import type { UseFormReturn } from 'react-hook-form';
-import type { PecaB602 } from '@shared/types/b602-gdl.types';
+import type { DadosInvestigacaoGdl, PecaB602 } from '@shared/types/b602-gdl.types';
 import type { DadosB601 } from '@shared/types/b601.types';
 import type { DadosI801 } from '@shared/types/i801.types';
 
@@ -75,6 +75,8 @@ export interface ExamSectionProps {
   onPecasB602Change?: (pecas: PecaB602[]) => void;
   onRevisarPecasGdl?: () => void;
   camposPreenchidosGdl?: ReadonlySet<string>;
+  /** Origens de BO e IP devolvidas pelo GDL para esta REP. */
+  investigacaoGdl?: DadosInvestigacaoGdl;
 }
 
 export interface ExamSection {

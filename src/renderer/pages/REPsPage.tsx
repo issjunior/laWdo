@@ -717,19 +717,19 @@ export const REPsPage: React.FC = () => {
     }
     if (sections.includes('dados_investigacao')) {
       if (!data.b602_envolvidos_0?.trim()) {
-        ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Pelo menos um envolvido é obrigatório para B-602', path: ['b602_envolvidos_0'] });
+        ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Informe ao menos um envolvido', path: ['b602_envolvidos_0'] });
       }
       if (!data.b602_data_ocorrencia?.trim()) {
-        ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Data da ocorrência é obrigatória para B-602', path: ['b602_data_ocorrencia'] });
+        ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Informe a data', path: ['b602_data_ocorrencia'] });
       }
       if (!data.b602_local_cidade?.trim()) {
-        ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Cidade é obrigatória para B-602', path: ['b602_local_cidade'] });
+        ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Informe a cidade', path: ['b602_local_cidade'] });
       }
       if (!data.b602_local_uf?.trim()) {
-        ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'UF é obrigatória para B-602', path: ['b602_local_uf'] });
+        ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Obrigatória', path: ['b602_local_uf'] });
       }
       if (!data.b602_numero_bo?.trim() && !data.b602_numero_ip?.trim()) {
-        ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Preencha o Nº do BO ou Nº do IP (B-602 exige ao menos um)', path: ['b602_numero_bo'] });
+        ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Informe o Nº do BO ou do IP', path: ['b602_numero_bo'] });
       }
     }
   }), []);
@@ -1615,6 +1615,8 @@ export const REPsPage: React.FC = () => {
     }
     const avisosImportacao = resultado.avisos
       .filter(aviso => aviso.codigo !== 'FUNCIONAMENTO_NAO_TESTADO_PADRAO')
+      // Já exibido na consulta; no formulário o seletor mostra as origens.
+      .filter(aviso => !aviso.codigo.startsWith('MULTIPLOS_NUMEROS_'))
       .filter(aviso => !(resultado.codigoExame === 'B-601' && aviso.codigo === 'CAMPOS_B601_PARA_REVISAO'))
       .map(aviso => aviso.mensagem);
     if (avisosImportacao.length > 0) {
@@ -2438,6 +2440,7 @@ export const REPsPage: React.FC = () => {
                           onEdicaoPecaB601Change={alterarEdicaoPecaB601}
                           onRevisarPecasGdl={() => setGdlPecasModalOpen(true)}
                           camposPreenchidosGdl={camposPreenchidosGdl}
+                          investigacaoGdl={metadadosIntegracaoGdl?.dadosInvestigacao}
                         />
                       </RepStepSection>
                     ))}
