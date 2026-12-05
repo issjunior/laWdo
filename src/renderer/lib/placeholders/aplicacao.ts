@@ -61,12 +61,26 @@ function substituirAncora(ancora: Element, fragmento: DocumentFragment): void {
 /**
  * Substitui as âncoras e as referências soltas em uma passada sobre os nós originais:
  * o que foi inserido nunca é varrido de novo.
+ *
+ * `fixos` (dados do perito gravados no laudo) prevalece sobre o mapa, entra como
+ * texto e, vazio, sai vazio em vez de campo pendente.
  */
-export function aplicarMapaNoDocumento(doc: Document, mapa: MapaPlaceholdersResolvidos): void {
+export function aplicarMapaNoDocumento(
+  doc: Document,
+  mapa: MapaPlaceholdersResolvidos,
+  fixos: Record<string, string> = {},
+): void {
+  const fixo = (chave: string) => Object.hasOwn(fixos, chave) ? doc.createTextNode(fixos[chave]) : undefined;
   const consultar = criarConsultaPorChave(mapa);
   const textos = listarNosTexto(doc.body);
 
   doc.querySelectorAll('span[data-placeholder]').forEach(ancora => {
+    const chave = lerReferencia(ancora.getAttribute('data-placeholder'));
+    const textoFixo = chave ? fixo(chave) : undefined;
+    if (textoFixo) {
+      ancora.replaceWith(textoFixo);
+      return;
+    }
     const personalizado = ancora.getAttribute('data-placeholder-personalizado-html');
     if (personalizado) {
       try {
@@ -77,7 +91,6 @@ export function aplicarMapaNoDocumento(doc: Document, mapa: MapaPlaceholdersReso
         return;
       } catch { /* valor inválido volta à resolução da REP */ }
     }
-    const chave = lerReferencia(ancora.getAttribute('data-placeholder'));
     if (!chave) return;
     const resolvido = consultar(chave);
     const definicao = obterDefinicao(chave);
@@ -92,9 +105,15 @@ export function aplicarMapaNoDocumento(doc: Document, mapa: MapaPlaceholdersReso
     // Nós de âncoras já substituídas saíram do documento.
     if (!no.isConnected) continue;
     const segmentos = segmentarReferencias(no.data);
-    if (!segmentos.some(segmento => segmento.tipo === 'referencia' && consultar(segmento.chave))) continue;
+    if (!segmentos.some(segmento => segmento.tipo === 'referencia'
+      && (Object.hasOwn(fixos, segmento.chave) || consultar(segmento.chave)))) continue;
     const fragmento = doc.createDocumentFragment();
     for (const segmento of segmentos) {
+      const textoFixo = segmento.tipo === 'referencia' ? fixo(segmento.chave) : undefined;
+      if (textoFixo) {
+        fragmento.append(textoFixo);
+        continue;
+      }
       const resolvido = segmento.tipo === 'referencia' ? consultar(segmento.chave) : undefined;
       if (resolvido) fragmento.append(criarFragmentoValor(doc, resolvido));
       else fragmento.append(doc.createTextNode(segmento.tipo === 'texto' ? segmento.valor : segmento.original));

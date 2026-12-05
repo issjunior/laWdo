@@ -637,7 +637,7 @@ export function limparIndicadoresCondicionais(html: string): string {
   return result;
 }
 
-export function resolverPlaceholdersExportacao(html: string, ctx: ExportacaoContext): string {
+export function resolverPlaceholdersExportacao(html: string, ctx: ExportacaoContext, fixos?: Record<string, string>): string {
   const mapa = construirMapaPlaceholdersResolvidos(ctx);
   const chaves = Object.keys(mapa);
 
@@ -665,7 +665,7 @@ export function resolverPlaceholdersExportacao(html: string, ctx: ExportacaoCont
       campo.removeAttribute('data-placeholder-personalizado-html');
       campo.removeAttribute('aria-label');
     });
-    aplicarMapaNoDocumento(doc, mapa);
+    aplicarMapaNoDocumento(doc, mapa, fixos);
     const resultado = doc.body.innerHTML;
 
     doc.body.innerHTML = limparIndicadoresCondicionais(preencherBlocosPericiaisVazios(resultado));

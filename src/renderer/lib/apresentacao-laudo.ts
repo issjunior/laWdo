@@ -5,6 +5,7 @@ import {
 import { obterFormasPerito } from '@shared/utils/perito-tratamento';
 import { normalizarRotuloCabecalho } from '@shared/configuracoes/cabecalhos-padrao';
 import { lerUsuarioSessao } from './usuario-sessao';
+import { resolverPlaceholdersExportacao, type ExportacaoContext } from './exportacao-placeholders';
 
 async function obterTextoConfiguracao(chave: string): Promise<string | null> {
   const resposta = await window.ipcAPI.configuracao.obter(chave);
@@ -35,24 +36,13 @@ export async function carregarApresentacaoPadrao(): Promise<ApresentacaoLaudo> {
   };
 }
 
-export function resolverDadosPerito(html: string, valores: Record<string, string>): string {
-  const documento = new DOMParser().parseFromString(html, 'text/html');
-  documento.querySelectorAll('[data-placeholder]').forEach(elemento => {
-    const chave = elemento.getAttribute('data-placeholder')?.match(/^\{\{(.+)\}\}$/)?.[1];
-    if (chave && Object.hasOwn(valores, chave)) elemento.replaceWith(documento.createTextNode(valores[chave]));
-  });
-  const textos: Node[] = [];
-  const caminhador = documento.createTreeWalker(documento.body, NodeFilter.SHOW_TEXT);
-  while (caminhador.nextNode()) textos.push(caminhador.currentNode);
-  textos.forEach(no => {
-    no.textContent = no.textContent?.replace(/\{\{([^{}]+)\}\}/g, (original: string, chave: string) => Object.hasOwn(valores, chave) ? valores[chave] : original) ?? '';
-  });
-  return documento.body.innerHTML;
-}
-
-export function montarFechamentoHtml(fechamento: FechamentoLaudo, perito: Record<string, string>): string {
+export function montarFechamentoHtml(
+  fechamento: FechamentoLaudo,
+  perito: Record<string, string>,
+  contexto: ExportacaoContext = { repData: {} },
+): string {
   if (!fechamento.habilitado) return '';
-  const conteudo = resolverDadosPerito(fechamento.conteudo, perito);
+  const conteudo = resolverPlaceholdersExportacao(fechamento.conteudo, contexto, perito);
   const documento = new DOMParser().parseFromString(conteudo, 'text/html');
   if (!documento.body.textContent?.trim() && !documento.body.querySelector('img,table')) return '';
   return `<div data-laudo-fechamento="true" data-espacamento-antes-pt="${fechamento.espacamentoAntesPt}" style="break-inside:avoid;page-break-inside:avoid;padding-top:${fechamento.espacamentoAntesPt}pt;">${conteudo}</div>`;

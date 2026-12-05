@@ -1,5 +1,5 @@
 import { lerApresentacaoLaudo } from '@shared/configuracoes/apresentacao-laudo';
-import { carregarApresentacaoPadrao, montarFechamentoHtml, resolverDadosPerito } from './apresentacao-laudo';
+import { carregarApresentacaoPadrao, montarFechamentoHtml } from './apresentacao-laudo';
 import { construirMapaPlaceholdersResolvidos, resolverPlaceholdersExportacao, type ExportacaoContext } from './exportacao-placeholders';
 import { valorComoHtml } from './placeholders/aplicacao';
 import { escaparHtml } from '@shared/placeholders/escape';
@@ -90,12 +90,12 @@ export async function buildPdfHeaderConfig(opts: PdfHeaderOptions = {}): Promise
       ...Object.entries(construirMapaPlaceholdersResolvidos(contexto)).map(([chave, resolvido]) => [chave, valorComoHtml(resolvido)]),
       ...Object.entries(textos).map(([chave, valor]) => [chave, escaparHtml(valor)]),
     ]);
-    const primeiraPagina = apresentacao.cabecalho.primeiraPaginaHabilitada ? resolverDadosPerito(apresentacao.cabecalho.primeiraPagina, apresentacao.perito) : '';
-    const todasPaginas = apresentacao.cabecalho.todasPaginasHabilitadas ? resolverDadosPerito(apresentacao.cabecalho.todasPaginas, apresentacao.perito) : '';
+    const { cabecalho, perito } = apresentacao;
     return {
-      headerTemplate: buildHeaderTemplate(todasPaginas, replacements).html,
-      cabecalhoPrimeiraPagina: resolverPlaceholdersExportacao(primeiraPagina, contexto),
-      fechamentoHtml: resolverPlaceholdersExportacao(montarFechamentoHtml(apresentacao.fechamento, apresentacao.perito), contexto),
+      // `replacements` já dá precedência ao perito do laudo.
+      headerTemplate: buildHeaderTemplate(cabecalho.todasPaginasHabilitadas ? cabecalho.todasPaginas : '', replacements).html,
+      cabecalhoPrimeiraPagina: resolverPlaceholdersExportacao(cabecalho.primeiraPaginaHabilitada ? cabecalho.primeiraPagina : '', contexto, perito),
+      fechamentoHtml: montarFechamentoHtml(apresentacao.fechamento, perito, contexto),
     };
   } catch (erro: unknown) {
     if (opts.estrito) throw new ErroCabecalhoPdf();
