@@ -2,12 +2,19 @@ import { ipcMain } from 'electron';
 import { logInfo, logError } from '../../utils/logger.js';
 import { auditDelete } from '../../services/audit-log.service.js';
 import { categoriaService } from '../../services/categoria-placeholder.service.js';
-import { sanitizeInput } from '../../security/index.js';
 import type { CategoriaPlaceholderRow } from '../../services/categoria-placeholder.service.js';
 
 // Cores permitidas do Tailwind
 const ALLOWED_COLORS = ['slate', 'red', 'orange', 'amber', 'emerald', 'teal', 'blue', 'indigo', 'violet', 'fuchsia', 'pink', 'rose'];
 type CategoriaPayload = Partial<Omit<CategoriaPlaceholderRow, 'id' | 'created_at' | 'updated_at'>>;
+
+const LIMITE_TEXTO = 1000;
+const TEXTO_INVALIDO = 'Chave, nome, descrição e ícone precisam ser texto.';
+
+/** Os textos são gravados como digitados: o escape acontece na saída, nunca na gravação. */
+function textosValidos(data: CategoriaPayload): boolean {
+  return [data.chave, data.label, data.descricao, data.icone].every(campo => campo == null || typeof campo === 'string');
+}
 
 export const registerCategoriaHandlers = (): void => {
   logInfo('Registrando handlers de categoria de placeholder...');
@@ -43,14 +50,14 @@ export const registerCategoriaHandlers = (): void => {
         return { success: false, error: 'Label da categoria é obrigatório.' };
       }
 
-      const cor = data.cor && ALLOWED_COLORS.includes(data.cor) ? data.cor : 'slate';
+      if (!textosValidos(data)) return { success: false, error: TEXTO_INVALIDO };
 
       const createData = {
-        chave: sanitizeInput(data.chave.trim()),
-        label: sanitizeInput(data.label.trim()),
-        descricao: data.descricao ? sanitizeInput(data.descricao) : null,
-        cor: sanitizeInput(cor),
-        icone: data.icone ? sanitizeInput(data.icone) : 'Tag',
+        chave: data.chave.trim().slice(0, LIMITE_TEXTO),
+        label: data.label.trim().slice(0, LIMITE_TEXTO),
+        descricao: data.descricao ? data.descricao.slice(0, LIMITE_TEXTO) : null,
+        cor: data.cor && ALLOWED_COLORS.includes(data.cor) ? data.cor : 'slate',
+        icone: data.icone || 'Tag',
         parent_id: data.parent_id || null,
         is_sistema: 0,
         ordem: typeof data.ordem === 'number' ? data.ordem : 99,
@@ -71,16 +78,20 @@ export const registerCategoriaHandlers = (): void => {
   ipcMain.handle('categoria:update', async (_event, id: string, data: CategoriaPayload) => {
     try {
       if (!id || typeof id !== 'string') return { success: false, error: 'ID inválido' };
-      
+      if (!textosValidos(data)) return { success: false, error: TEXTO_INVALIDO };
+
       const updateData: CategoriaPayload = {};
-      
-      if (data.chave !== undefined) updateData.chave = sanitizeInput(data.chave);
-      if (data.label !== undefined) updateData.label = sanitizeInput(data.label);
-      if (data.descricao !== undefined) updateData.descricao = data.descricao ? sanitizeInput(data.descricao) : null;
-      if (data.cor !== undefined) {
-        updateData.cor = typeof data.cor === 'string' && ALLOWED_COLORS.includes(data.cor) ? sanitizeInput(data.cor) : 'slate';
+
+      if (data.chave !== undefined) updateData.chave = data.chave?.trim().slice(0, LIMITE_TEXTO);
+      if (data.label !== undefined) updateData.label = data.label?.trim().slice(0, LIMITE_TEXTO);
+      if (updateData.chave === '' || updateData.label === '') {
+        return { success: false, error: 'Chave e label da categoria não podem ficar vazios.' };
       }
-      if (data.icone !== undefined) updateData.icone = data.icone ? sanitizeInput(data.icone) : 'Tag';
+      if (data.descricao !== undefined) updateData.descricao = data.descricao ? data.descricao.slice(0, LIMITE_TEXTO) : null;
+      if (data.cor !== undefined) {
+        updateData.cor = typeof data.cor === 'string' && ALLOWED_COLORS.includes(data.cor) ? data.cor : 'slate';
+      }
+      if (data.icone !== undefined) updateData.icone = data.icone || 'Tag';
       if (data.ordem !== undefined && typeof data.ordem === 'number') updateData.ordem = data.ordem;
       if (data.parent_id !== undefined) updateData.parent_id = data.parent_id || null;
 

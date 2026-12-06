@@ -147,6 +147,16 @@ describe('placeholders: persistência sem perda de dados', () => {
     expect((await invocar('categoria:delete', 'cat-personalizados')).success).toBe(false)
   })
 
+  it('grava os textos da categoria como digitados e recusa nome vazio', async () => {
+    const textos = { label: 'Medidas < 5 > 2', descricao: 'data: <b>x</b> javascript:' }
+    const criada = await invocar('categoria:create', { chave: 'MEDIDAS', ...textos })
+    expect(criada.data).toMatchObject(textos)
+
+    const editada = await invocar('categoria:update', criada.data!.id, { label: ' <novo> ', descricao: textos.descricao })
+    expect(editada.data).toMatchObject({ label: '<novo>', descricao: textos.descricao })
+    expect((await invocar('categoria:update', criada.data!.id, { label: '   ' })).success).toBe(false)
+  })
+
   it('não tem o limite de paginação nas categorias', async () => {
     for (let n = 0; n < 101; n++) {
       await executar('INSERT INTO categorias_placeholders (id, chave, label) VALUES (?, ?, ?)', [`m${n}`, `m${n}`, `Muitas ${n}`])
