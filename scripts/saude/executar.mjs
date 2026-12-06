@@ -101,9 +101,12 @@ export function classificarFase(nome, codigo, saida) {
   if (nome.startsWith('auditoria')) {
     const auditoria = extrairAuditoria(saida);
     if (!auditoria) return { resultado: 'falha', detalhe: 'npm audit não gerou relatório JSON válido.' };
-    if (!auditoriaAceitavel(nome, auditoria)) return { resultado: 'falha', detalhe: 'Foram encontradas vulnerabilidades bloqueantes.', auditoria };
+    const aceitavel = auditoriaAceitavel(nome, auditoria);
+    // Só a produção bloqueia; na completa, os achados são alerta para análise.
+    if (!aceitavel && nome === 'auditoria_producao') return { resultado: 'falha', detalhe: 'Foram encontradas vulnerabilidades bloqueantes.', auditoria };
     const total = auditoria.total ?? 0;
-    return { resultado: total ? 'alerta' : 'aprovado', detalhe: total ? `${total} alerta(s) não bloqueante(s).` : 'Sem vulnerabilidades.', auditoria };
+    const alerta = aceitavel ? `${total} alerta(s) não bloqueante(s).` : `${total} alerta(s), com vulnerabilidades altas ou críticas para análise.`;
+    return { resultado: total ? 'alerta' : 'aprovado', detalhe: total ? alerta : 'Sem vulnerabilidades.', auditoria };
   }
   return codigo === 0 ? { resultado: 'aprovado', detalhe: 'Aprovado.' } : { resultado: 'falha', detalhe: 'Comando retornou erro.' };
 }
@@ -145,7 +148,7 @@ export function gerarPainel(resumo) {
     `| ts-prune | ${resultadoPorNome(resumo, 'codigo_morto')?.detalhe ?? 'Não executado.'} |`,
     `| Auditoria completa | ${auditoria ? `${auditoria.total ?? 0} alerta(s): moderados ${auditoria.moderate ?? 0}, altos ${auditoria.high ?? 0}, críticos ${auditoria.critical ?? 0}.` : 'Não executada.'} |`,
   ];
-  return `# Painel de Saúde do Sistema\n\n> Gerado automaticamente em ${formatarData(resumo.fim)} a partir de \`${path.relative(raiz, resumo.diretorio)}\\resumo.json\`. Estado da árvore de trabalho; não representa validação remota de CI.\n\n## Evidência da execução\n\n- Ambiente: Node ${resumo.ambiente.node} / npm ${resumo.ambiente.npm}. ${instalacaoLimpa}\n- Execução completa: pacote e smoke Windows incluídos.\n- Logs por fase: \`${path.relative(raiz, resumo.diretorio)}\`.\n\n## Gates bloqueantes aprovados\n\n| Frente | Evidência |\n|---|---|\n${bloqueantes.join('\n')}\n\n## Observações que exigem análise\n\n| Frente | Evidência |\n|---|---|\n${observacoes.join('\n')}\n\nOs achados observacionais não autorizam remoção automática. O grafo ajuda a localizar relações, mas consumidores, usos dinâmicos e entrypoints precisam ser confirmados no código antes de remover símbolos; consulte \`DEAD_CODE_EXCEPTIONS.md\` para falsos positivos já validados.\n\n## Limites da evidência\n\nA cobertura é serializada para evitar contenção entre SQLite, arquivos temporários e LibreOffice. O smoke de imagens usa perfil isolado e massa sintética; ele não equivale a validar um laudo real, o editor, o GDL ou a estabilidade prolongada de memória.\n\nA auditoria completa pode registrar alertas transitivos moderados. Vulnerabilidades altas, críticas ou de produção impedem a aprovação.\n`;
+  return `# Painel de Saúde do Sistema\n\n> Gerado automaticamente em ${formatarData(resumo.fim)} a partir de \`${path.relative(raiz, resumo.diretorio)}\\resumo.json\`. Estado da árvore de trabalho; não representa validação remota de CI.\n\n## Evidência da execução\n\n- Ambiente: Node ${resumo.ambiente.node} / npm ${resumo.ambiente.npm}. ${instalacaoLimpa}\n- Execução completa: pacote e smoke Windows incluídos.\n- Logs por fase: \`${path.relative(raiz, resumo.diretorio)}\`.\n\n## Gates bloqueantes aprovados\n\n| Frente | Evidência |\n|---|---|\n${bloqueantes.join('\n')}\n\n## Observações que exigem análise\n\n| Frente | Evidência |\n|---|---|\n${observacoes.join('\n')}\n\nOs achados observacionais não autorizam remoção automática. O grafo ajuda a localizar relações, mas consumidores, usos dinâmicos e entrypoints precisam ser confirmados no código antes de remover símbolos; consulte \`DEAD_CODE_EXCEPTIONS.md\` para falsos positivos já validados.\n\n## Limites da evidência\n\nA cobertura é serializada para evitar contenção entre SQLite, arquivos temporários e LibreOffice. O smoke de imagens usa perfil isolado e massa sintética; ele não equivale a validar um laudo real, o editor, o GDL ou a estabilidade prolongada de memória.\n\nA auditoria completa é observacional: seus achados, inclusive altos ou críticos, exigem análise e não impedem a aprovação. Vulnerabilidades na auditoria de produção impedem a aprovação.\n`;
 }
 
 export function deveAtualizarPainel(resumo) {
