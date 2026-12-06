@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { MetadadosIntegracaoGdl, PecaB602 } from '../../shared/types/b602-gdl.types'
 import type { REPFormData } from '../../renderer/components/rep/exam-fields/types'
-import { b602Service } from '../../renderer/components/rep/exam-fields/services/b602.service'
+import { b602Service, getGroupCount } from '../../renderer/components/rep/exam-fields/services/b602.service'
 import {
   deserializeCamposEspecificos,
   serializeCamposEspecificos,
@@ -107,5 +107,22 @@ describe('b602Service', () => {
     expect(deserializeCamposEspecificos('B-602', serializado)).toMatchObject({
       b602_solicitante_nome: 'UNIDADE POLICIAL TESTE',
     })
+  })
+})
+
+describe('contagem de armas no menu B-602', () => {
+  const arma = (idLocal: string, tipoCodigo: string, tipoPeca: string) => ({
+    idLocal, origem: 'gdl', alteradaLocalmente: false, tipoCodigo, tipoPeca,
+    comuns: { quantidade: 1 }, personalizados: {}, extrasGdl: {},
+  })
+
+  it('conta as armas de b602.pecas, formato gravado pelo cadastro atual', () => {
+    const dados = { pecas: [arma('1', '104', 'PISTOLA(S)'), arma('2', '17', 'CARTUCHO(S)'), arma('3', '104', 'PISTOLA(S)')] }
+    expect(getGroupCount('b602_arma_', dados)).toBe(2)
+  })
+
+  it('continua contando a lista antiga quando não há pecas', () => {
+    expect(getGroupCount('b602_arma_', { armas: [{ tipo: 'Pistola' }] })).toBe(1)
+    expect(getGroupCount('b602_arma_', undefined)).toBe(0)
   })
 })

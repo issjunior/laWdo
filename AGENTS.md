@@ -126,6 +126,7 @@ Centralize uma preocupação transversal quando ela aparecer em duas ou mais fea
 | importação GDL por exame | `gdl-adaptadores.service.ts`, `gdl-atualizacao-adaptadores.service.ts` |
 | campos por exame | registros em `components/rep/exam-fields/index.ts` |
 | domínios e catálogos | `src/shared/catalogos/` |
+| placeholders | `src/shared/placeholders/registro.ts` e `referencia.ts` |
 
 Não crie abstração ou arquivo apenas por simetria.
 

@@ -30,7 +30,7 @@ A normalização anterior ao salvamento remove apenas atributos transitórios de
 | `campos-reservados.ts` e `EditorCampoLaudo.tsx` | identificam a ocorrência, normalizam o HTML permitido e mantêm o valor inicial estável |
 | `LaudosPage.tsx` | diálogo shadcn, referência temporária ao campo, undo e sincronização do HTML |
 | `utils.ts` | conversão textual e limpeza transitória antes do salvamento |
-| `exportacao-placeholders.ts` | criação de `XXX` para valores e blocos pendentes |
+| `shared/placeholders/valores.ts`, `aplicacao.ts` e `exportacao-placeholders.ts` | criação de `XXX` para valores e blocos pendentes |
 | exportadores PDF/ODT | preservação do estilo e largura das tabelas |
 
 A diferença entre `XXX` autoral e `XXX` derivado precisa ser preservada para que a limpeza de visualização não apague conteúdo do perito. Uma substituição manual deliberadamente elimina essa diferença apenas para a ocorrência preenchida.

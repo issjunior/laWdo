@@ -17,9 +17,9 @@ Este arquivo é atualizado a cada etapa concluída, decisão tomada ou informaç
 | Fase 1 | Concluída e commitada; B-601 sem peças aceito sem teste no app |
 | Fase 2 | Concluída, validada no app e commitada |
 | Fase 3a | Concluída, dada como validada no app e commitada |
-| Fase 3b | Concluída e commitada; validada por testes automatizados, não no app |
-| Fase 4 | Concluída e commitada; validada por testes automatizados, não no app |
-| Fase 5 | Não iniciada |
+| Fase 3b | Concluída e commitada; validação por testes aceita pelo usuário |
+| Fase 4 | Concluída e commitada; validação por testes aceita pelo usuário |
+| Fase 5 | Concluída, com os testes de regressão; validação por testes aceita pelo usuário; commitada |
 
 ### Decisões da implementação
 - **2026-12-05:** todas as alterações pendentes foram commitadas por feature em `feature/retencao-instaladores-release`, inclusive as de placeholders. Substitui a separação prévia descrita em "Estado da branch".
@@ -70,8 +70,22 @@ Este arquivo é atualizado a cada etapa concluída, decisão tomada ou informaç
 - **2026-12-05 (Fase 4), listagem:** `placeholder:findAll` devolve os personalizados e, depois, as definições de sistema (`PLACEHOLDERS_LISTADOS`, ID `sistema:<chave>`), o mesmo conjunto que era semeado.
 - **2026-12-05 (Fase 4), somente leitura:** placeholders e categorias de sistema não podem mais ser editados; antes, cor e ícone eram sobrescritos na abertura seguinte da página. `cat-personalizados` não pode ser excluída e só é criada se faltar.
 - **2026-12-05 (Fase 4), seeds:** o seed do schema inicial e a migration v16 foram removidos; a v15 usa as mesmas âncoras (`CATEGORIAS_ANCORA`). O bloco da v52 foi absorvido pela v53.
+- **2026-12-05 (Fase 5), especialidade, decisão do usuário:** `perito_especialidade` saiu do menu e da página; continua reconhecida e reservada.
+- **2026-12-05 (Fase 5), autoridade, decisão do usuário:** o fallback da autoridade do GDL passou ao núcleo e vale para todas as naturezas.
+- **2026-12-05 (Fase 5), testes:** o usuário autorizou criar os necessários, priorizando eficácia e desempenho, sem volume por volume.
 
 ### Histórico
+**2026-12-05: commit e envio da Fase 5**
+- A pedido do usuário: a correção das categorias e a Fase 5 em commits separados, enviados para `origin`. Sem PR.
+**2026-12-05: texto das categorias**
+- Fora do plano, a pedido do usuário: `categoria:create` e `categoria:update` gravam chave, nome, descrição e ícone como digitados, sem `sanitizeInput`; recusam valor que não seja texto e nome ou chave vazios, e limitam o tamanho a 1000.
+- Teste em `placeholders-gravacao.integration.test.ts`. `categoria_placeholder.md` descreve a regra. Commitado à parte.
+**2026-12-05: Fase 5 e pendências**
+- Spec nova `05 placeholder/registro_central.md`; atualizadas as demais da Fase 5, a integração B-602 (BO/IP), o fluxo de desenvolvimento (saúde), o manifesto e o `AGENTS.md`. `novo_layout.md` e `placeholder-pdf-bug.md` marcados como históricos.
+- Testes de regressão: GDL e perito, prévias (ambiente GDL, margens, sessão de templates), contagem de armas, colisão na restauração, escolha e seletor de BO/IP, auditoria no script de saúde e migração desde a v14 (DDL real extraído do histórico do git).
+- **Falha encontrada nos testes:** o golden nunca cobriu o perito, porque o `sessionStorage` dos testes é um mock. Corrigido; a diferença no golden é só de dados do perito.
+- A migração desde a v14 não revelou defeito.
+- `type-check`, `lint`, `npm test` (2190 passam, 1 pulado), `test:saude`, `build` e `smoke:schema` (versão 53) sem falhas. **Não validado no Electron.**
 **2026-12-05: Fase 4**
 - Removidos `seedSistema`, `migrateSistema` e seus canais IPC; abrir a página Placeholders não grava nada.
 - Testes em `placeholders-gravacao.integration.test.ts` (migração a partir da v52, listagem, categorias, paginação) e em `config-backup-regressao.integration.test.ts` (backup antigo).
@@ -158,27 +172,11 @@ Este arquivo é atualizado a cada etapa concluída, decisão tomada ou informaç
 - Branch enviada para `origin`, sem PR. Ela inclui os commits da retenção que não estavam no remoto.
 
 ### Pontos em aberto
-- Categoria de sistema nova (nova natureza) exige migration que chame `garantirCategoriasAncora`; registrar em `nova_natureza_exame.md` na Fase 5.
-- A v53 renomeia personalizado com chave canônica; referências salvas a essa chave passam a seguir o valor do sistema, que pode ficar pendente em chaves condicionais (numeração, exame).
-- Descrição editada pelo usuário em linha de sistema sem valor é descartada pela v53.
-- `cat-lacres` continua como âncora, mesmo sem placeholders de sistema.
-- A cópia do banco migrado para a v53 não abre em versões anteriores do app (inclusive a retenção, v52).
-- Faltam testes de regressão das correções de divergência (ambiente GDL, margens, sessão da prévia de templates e perito); incluir antes do PR.
-- `perito_especialidade` não tem origem: a tabela `users` não tem o campo, então sai sempre vazio. Falta decidir entre criar o campo (migration) ou retirar o placeholder.
-- O fallback da autoridade do GDL continua só no B-602.
-- Faltam testes de regressão da ordem do solicitante e da contagem de armas no menu; incluir antes do PR.
-- As specs ainda citam `exportacao-placeholders.ts` como local da resolução (`exportar_laudo.md`, `b601.md`, `padrao_elaboracao.md`) e `numero-extenso.ts` sem o novo caminho; atualizar na Fase 5.
-- Fora do plano, na mesma branch (2026-12-05): `Nº BO` e `Nº IP` viraram seletor das origens do GDL (`exam-fields/numero-origem-select.tsx`), com preenchimento manual; sem origens, continuam campo de texto. Vale para B-601 e B-602. Falta teste de regressão e spec antes do PR.
-- Ajuste pedido após teste no app (2026-12-05): o aviso de mais de um número de BO/IP deixou de aparecer em verde no formulário (continua na consulta GDL); erros de Dados da Investigação ficaram curtos, em uma linha, com borda vermelha e rótulos alinhados ao topo. Seletor e visual validados pelo usuário no app.
-- Fora do plano, na mesma branch (2026-12-05): a importação do GDL passou a escolher o número de BO/IP quando há mais de um (data mais recente, comparada só quando todos têm data; sem isso, o tipo `BO`; IP sem data continua manual). Falta teste de regressão e atualizar a seção 3.2.2 de `spec/02 rep/b602/integracao_b602_apiGDL.md` antes do PR.
-- Falta teste de regressão permanente para a colisão de chave de sistema na restauração; incluir antes do PR.
-- A saúde completa ainda não passa: a auditoria de produção aponta 3 vulnerabilidades altas (`tar`, via `sqlite3`) e, ao falhar, deixa `pack`, `smoke:imagens` e o diff sem rodar.
-- `fluxo_desenvolvimento.md` (seção "Saúde e código morto") e o painel de saúde ainda dizem que alertas altos ou críticos bloqueiam, sem distinguir a auditoria completa. Atualizar a spec e incluir teste do caso em `executar.test.mjs` antes do PR; o painel se regenera na próxima execução aprovada.
-- Aceito sem validação no app (2026-12-05): o bloco do B-601 sem peças. Na prévia do editor, `b601_tabela_material_*` sem peças agora aparece como bloco, não mais como `<p>` literal.
-- Valores já gravados sem `<`, `>` ou cortados em 1000 caracteres não são recuperáveis.
-- `feature/retencao-instaladores-release` não foi enviada: a local segue 3 commits à frente do remoto.
-- A retenção não tem a correção dos testes e continua com as 3 falhas.
-- A branch do plano contém os commits da retenção; um PR dela para o `main` os inclui enquanto a retenção não for integrada.
+- As Fases 3b, 4 e 5 não foram exercitadas no Electron; o usuário aceitou os testes automatizados como validação.
+- A saúde completa não passa: a auditoria de produção aponta 3 vulnerabilidades altas (`tar`, via `sqlite3`); a correção oferecida pelo `npm audit` rebaixa o `sqlite3` para 5.0.2.
+- Prévia e exportação de `LaudosPage` não têm teste de ambiente GDL; o comportamento é coberto pela prévia do Google Drive.
+- `feature/retencao-instaladores-release` não foi enviada (3 commits à frente do remoto) e continua com as 3 falhas de teste; um PR desta branch para o `main` inclui os commits dela.
+- Limitações aceitas: a v53 renomeia personalizado com chave canônica e descarta descrição editada em linha de sistema sem valor; o banco v53 não abre em versões anteriores; valores antigos já sem `<`, `>` ou cortados não são recuperáveis; `cat-lacres` segue como âncora sem placeholders; bloco do B-601 sem peças aceito sem validação no app.
 
 ## Contexto
 Este trabalho nasceu de dois problemas recentes: a página Placeholders mostrava categorias vazias, e o órgão solicitante era resolvido com o valor errado. Os dois vêm da mesma raiz: não existe uma fonte única de placeholders.

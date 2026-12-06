@@ -96,6 +96,8 @@ export const DEFINICOES_PLACEHOLDERS: readonly DefinicaoPlaceholder[] = [
   ...PLACEHOLDERS_B602.map(item => definirExame('B-602', item.chave, item.descricao, item.rotulo, item.formato)),
   definirExame('I-801', 'i801_tabela_pecas', 'Tabela HTML de todos os itens examinados', 'Tabela de Peças (I-801)', 'html'),
   ...PLACEHOLDERS_ITEM_I801.map(({ campo, label }) => definirExame('I-801', `i801_item_N_${campo}`, `${label} do item I-801 indicado por N`, `${label} do Item (I-801)`)),
+  // Sem campo no cadastro do usuário: não é oferecida, mas conteúdo salvo que a usa continua reconhecido.
+  definir('perito_especialidade', 'Especialidade do perito', 'cat-perito'),
   definir('pagina', 'Número da página', 'cat-datas', { origem: 'pdf' }),
   definir('totalPaginas', 'Total de páginas', 'cat-datas', { origem: 'pdf' }),
 ]

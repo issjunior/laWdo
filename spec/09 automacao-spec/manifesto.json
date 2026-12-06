@@ -108,7 +108,8 @@
         "src/renderer/components/categorias/**",
         "src/renderer/lib/exportacao-placeholders.ts",
         "src/renderer/pages/LaudosPage.tsx",
-        "src/renderer/pages/TemplatesPage.tsx"
+        "src/renderer/pages/TemplatesPage.tsx",
+        "src/shared/placeholders/**"
       ]
     },
     {
@@ -415,7 +416,9 @@
         "src/main/services/pdf-prontidao.service.ts",
         "src/shared/utils/tabelas-balistica-layout.ts",
         "src/renderer/lib/tabelas-balistica-layout.ts",
-        "src/__tests__/main/templates-figuras-padrao.test.ts"
+        "src/__tests__/main/templates-figuras-padrao.test.ts",
+        "src/shared/placeholders/**",
+        "src/renderer/lib/placeholders/**"
       ]
     },
     {
@@ -511,8 +514,9 @@
         "src/renderer/components/editor/PlaceholderContextMenu.tsx",
         "src/renderer/pages/LaudosPage.tsx",
         "src/renderer/pages/TemplatesPage.tsx",
-        "src/renderer/components/rep/exam-fields/placeholders.ts",
-        "src/renderer/lib/menu-preenchimento-b601.ts"
+        "src/renderer/lib/menu-preenchimento-b601.ts",
+        "src/renderer/components/rep/exam-fields/services/b602.service.ts",
+        "src/shared/catalogos/*placeholders*"
       ]
     },
     {
@@ -567,11 +571,11 @@
       "autoAtualizavel": true,
       "descricao": "Ciclo completo dos placeholders atuais.",
       "globsCodigo": [
-        "src/main/services/placeholder.service.ts",
         "src/renderer/components/editor/PlaceholderContextMenu.tsx",
         "src/renderer/pages/LaudosPage.tsx",
         "src/renderer/pages/TemplatesPage.tsx",
-        "src/renderer/lib/exportacao-placeholders.ts"
+        "src/renderer/lib/exportacao-placeholders.ts",
+        "src/shared/placeholders/**"
       ]
     },
     {
@@ -582,7 +586,10 @@
       "globsCodigo": [
         "src/renderer/components/categorias/**",
         "src/renderer/components/placeholders/**",
-        "src/main/services/placeholder.service.ts"
+        "src/main/services/categoria-placeholder.service.ts",
+        "src/main/ipc/handlers/categoria-placeholder.handlers.ts",
+        "src/renderer/pages/PlaceholdersPage.tsx",
+        "src/shared/catalogos/placeholders-comuns.catalogo.ts"
       ]
     },
     {
@@ -609,13 +616,9 @@
     },
     {
       "arquivo": "spec/05 placeholder/novo_layout.md",
-      "tipo": "estado_atual",
-      "autoAtualizavel": true,
-      "descricao": "Layout atual da pagina de placeholders.",
-      "globsCodigo": [
-        "src/renderer/components/categorias/**",
-        "src/renderer/components/placeholders/**"
-      ]
+      "tipo": "historico",
+      "autoAtualizavel": false,
+      "descricao": "Registro historico da migracao do layout da pagina de placeholders."
     },
     {
       "arquivo": "spec/05 placeholder/encapsulamento_placeholder.md",
@@ -1206,6 +1209,21 @@
         "src/renderer/components/rede/**",
         "src/renderer/pages/ProxyRedePage.tsx",
         "src/shared/types/rede.types.ts"
+      ]
+    },
+    {
+      "arquivo": "spec/05 placeholder/registro_central.md",
+      "tipo": "estado_atual",
+      "autoAtualizavel": true,
+      "descricao": "Registro, gramatica, resolucao, sessao, perito e persistencia dos placeholders.",
+      "globsCodigo": [
+        "src/shared/placeholders/**",
+        "src/shared/catalogos/*placeholders*",
+        "src/renderer/lib/placeholders/**",
+        "src/main/database/placeholders.migration.ts",
+        "src/main/services/placeholder.service.ts",
+        "src/main/ipc/handlers/placeholder.handlers.ts",
+        "src/__tests__/**/placeholders-*"
       ]
     }
   ]

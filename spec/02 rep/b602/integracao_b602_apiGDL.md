@@ -261,7 +261,8 @@ As origens do GDL devem passar por uma única classificação normalizada, sem l
 - o tipo exato do GDL é preservado no contrato e exibido na revisão e no formulário, por exemplo `BO/PM`, `BOC`, `IP ONLINE`, `IP/PM` e `IPM/EXÉRCITO`; a correção da apresentação de `IP/PM` está registrada na seção 2.6;
 - o número deve ser composto com o ano da origem quando a API os devolver separadamente, sem duplicar o ano quando já estiver no número;
 - números repetidos sob tipos diferentes da mesma família representam uma única referência e podem preencher automaticamente o campo correspondente;
-- se uma família trouxer números distintos, o laWdo não pode escolher um silenciosamente: deve preservar todas as referências, manter o campo sem preenchimento automático e emitir aviso para seleção manual;
+- se uma família trouxer números distintos, a importação preenche o da data de documento mais recente, comparada somente quando todas as origens têm data; sem isso, ou em caso de empate, prevalece o tipo `BO`. IP não tem tipo preferido. Sem critério, o campo fica vazio. Todas as referências são preservadas e a consulta avisa, informando o número preenchido ou pedindo seleção manual;
+- no formulário, `Nº BO` e `Nº IP` com origens do GDL são um seletor das referências, com **Preenchimento manual**; sem origens, são campo de texto. Abrir o formulário não altera o valor. Vale para B-601 e B-602;
 - tipos fora dessas duas famílias permanecem preservados como origem GDL, mas não preenchem os campos `Nº BO` nem `Nº IP` sem mapeamento semântico específico aprovado. Assim, `INQUÉRITO CIVIL` não é tratado como `IP`.
 
 Essa regra cobre novas variantes criadas pelo GDL sem atualizar uma lista fixa, mas mantém rastreabilidade suficiente para que o usuário confira a nomenclatura oficial recebida.

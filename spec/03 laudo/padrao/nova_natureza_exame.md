@@ -27,7 +27,7 @@ Procedimento único para criar ou estender uma natureza de exame, do GDL ao PDF.
 7. registrar serialização e desserialização;
 8. definir contexto tipado quando houver estado que não cabe em `REPFormData`;
 9. conferir preload, IPC e consumidores do JSON;
-10. adicionar placeholders somente quando existir consumidor atual.
+10. adicionar placeholders somente quando existir consumidor atual, conforme a seção 4.
 
 Padrões visuais e de preenchimento: [Formulários](../../02%20rep/forms_padrao.md) e [Componentes reutilizáveis](../../02%20rep/forms_reutilizaveis.md).
 
@@ -44,6 +44,15 @@ Padrões visuais e de preenchimento: [Formulários](../../02%20rep/forms_padrao.
 
 - Template embarcado em `src/main/templates/integrados/<natureza>/`, registrado em `catalogo.ts`; versão publicada é imutável. Ver [Templates integrados](../templates_integrados.md).
 - Reutilizar figuras, tabelas e regras de impressão compartilhadas.
+
+### Placeholders
+
+Contrato em [Registro central](../../05%20placeholder/registro_central.md).
+
+1. catálogo em `src/shared/catalogos/<natureza>-placeholders.catalogo.ts`, incluído em `shared/placeholders/registro.ts`;
+2. `ResolvedorNatureza` em `shared/placeholders/resolvedores/`, registrado em `naturezas.ts`; regra comum a mais de uma natureza fica no núcleo;
+3. categoria em `CATEGORIAS_PLACEHOLDERS_EXAME` e migration que chame `garantirCategoriasAncora()`;
+4. fixture da natureza em `src/__tests__/fixtures/placeholders/reps.ts` e golden revisado.
 - Seguir o [Padrão de elaboração](padrao_elaboracao.md) e as decisões abaixo.
 
 ### Decisões do editor
@@ -59,6 +68,6 @@ Usar os wrappers de `components/ui/`, Tailwind e os tokens de `globals.css`, con
 
 ## 6. Fechamento antes do PR
 
-- Testes mínimos: normalizador GDL e adaptador (respostas simuladas), serialização e restauração com JSON legado ou inválido, placeholders e template integrado.
+- Testes mínimos: normalizador GDL e adaptador (respostas simuladas), serialização e restauração com JSON legado ou inválido, resolução e golden de placeholders e template integrado.
 - Conferência visual no Electron e no PDF.
 - `/spec`: atualizar a spec do domínio e esta referência quando o procedimento mudar. Justificar exceções ao padrão.

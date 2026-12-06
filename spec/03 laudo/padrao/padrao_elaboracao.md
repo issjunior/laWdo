@@ -29,7 +29,8 @@ Os caminhos abaixo são relativos à raiz do repositório.
 | Materialização de tabelas editadas no laudo | src/renderer/lib/edicao-direta-laudo.ts |
 | Campos e opções dos quadros B-601 | src/shared/catalogos/b601-tabelas.catalogo.ts |
 | Corretor e menu de sugestões | src/main/services/corretor.service.ts e src/renderer/lib/corretor-editor.ts |
-| Resolução do conteúdo destinado à saída | src/renderer/lib/exportacao-placeholders.ts |
+| Chaves e valores de placeholders | src/shared/placeholders/ |
+| Aplicação do mapa e montagem do HTML de saída | src/renderer/lib/placeholders/ e exportacao-placeholders.ts |
 | Tabelas de impressão, margens e preparação PDF | src/main/services/pdf-tabelas.ts, pdf-layout.ts e pdf-prontidao.service.ts |
 
 Durante a digitação, o DOM do editor contém o conteúdo mais recente; o estado React recebe a sincronização agrupada. Conteúdo persistido e estado visual de liberação são distintos. A gravação segue os contratos locais de laudo e imagens descritos nas specs especializadas.

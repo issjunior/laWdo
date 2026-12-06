@@ -704,6 +704,38 @@ describe('contrato GDL B602', () => {
     }))
   })
 
+  it.each([
+    {
+      caso: 'vale a data mais recente',
+      origens: [['BO', '100', '2026-03-01'], ['BO/PM', '200', '10/05/2026']],
+      esperado: '200/2026',
+    },
+    {
+      caso: 'sem data em todas, vale o tipo BO',
+      origens: [['BO/PM', '100', '2026-05-10'], ['BO', '200', '']],
+      esperado: '200/2026',
+    },
+    {
+      caso: 'empate na data é desfeito pelo tipo BO',
+      origens: [['BO/PM', '100', '2026-05-10'], ['BO', '200', '2026-05-10']],
+      esperado: '200/2026',
+    },
+    {
+      caso: 'sem critério, fica para escolha manual',
+      origens: [['BO/PM', '100', ''], ['BOC', '200', '']],
+      esperado: '',
+    },
+  ])('escolhe entre números de BO diferentes: $caso', ({ origens, esperado }) => {
+    const resultado = converterRepB602(validarGdlRep({
+      ...fixture,
+      origens: origens.map(([tipo, numero, dataDocumento]) => ({ tipo, numero, ano: 2026, dataDocumento, cidade: 'LONDRINA' })),
+    }))
+
+    expect(resultado.camposGerais.b602_numero_bo).toBe(esperado)
+    const aviso = resultado.avisos.find(item => item.codigo === 'MULTIPLOS_NUMEROS_BO')
+    expect(aviso?.mensagem).toContain(esperado || 'selecione manualmente')
+  })
+
   it('avisa quando a API não retorna nomes de envolvidos', () => {
     const fixtureSemEnvolvidos = Object.fromEntries(
       Object.entries(fixture).filter(([chave]) => chave !== 'dadosComplementares'),

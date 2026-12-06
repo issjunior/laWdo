@@ -67,12 +67,8 @@ function resolver({ especificos, valores: mapping, nomeSolicitante }: EntradaRes
     const dadosSolicitacao = isRecord(integracaoGdl?.dadosSolicitacao)
       ? integracaoGdl.dadosSolicitacao
       : undefined;
-    const autoridadeGdl = String(dadosSolicitacao?.autoridade || '').trim();
     if (!mapping['solicitante_nome']) {
       mapping['solicitante_nome'] = mapping['b602_solicitante_nome'];
-    }
-    if (!mapping['autoridade_solicitante_rep'] && autoridadeGdl) {
-      mapping['autoridade_solicitante_rep'] = autoridadeGdl;
     }
     const envolvidos = b602.envolvidos as string[] | undefined;
     if (envolvidos && envolvidos.length > 0) {

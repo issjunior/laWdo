@@ -1,5 +1,7 @@
 # Placeholders não substituídos no PDF — Diagnóstico e Correção
 
+> **Documento histórico.** Cita arquivos, canais e chaves que não existem mais. O comportamento vigente está em [Registro central](registro_central.md) e [Categorias](categoria_placeholder.md).
+
 **Data:** 10/05/2026  
 **Status:** ✅ RESOLVIDO  
 **Última atualização:** 2026-06-08

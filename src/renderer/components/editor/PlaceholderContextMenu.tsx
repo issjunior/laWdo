@@ -71,7 +71,7 @@ export const PlaceholderContextMenu: React.FC<{
 }) => {
   const [preenchimento, definirPreenchimento] = useState<ContextoPreenchimentoB601 | null>(null);
   const [correcao, definirCorrecao] = useState<ContextoCorrecao | null>(null);
-  // As categorias de sistema só entram no banco pela página Placeholders; o menu não pode depender disso.
+  // O menu não depende do banco para oferecer o que o sistema define.
   const categoriasSistema = [...CATEGORIAS_PLACEHOLDERS_COMUNS, ...CATEGORIAS_PLACEHOLDERS_EXAME.filter(exame => exame.id === categoriaExameId)];
   const categoriasCompletas = [...categorias, ...categoriasSistema.filter(sistema => !categorias.some(cat => cat.id === sistema.id))];
   const chavesComuns = new Set(PLACEHOLDERS_COMUNS.map(item => item.chave));

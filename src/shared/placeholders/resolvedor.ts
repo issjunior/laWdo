@@ -45,10 +45,12 @@ function extrairDataExecucaoLaudo(camposEspecificos: string | undefined): string
   }
 }
 
-function extrairOrgaoGdl(especificos: unknown): string {
+function extrairDadoSolicitacaoGdl(especificos: unknown, campo: 'orgao' | 'autoridade'): string {
   if (!isRecord(especificos) || !isRecord(especificos.integracaoGdl)) return '';
   const dados = especificos.integracaoGdl.dadosSolicitacao;
-  return isRecord(dados) && typeof dados.orgao === 'string' ? dados.orgao.trim() : '';
+  if (!isRecord(dados)) return '';
+  const valor = dados[campo];
+  return typeof valor === 'string' ? valor.trim() : '';
 }
 
 /** Valores crus por chave: núcleo (REP, solicitante, perito, datas) e naturezas. */
@@ -94,7 +96,8 @@ export function montarValores(ctx: ContextoPlaceholders): Record<string, string>
   if (repData.campos_especificos) {
     try {
       const especificos = JSON.parse(repData.campos_especificos) as Record<string, unknown>;
-      orgaoGdl = extrairOrgaoGdl(especificos);
+      orgaoGdl = extrairDadoSolicitacaoGdl(especificos, 'orgao');
+      mapping.autoridade_solicitante_rep ||= extrairDadoSolicitacaoGdl(especificos, 'autoridade');
       const numeracao = isRecord(especificos) && isRecord(especificos.numeracao)
         ? especificos.numeracao
         : undefined;

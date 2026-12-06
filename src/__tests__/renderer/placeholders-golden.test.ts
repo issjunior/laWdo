@@ -1,9 +1,8 @@
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildPlaceholderMapping, resolverPlaceholdersExportacao } from '@/lib/exportacao-placeholders';
 import { buildPdfHeaderConfig } from '@/lib/pdf-header';
 import { criarSessaoPlaceholders } from '@/lib/placeholders/sessao';
 import { CABECALHO_LAUDO_PADRAO, FECHAMENTO_LAUDO_PADRAO } from '@shared/configuracoes/apresentacao-laudo';
-import { CHAVE_USUARIO_SESSAO } from '@/lib/usuario-sessao';
 import { laudoPadraoB601V3 } from '../../main/templates/integrados/b601/laudo-padrao-b601.v3';
 import { laudoPadraoB601LocalNecropsiaV5 } from '../../main/templates/integrados/b601/laudo-padrao-b601-local-necropsia.v5';
 import { laudoPadraoB602V12 } from '../../main/templates/integrados/b602/laudo-padrao-b602.v12';
@@ -38,15 +37,18 @@ function legivel(html: string): string {
     .replace(/></g, '>\n<');
 }
 
+beforeEach(() => {
+  // O sessionStorage dos testes é um mock: setItem não grava.
+  vi.mocked(window.sessionStorage.getItem).mockReturnValue(JSON.stringify(PERITO_SESSAO));
+});
+
 beforeAll(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date(2026, 6, 15, 12, 0, 0));
-  window.sessionStorage.setItem(CHAVE_USUARIO_SESSAO, JSON.stringify(PERITO_SESSAO));
 });
 
 afterAll(() => {
   vi.useRealTimers();
-  window.sessionStorage.clear();
 });
 
 describe('golden do HTML exportado', () => {

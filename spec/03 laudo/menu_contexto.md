@@ -2,15 +2,15 @@
 
 ## Escopo
 
-`PlaceholderContextMenu.tsx` organiza a inserção de placeholders no TinyMCE. Ele recebe categorias e placeholders cadastrados, a estrutura do tipo de exame atual e, na edição de laudo, os campos específicos da REP usados para dimensionar grupos repetíveis. O mesmo menu é usado nas páginas de laudos e templates.
+`PlaceholderContextMenu.tsx` organiza a inserção de placeholders no TinyMCE. Ele recebe categorias e placeholders, a estrutura do tipo de exame atual e, na edição de laudo, os campos específicos da REP usados para dimensionar grupos repetíveis. O mesmo menu é usado nas páginas de laudos e templates. Categorias e placeholders comuns vêm do catálogo compartilhado, mesmo que a lista recebida não os traga.
 
 Categorias gerais permanecem disponíveis em todos os exames. Categorias cujo id começa com `cat-exam-` são filtradas: somente a correspondente a `categoriaExameId` aparece. `EXAM_MENU_REGISTRY`, em `src/renderer/components/rep/exam-fields/index.ts`, relaciona o código do exame à sua estrutura de menu; no estado atual, o B-602 possui estrutura especializada.
 
 ## Placeholders dinâmicos do B-602
 
-`B602_MENU_STRUCTURE`, definida em `b602.tsx`, separa Dados da Investigação, Material Encaminhado, Cartuchos, Estojos e Armas. Entradas agregadas inserem diretamente uma chave conhecida. Grupos repetíveis usam um prefixo e uma lista de campos; `getGroupCount()` lê os dados B-602 da REP e cria submenus numerados somente para as ocorrências existentes.
+`B602_MENU_STRUCTURE`, definida em `b602.tsx`, separa Dados da Investigação, Material Encaminhado, Cartuchos, Estojos e Armas. Entradas agregadas inserem uma chave conhecida; material, cartuchos e estojos oferecem a tabela completa e os valores calculados. Armas formam grupo repetível: `getGroupCount()` conta as armas pela projeção `projetarB602ParaLaudo()`, a mesma do resolvedor, e cria um submenu por ocorrência.
 
-As chaves concretas, como `{{b602_cartucho_2_calibre}}`, não precisam estar cadastradas individualmente. `placeholderChaveEhValida()` também aceita uma chave concreta quando ela corresponde a uma chave-base válida que contém `_N_`. Laudos e templates combinam as chaves carregadas do banco com `CAMPOS_ESPECIFICOS_PLACEHOLDERS` antes de entregá-las ao editor.
+Chaves concretas, como `{{b602_arma_2_marca}}`, não são cadastradas individualmente: valem pela definição base com `_N_` do [registro central](../05%20placeholder/registro_central.md).
 
 Na página de laudos, `LaudosPage.tsx` carrega e normaliza `campos_especificos` da REP vinculada, deriva `categoriaExameId` de `tipo_exame_codigo` e passa a estrutura e os dados ao menu. Em templates não existe REP concreta; a estrutura do exame continua disponível, mas grupos que dependem de ocorrências não são materializados.
 
@@ -45,7 +45,7 @@ A operação aceita apenas Prejudicado ou Ausente, substitui os valores locais e
 
 ## Extensão para outros exames
 
-Um novo tipo de exame deve declarar sua `MenuSection[]`, registrá-la em `EXAM_MENU_REGISTRY` e fornecer somente os placeholders agregados ou escalares que precisam existir no catálogo. A lógica dinâmica deve permanecer nos metadados do exame e nos helpers da própria feature, sem acoplar o menu a formatos brutos do processo principal.
+Um novo tipo de exame deve declarar sua `MenuSection[]`, registrá-la em `EXAM_MENU_REGISTRY` e declarar no catálogo as definições que o registro central deve conhecer. A lógica dinâmica deve permanecer nos metadados do exame e nos helpers da própria feature, sem acoplar o menu a formatos brutos do processo principal.
 
 A inserção só altera o HTML local do editor. Ela não cria nem modifica dados na REP ou no GDL.
 
