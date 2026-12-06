@@ -165,6 +165,22 @@ export function definicoesPorExame(exame: string): DefinicaoPlaceholder[] {
   return DEFINICOES_PLACEHOLDERS.filter(definicao => definicao.exame === exame)
 }
 
+const PREFIXO_ID_SISTEMA = 'sistema:'
+
+/** Placeholders de sistema listados na interface; não têm linha no banco. */
+export const PLACEHOLDERS_LISTADOS = [
+  ...PLACEHOLDERS_COMUNS.map(({ chave, descricao, categoria_id }) => ({ chave, descricao, categoria_id })),
+  ...DEFINICOES_PLACEHOLDERS.filter(definicao => definicao.exame).map(definicao => ({
+    chave: definicao.chave,
+    descricao: definicao.exame === 'B-602' ? `${definicao.descricao} (B-602)` : definicao.descricao,
+    categoria_id: definicao.categoriaId,
+  })),
+].map(item => ({ ...item, id: `${PREFIXO_ID_SISTEMA}${item.chave}`, valor: '', created_at: '', updated_at: '' }))
+
+export function ehIdSistema(id: string): boolean {
+  return id.startsWith(PREFIXO_ID_SISTEMA)
+}
+
 /** Devolve o motivo da recusa, ou null quando a chave pode ser criada. */
 export function validarChavePersonalizada(chave: string): string | null {
   if (!PADRAO_CRIACAO.test(chave)) return 'Use apenas letras minúsculas sem acento, números e sublinhado.'

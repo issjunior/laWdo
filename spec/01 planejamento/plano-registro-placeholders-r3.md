@@ -18,7 +18,7 @@ Este arquivo é atualizado a cada etapa concluída, decisão tomada ou informaç
 | Fase 2 | Concluída, validada no app e commitada |
 | Fase 3a | Concluída, dada como validada no app e commitada |
 | Fase 3b | Concluída e commitada; validada por testes automatizados, não no app |
-| Fase 4 | Não iniciada |
+| Fase 4 | Concluída e commitada; validada por testes automatizados, não no app |
 | Fase 5 | Não iniciada |
 
 ### Decisões da implementação
@@ -64,8 +64,25 @@ Este arquivo é atualizado a cada etapa concluída, decisão tomada ou informaç
 - **2026-12-05 (Fase 3b), perito:** `shared/placeholders/perito.ts` (`montarBlocoPerito`) é usado pelo resolvedor, pelo main e pelo renderer. O retrato novo grava só chaves canônicas; as antigas continuam lidas por alias.
 - **2026-12-05 (Fase 3b), perito:** personalizado que referencia o perito segue o gravado no laudo no cabeçalho e fechamento (`sessao.comValores`).
 - **2026-12-05 (Fase 3b), formato:** nada a alterar; `apresentacao-placeholders.ts` já usa o formato que o resolvedor lê da definição.
+- **2026-12-05 (Fase 4), local:** a normalização fica em `main/database/placeholders.migration.ts` e roda na migration v53 e na restauração do backup de configuração, para que backup antigo não devolva as cópias de sistema.
+- **2026-12-05 (Fase 4), alias com valor:** linha com alias que o resolvedor ainda usa (ex.: `autoridade`) continua como personalizado, sem renomear, para não mudar a saída de conteúdo salvo.
+- **2026-12-05 (Fase 4), sem categoria:** linha de sistema vazia e sem categoria é removida; só categoria criada pelo usuário torna o caso ambíguo.
+- **2026-12-05 (Fase 4), listagem:** `placeholder:findAll` devolve os personalizados e, depois, as definições de sistema (`PLACEHOLDERS_LISTADOS`, ID `sistema:<chave>`), o mesmo conjunto que era semeado.
+- **2026-12-05 (Fase 4), somente leitura:** placeholders e categorias de sistema não podem mais ser editados; antes, cor e ícone eram sobrescritos na abertura seguinte da página. `cat-personalizados` não pode ser excluída e só é criada se faltar.
+- **2026-12-05 (Fase 4), seeds:** o seed do schema inicial e a migration v16 foram removidos; a v15 usa as mesmas âncoras (`CATEGORIAS_ANCORA`). O bloco da v52 foi absorvido pela v53.
 
 ### Histórico
+**2026-12-05: Fase 4**
+- Removidos `seedSistema`, `migrateSistema` e seus canais IPC; abrir a página Placeholders não grava nada.
+- Testes em `placeholders-gravacao.integration.test.ts` (migração a partir da v52, listagem, categorias, paginação) e em `config-backup-regressao.integration.test.ts` (backup antigo).
+- `type-check`, `lint`, `npm test` (2159 passam, 1 pulado), `build` e `smoke:schema` (versão 53) sem falhas; golden inalterado.
+- Migração a partir de banco anterior à v15 não foi exercitada. **Não validado no Electron.**
+**2026-12-05: saúde completa e auditoria observacional**
+- O usuário rodou `npm ci`; `npm ls` voltou a passar. Node 24.15.0 e npm 11.12.1 estão abaixo do exigido em `engines`.
+- `saude:completa` passou até o schema (cobertura: 2154 testes em 272 arquivos) e parou em `auditoria_completa` (8 altas, 6 moderadas), apesar de a fase ser observacional. `pack`, `smoke:imagens` e `git diff --check`, que ficaram sem rodar, passaram à parte. O painel de saúde não foi atualizado.
+- Fora do plano, a pedido do usuário: em `scripts/saude/executar.mjs`, vulnerabilidades na auditoria completa viram alerta e não interrompem. Relatório inválido do `npm audit` continua sendo falha, e a auditoria de produção continua bloqueando.
+- Validação da correção: `test:saude`, `lint` e `type-check` sem falhas; classificação conferida com o log real da auditoria. A saúde completa não foi repetida.
+
 **2026-12-05: validação completa e commit da Fase 3b**
 - Passaram: `type-check`, `lint`, `test:coverage` (2154 testes, 1 pulado), `test:release`, `test:carga:unitarios`, `test:saude`, `build`, `smoke:schema` (versão 52), `git diff --check`, `pack` e `smoke:imagens` no pacote Windows.
 - `saude:completa --sem-pacote` parou na primeira fase (`npm ls`): o `node_modules` local está desatualizado em relação ao `package.json` (`react-router`, `typescript-eslint` e pacotes sobrando). As demais fases foram rodadas uma a uma; o painel de saúde não foi atualizado.
@@ -141,6 +158,11 @@ Este arquivo é atualizado a cada etapa concluída, decisão tomada ou informaç
 - Branch enviada para `origin`, sem PR. Ela inclui os commits da retenção que não estavam no remoto.
 
 ### Pontos em aberto
+- Categoria de sistema nova (nova natureza) exige migration que chame `garantirCategoriasAncora`; registrar em `nova_natureza_exame.md` na Fase 5.
+- A v53 renomeia personalizado com chave canônica; referências salvas a essa chave passam a seguir o valor do sistema, que pode ficar pendente em chaves condicionais (numeração, exame).
+- Descrição editada pelo usuário em linha de sistema sem valor é descartada pela v53.
+- `cat-lacres` continua como âncora, mesmo sem placeholders de sistema.
+- A cópia do banco migrado para a v53 não abre em versões anteriores do app (inclusive a retenção, v52).
 - Faltam testes de regressão das correções de divergência (ambiente GDL, margens, sessão da prévia de templates e perito); incluir antes do PR.
 - `perito_especialidade` não tem origem: a tabela `users` não tem o campo, então sai sempre vazio. Falta decidir entre criar o campo (migration) ou retirar o placeholder.
 - O fallback da autoridade do GDL continua só no B-602.
@@ -149,15 +171,13 @@ Este arquivo é atualizado a cada etapa concluída, decisão tomada ou informaç
 - Fora do plano, na mesma branch (2026-12-05): `Nº BO` e `Nº IP` viraram seletor das origens do GDL (`exam-fields/numero-origem-select.tsx`), com preenchimento manual; sem origens, continuam campo de texto. Vale para B-601 e B-602. Falta teste de regressão e spec antes do PR.
 - Ajuste pedido após teste no app (2026-12-05): o aviso de mais de um número de BO/IP deixou de aparecer em verde no formulário (continua na consulta GDL); erros de Dados da Investigação ficaram curtos, em uma linha, com borda vermelha e rótulos alinhados ao topo. Seletor e visual validados pelo usuário no app.
 - Fora do plano, na mesma branch (2026-12-05): a importação do GDL passou a escolher o número de BO/IP quando há mais de um (data mais recente, comparada só quando todos têm data; sem isso, o tipo `BO`; IP sem data continua manual). Falta teste de regressão e atualizar a seção 3.2.2 de `spec/02 rep/b602/integracao_b602_apiGDL.md` antes do PR.
-- Personalizado já existente com a chave `prazo_rep` ou `perito_especialidade` passa a ser sobreposto pelo sistema até a v53 renomeá-lo (Fase 4).
 - Falta teste de regressão permanente para a colisão de chave de sistema na restauração; incluir antes do PR.
-- O retrato do perito em `apresentacao_json` ainda grava `perito.nome`, `perito.cargo` e `perito.especialidade`; a unificação é da Fase 3b.
+- A saúde completa ainda não passa: a auditoria de produção aponta 3 vulnerabilidades altas (`tar`, via `sqlite3`) e, ao falhar, deixa `pack`, `smoke:imagens` e o diff sem rodar.
+- `fluxo_desenvolvimento.md` (seção "Saúde e código morto") e o painel de saúde ainda dizem que alertas altos ou críticos bloqueiam, sem distinguir a auditoria completa. Atualizar a spec e incluir teste do caso em `executar.test.mjs` antes do PR; o painel se regenera na próxima execução aprovada.
 - Aceito sem validação no app (2026-12-05): o bloco do B-601 sem peças. Na prévia do editor, `b601_tabela_material_*` sem peças agora aparece como bloco, não mais como `<p>` literal.
-- A migration v16 ainda apaga categoria por rótulo; só roda em banco anterior à v16. A Fase 4 remove esse seed duplicado.
 - Valores já gravados sem `<`, `>` ou cortados em 1000 caracteres não são recuperáveis.
 - `feature/retencao-instaladores-release` não foi enviada: a local segue 3 commits à frente do remoto.
 - A retenção não tem a correção dos testes e continua com as 3 falhas.
-- A retenção agora contém a v52. Se ela for publicada antes do fim do plano, a v52 sai na release; a v53 da Fase 4 precisa continuar cobrindo bancos já na v52.
 - A branch do plano contém os commits da retenção; um PR dela para o `main` os inclui enquanto a retenção não for integrada.
 
 ## Contexto

@@ -198,8 +198,8 @@ export const ManageCategoriesModal: React.FC<ManageCategoriesModalProps> = ({
                         </div>
                       ) : (
                         <div className="flex items-center gap-1">
-                          <Button variant="ghost" size="icon" onClick={() => handleEdit(cat)}>
-                            <Edit size={16} className="text-muted-foreground hover:text-foreground" />
+                          <Button variant="ghost" size="icon" onClick={() => handleEdit(cat)} disabled={isSys}>
+                            <Edit size={16} className={isSys ? "text-muted-foreground/30" : "text-muted-foreground hover:text-foreground"} />
                           </Button>
                           <Button 
                             variant="ghost" 
@@ -229,7 +229,6 @@ export const ManageCategoriesModal: React.FC<ManageCategoriesModalProps> = ({
                     value={formData.label} 
                     onChange={e => setFormData({...formData, label: e.target.value})} 
                     placeholder="Ex: Armas de Fogo" 
-                    disabled={editingCat?.is_sistema === 1}
                   />
                   {!editingCat && (
                     <p className="text-[10px] text-muted-foreground mt-1">O código interno da categoria será gerado automaticamente.</p>

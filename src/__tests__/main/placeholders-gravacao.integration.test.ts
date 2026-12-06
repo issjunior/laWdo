@@ -10,12 +10,20 @@ interface Resposta {
   data?: { id: string; chave: string; valor: string; descricao: string | null }
 }
 
-describe('placeholders: gravação sem perda de dados', () => {
+interface Linha {
+  id: string
+  chave: string
+  valor: string
+  categoria_id: string | null
+}
+
+describe('placeholders: persistência sem perda de dados', () => {
   let diretorio = ''
   let fechar: (() => Promise<void>) | undefined
   let consultar: <T>(sql: string, parametros?: unknown[]) => Promise<T[]>
   let executar: (sql: string, parametros?: unknown[]) => Promise<unknown>
-  let semear: () => Promise<void>
+  let normalizar: () => Promise<void>
+  let reabrirNaVersaoAnterior: () => Promise<void>
   let invocar: (canal: string, ...args: unknown[]) => Promise<Resposta>
 
   beforeAll(async () => {
@@ -30,9 +38,13 @@ describe('placeholders: gravação sem perda de dados', () => {
     executar = sqlite.executeNonQuery
     await database.setupDatabase()
 
-    const { placeholderService } = await import('../../main/services/placeholder.service.js')
-    semear = () => placeholderService.seedSistema()
-    await semear()
+    const migration = await import('../../main/database/placeholders.migration.js')
+    normalizar = () => sqlite.withTransaction(migration.normalizarPersistenciaPlaceholders)
+    reabrirNaVersaoAnterior = async () => {
+      await executar('DELETE FROM schema_version')
+      await executar('INSERT INTO schema_version (version) VALUES (52)')
+      await database.setupDatabase()
+    }
 
     const handlers = new Map<string, (...args: unknown[]) => Promise<Resposta>>()
     vi.mocked(ipcMain.handle).mockImplementation((canal, handler) => {
@@ -40,6 +52,8 @@ describe('placeholders: gravação sem perda de dados', () => {
     })
     const { registerPlaceholderHandlers } = await import('../../main/ipc/handlers/placeholder.handlers.js')
     registerPlaceholderHandlers()
+    const { registerCategoriaHandlers } = await import('../../main/ipc/handlers/categoria-placeholder.handlers.js')
+    registerCategoriaHandlers()
     invocar = (canal, ...args) => handlers.get(canal)!({}, ...args)
   }, 60000)
 
@@ -66,8 +80,8 @@ describe('placeholders: gravação sem perda de dados', () => {
     await executar("UPDATE categorias_placeholders SET chave = 'antiga' WHERE id = 'cat-lacres'")
     await executar("INSERT INTO categorias_placeholders (id, chave, label) VALUES ('u-chave', 'Lacres', 'Meus lacres')")
 
-    await semear()
-    await semear()
+    await normalizar()
+    await normalizar()
 
     const linhas = await consultar<{ id: string; chave: string; label: string; parent_id: string | null }>(
       'SELECT id, chave, label, parent_id FROM categorias_placeholders')
@@ -104,13 +118,83 @@ describe('placeholders: gravação sem perda de dados', () => {
       expect((await invocar('placeholder:update', base.data!.id, { chave })).success).toBe(false)
     })
 
-  it('mantém a chave antiga fora do padrão e não renomeia chave de sistema', async () => {
+  it('mantém a chave antiga fora do padrão', async () => {
     await executar("INSERT INTO placeholders (id, chave, valor) VALUES ('antigo', 'Observação Final', 'x')")
     const mantido = await invocar('placeholder:update', 'antigo', { chave: 'Observação Final', valor: 'y' })
     expect(mantido.data).toMatchObject({ chave: 'Observação Final', valor: 'y' })
     expect((await invocar('placeholder:update', 'antigo', { chave: 'Outra Ruim' })).success).toBe(false)
+  })
 
-    const [sistema] = await consultar<{ id: string }>("SELECT id FROM placeholders WHERE chave = 'numero_rep'")
-    expect((await invocar('placeholder:update', sistema.id, { chave: 'outro_nome' })).success).toBe(false)
+  it('lista o sistema a partir do código, sem gravar no banco, e recusa alterá-lo', async () => {
+    const total = async () => (await consultar<{ n: number }>('SELECT COUNT(*) AS n FROM placeholders'))[0].n
+    const antes = await total()
+    const lista = (await invocar('placeholder:findAll')).data as unknown as Linha[]
+
+    expect(await total()).toBe(antes)
+    expect(lista.find(item => item.chave === 'numero_rep')).toMatchObject({ id: 'sistema:numero_rep', categoria_id: 'cat-rep' })
+    expect(lista.find(item => item.chave === 'i801_tabela_pecas')?.categoria_id).toBe('cat-exam-I-801')
+    expect(lista.some(item => item.chave === 'pagina')).toBe(false)
+    expect((await invocar('placeholder:update', 'sistema:numero_rep', { valor: 'x' })).success).toBe(false)
+    expect((await invocar('placeholder:delete', 'sistema:numero_rep')).success).toBe(false)
+  })
+
+  it('apresenta as categorias do sistema pelo código e protege as fixas', async () => {
+    await executar("UPDATE categorias_placeholders SET label = 'Adulterada', cor = 'rose' WHERE id = 'cat-rep'")
+    const lista = (await invocar('categoria:findAll')).data as unknown as Array<{ id: string; label: string; cor: string }>
+
+    expect(lista.find(item => item.id === 'cat-rep')).toMatchObject({ label: 'REP/Laudo', cor: 'blue' })
+    expect((await invocar('categoria:update', 'cat-rep', { cor: 'rose' })).success).toBe(false)
+    expect((await invocar('categoria:delete', 'cat-personalizados')).success).toBe(false)
+  })
+
+  it('não tem o limite de paginação nas categorias', async () => {
+    for (let n = 0; n < 101; n++) {
+      await executar('INSERT INTO categorias_placeholders (id, chave, label) VALUES (?, ?, ?)', [`m${n}`, `m${n}`, `Muitas ${n}`])
+    }
+    const lista = (await invocar('categoria:findAll')).data as unknown as unknown[]
+    expect(lista.length).toBeGreaterThan(101)
+  })
+
+  it('migra o banco v52: remove cópias, preserva e renomeia os casos ambíguos', async () => {
+    await executar('DELETE FROM placeholders')
+    await executar("INSERT INTO categorias_placeholders (id, chave, label) VALUES ('minha', 'Minha', 'Minha')")
+    await executar("INSERT INTO categorias_placeholders (id, chave, label, is_sistema) VALUES ('velha', 'velha', 'Velha', 1)")
+    await executar("INSERT INTO categorias_placeholders (id, chave, label, is_sistema) VALUES ('velha-usada', 'velha_usada', 'Velha usada', 1)")
+    const linhas: Array<[string, string, string, string | null]> = [
+      ['copia', 'numero_rep', '', 'cat-rep'],
+      ['copia-exame', 'i801_tabela_pecas', '', 'cat-exam-I-801'],
+      ['alias-vazio', 'rep_numero', '', 'cat-rep'],
+      ['orfa', 'prazo_rep', '', null],
+      ['com-valor', 'perito_nome', 'Fulano', 'cat-perito'],
+      ['movida', 'local_fato', '', 'minha'],
+      ['ocupada', 'perito_nome_personalizado', 'já existia', 'minha'],
+      ['alias-em-uso', 'autoridade', 'Dra. Beltrana', 'minha'],
+      ['maiuscula', 'Foo', 'primeiro', 'minha'],
+      ['minuscula', 'foo', 'segundo', 'minha'],
+      ['acento', 'Observação', 'x', 'velha-usada'],
+    ]
+    for (const linha of linhas) {
+      await executar('INSERT INTO placeholders (id, chave, valor, categoria_id) VALUES (?, ?, ?, ?)', linha)
+    }
+
+    await reabrirNaVersaoAnterior()
+    await normalizar()
+
+    const restantes = await consultar<Linha>('SELECT id, chave, valor, categoria_id FROM placeholders')
+    const porId = Object.fromEntries(restantes.map(linha => [linha.id, linha]))
+    expect(Object.keys(porId).sort()).toEqual(
+      ['acento', 'alias-em-uso', 'com-valor', 'maiuscula', 'minuscula', 'movida', 'ocupada'])
+    expect(porId['com-valor']).toMatchObject({ chave: 'perito_nome_personalizado_2', valor: 'Fulano', categoria_id: 'cat-personalizados' })
+    expect(porId.movida).toMatchObject({ chave: 'local_fato_personalizado', categoria_id: 'cat-personalizados' })
+    expect(porId['alias-em-uso']).toMatchObject({ chave: 'autoridade', categoria_id: 'minha' })
+    expect(porId.minuscula.chave).toBe('foo')
+    expect(porId.maiuscula).toMatchObject({ chave: 'Foo_2', valor: 'primeiro' })
+    expect(porId.acento.chave).toBe('Observação')
+
+    const categorias = (await consultar<{ id: string }>('SELECT id FROM categorias_placeholders')).map(item => item.id)
+    expect(categorias).toContain('velha-usada')
+    expect(categorias).not.toContain('velha')
+    const [versao] = await consultar<{ v: number }>('SELECT MAX(version) AS v FROM schema_version')
+    expect(versao.v).toBe(53)
   })
 })

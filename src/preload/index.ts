@@ -334,8 +334,6 @@ export interface IpcAPI {
     create: (data: IpcPayload) => Promise<UserResponse>;
     update: (id: string, data: IpcPayload) => Promise<UserResponse>;
     delete: (id: string) => Promise<UserResponse>;
-    seedSistema: () => Promise<UserResponse>;
-    migrateSistema: () => Promise<UserResponse>;
   };
 
   // Templates
@@ -707,8 +705,6 @@ const ALLOWED_CHANNELS = new Set([
   'placeholder:create',
   'placeholder:update',
   'placeholder:delete',
-  'placeholder:migrateSistema',
-  'placeholder:seedSistema',
 
   // Templates
   'template:findAll',
@@ -1810,8 +1806,6 @@ contextBridge.exposeInMainWorld('ipcAPI', {
     create: (data: IpcPayload) => invocarComDiagnostico('placeholder:create', data),
     update: (id: string, data: IpcPayload) => invocarComDiagnostico('placeholder:update', id, data),
     delete: (id: string) => invocarComDiagnostico('placeholder:delete', id),
-    migrateSistema: () => invocarComDiagnostico('placeholder:migrateSistema'),
-    seedSistema: () => invocarComDiagnostico('placeholder:seedSistema'),
   },
 
   template: {

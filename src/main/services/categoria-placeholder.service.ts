@@ -1,3 +1,4 @@
+import { CATEGORIAS_ANCORA } from '../../shared/catalogos/placeholders-comuns.catalogo.js';
 import { BaseService } from './base.service.js';
 import { getLogger } from '../utils/logger.js';
 import { withTransaction, executeNonQuery, executeQuery } from '../database/sqlite.js'
@@ -17,24 +18,27 @@ export interface CategoriaPlaceholderRow {
   updated_at: string;
 }
 
+const ANCORAS = new Map(CATEGORIAS_ANCORA.map(categoria => [categoria.id, categoria]));
+
+/** Nas categorias do sistema, a apresentação vem do código. */
+function aplicarCatalogo(row: CategoriaPlaceholderRow): CategoriaPlaceholderRow {
+  const ancora = ANCORAS.get(row.id);
+  if (!ancora?.is_sistema) return row;
+  const { chave, label, descricao, cor, icone, ordem } = ancora;
+  return { ...row, chave, label, descricao, cor, icone, ordem, is_sistema: 1 };
+}
+
 class CategoriaService extends BaseService<CategoriaPlaceholderRow> {
   constructor() {
     super('categorias_placeholders', 'id');
   }
 
-  /**
-   * Atualizar uma categoria com proteção para as de sistema
-   */
   async update(id: string, data: Partial<CategoriaPlaceholderRow>): Promise<CategoriaPlaceholderRow | null> {
     const row = await this.findById(id);
     if (!row) return null;
 
     if (row.is_sistema === 1) {
-      // Whitelist: apenas cor e icone podem ser atualizados
-      const allowedData: Partial<CategoriaPlaceholderRow> = {};
-      if (data.cor !== undefined) allowedData.cor = data.cor;
-      if (data.icone !== undefined) allowedData.icone = data.icone;
-      return super.update(id, allowedData);
+      throw new Error('Categorias do sistema não podem ser alteradas.');
     }
 
     return super.update(id, data);
@@ -49,6 +53,9 @@ class CategoriaService extends BaseService<CategoriaPlaceholderRow> {
 
     if (row.is_sistema === 1) {
       throw new Error('Categorias do sistema não podem ser excluídas.');
+    }
+    if (ANCORAS.has(id)) {
+      throw new Error('Esta categoria é fixa e não pode ser excluída.');
     }
 
     try {
@@ -81,7 +88,7 @@ class CategoriaService extends BaseService<CategoriaPlaceholderRow> {
     const rows = await executeQuery<CategoriaPlaceholderRow>(
       'SELECT * FROM categorias_placeholders ORDER BY is_sistema DESC, ordem ASC, label ASC'
     );
-    return rows;
+    return rows.map(aplicarCatalogo);
   }
 
   async findSubcategorias(parentId: string): Promise<CategoriaPlaceholderRow[]> {

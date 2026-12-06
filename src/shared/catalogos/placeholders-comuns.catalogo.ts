@@ -43,3 +43,14 @@ export const CATEGORIAS_PLACEHOLDERS_EXAME = [
   { id: 'cat-exam-I-801', codigo: 'I-801', label: 'I-801 - Numerações Identificadoras', cor: 'amber', icone: 'Car', is_sistema: 1, ordem: 10 },
   { id: 'cat-exam-B-602', codigo: 'B-602', label: 'B-602 - Eficiência e Prestabilidade', cor: 'red', icone: 'Crosshair', is_sistema: 1, ordem: 11 },
 ]
+
+/** Categorias gravadas no banco como âncoras de chave estrangeira, com IDs fixos. */
+export const CATEGORIAS_ANCORA = [
+  ...CATEGORIAS_PLACEHOLDERS_COMUNS,
+  { id: 'cat-lacres', chave: 'Lacres', label: 'Lacres', descricao: 'Lacres de entrada e saída', cor: 'emerald', icone: 'ShieldCheck', is_sistema: 1, ordem: 3 },
+  { id: 'cat-personalizados', chave: 'Personalizados', label: 'Personalizados', descricao: 'Placeholders personalizados pelo usuário', cor: 'pink', icone: 'Edit', is_sistema: 0, ordem: 7 },
+  { id: 'cat-sem-categoria', chave: 'sem_categoria', label: 'Sem Categoria', descricao: 'Placeholders sem categoria definida', cor: 'slate', icone: 'Puzzle', is_sistema: 1, ordem: 999 },
+  ...CATEGORIAS_PLACEHOLDERS_EXAME.map(({ codigo, ...categoria }) => ({
+    ...categoria, chave: codigo, descricao: `Placeholders do exame ${codigo}`,
+  })),
+];

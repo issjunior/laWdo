@@ -4,7 +4,7 @@ import { auditDelete } from '../../services/audit-log.service.js';
 import { placeholderService } from '../../services/placeholder.service.js';
 import { categoriaService } from '../../services/categoria-placeholder.service.js';
 import { sanitizeInput } from '../../security/index.js';
-import { ehChaveCanonica, validarChavePersonalizada } from '../../../shared/placeholders/registro.js';
+import { ehIdSistema, validarChavePersonalizada } from '../../../shared/placeholders/registro.js';
 import type { PlaceholderRow } from '../../services/placeholder.service.js';
 
 type PlaceholderPayload = Partial<Omit<PlaceholderRow, 'id' | 'created_at' | 'updated_at'>>;
@@ -76,6 +76,7 @@ export const registerPlaceholderHandlers = (): void => {
     try {
       if (!id || typeof id !== 'string') return { success: false, error: 'ID inválido' };
       if (!textosValidos(data)) return { success: false, error: TEXTO_INVALIDO };
+      if (ehIdSistema(id)) return { success: false, error: 'Placeholders do sistema não podem ser alterados.' };
       const atual = await placeholderService.findById(id);
       if (!atual) return { success: false, error: 'Placeholder não encontrado' };
       const updateData: PlaceholderPayload = {};
@@ -83,9 +84,7 @@ export const registerPlaceholderHandlers = (): void => {
       if (data.chave !== undefined && data.chave !== atual.chave) {
         const chave = data.chave.trim();
         if (chave !== atual.chave) {
-          const recusa = ehChaveCanonica(atual.chave)
-            ? 'Placeholders do sistema não podem ter a chave alterada.'
-            : validarChavePersonalizada(chave);
+          const recusa = validarChavePersonalizada(chave);
           if (recusa) return { success: false, error: recusa };
           updateData.chave = chave;
         }
@@ -112,26 +111,6 @@ export const registerPlaceholderHandlers = (): void => {
       return { success: true, message: 'Placeholder excluído com sucesso' };
     } catch (error) {
       logError('Erro ao excluir placeholder', { id, error });
-      return { success: false, error: error instanceof Error ? error.message : 'Erro desconhecido' };
-    }
-  });
-
-  ipcMain.handle('placeholder:migrateSistema', async () => {
-    try {
-      const result = await placeholderService.migrateSistema();
-      return { success: true, data: result, message: 'Migração de placeholders concluída' };
-    } catch (error) {
-      logError('Erro ao migrar placeholders do sistema', error);
-      return { success: false, error: error instanceof Error ? error.message : 'Erro desconhecido' };
-    }
-  });
-
-  ipcMain.handle('placeholder:seedSistema', async () => {
-    try {
-      await placeholderService.seedSistema();
-      return { success: true, message: 'Placeholders do sistema semeados com sucesso' };
-    } catch (error) {
-      logError('Erro ao semear placeholders do sistema', error);
       return { success: false, error: error instanceof Error ? error.message : 'Erro desconhecido' };
     }
   });

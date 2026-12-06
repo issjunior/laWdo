@@ -24,7 +24,7 @@ export const registerCategoriaHandlers = (): void => {
 
   ipcMain.handle('categoria:findAll', async () => {
     try {
-      const rows = await categoriaService.findAll();
+      const rows = await categoriaService.findAllOrdered();
       // Retorna ordenado pela coluna "ordem"
       const sortedRows = rows.sort((a, b) => a.ordem - b.ordem);
       return { success: true, data: sortedRows };
