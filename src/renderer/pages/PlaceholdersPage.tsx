@@ -16,7 +16,7 @@ import { toast } from 'sonner';
 import { ehIdSistema } from '@shared/placeholders/registro';
 import { ManageCategoriesModal, CategoriaPlaceholderRow } from '@/components/placeholders/ManageCategoriesModal';
 import { SortableCategoryTree } from '@/components/categorias/SortableCategoryTree';
-import { Loader2, AlertCircle, Plus, Lock, Check, FolderTree, Search, Edit, Trash2, Settings, Hash, Tag } from 'lucide-react';
+import { Loader2, AlertCircle, Plus, Lock, Check, FolderTree, Search, Edit, Trash2, Settings, Hash, Tag, Info } from 'lucide-react';
 import { ALLOWED_COLORS, ICON_CATEGORIES } from '@/lib/category-constants';
 import { obterIconeCategoria } from '@/lib/icones-categoria';
 import {
@@ -521,6 +521,15 @@ export const PlaceholdersPage: React.FC = () => {
               {/* Placeholders — busca + DataTable */}
               {selectedCat ? (
                 <>
+                  {selectedCat.id === 'cat-lacres' && (
+                    <Alert>
+                      <Info className="h-4 w-4" />
+                      <AlertDescription>
+                        <strong>Os lacres pertencem a cada item do exame.</strong> Não há um placeholder geral.
+                        Quando a natureza oferece lacres, eles aparecem na categoria do próprio exame.
+                      </AlertDescription>
+                    </Alert>
+                  )}
                   <div className="flex gap-2">
                     <div className="relative flex-1">
                       <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />

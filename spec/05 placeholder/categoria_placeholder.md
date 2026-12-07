@@ -12,7 +12,7 @@ Rótulo e chave são únicos. Quando uma categoria do usuário ocupa o rótulo o
 
 ## Página Placeholders
 
-`PlaceholdersPage.tsx` mostra a árvore (`SortableCategoryTree`) e a tabela dos placeholders. Carrega `placeholder:findAll` e `categoria:findArvore`, sem gravar nada na abertura. Placeholders de sistema são somente leitura. `ManageCategoriesModal` cria e gerencia categorias; mover na árvore altera `parent_id`, exceto em categorias do sistema.
+`PlaceholdersPage.tsx` mostra a árvore (`SortableCategoryTree`) e a tabela dos placeholders. Carrega `placeholder:findAll` e `categoria:findArvore`, sem gravar nada na abertura. Placeholders de sistema são somente leitura. A categoria `Lacres` não tem placeholders de sistema e exibe um aviso: os lacres pertencem a cada item e, quando a natureza os oferece, ficam na categoria do exame. `ManageCategoriesModal` cria e gerencia categorias; mover na árvore altera `parent_id`, exceto em categorias do sistema.
 
 ## Contratos do main
 
