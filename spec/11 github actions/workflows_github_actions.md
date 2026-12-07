@@ -42,7 +42,7 @@ Mudanças em versão do manifesto, serialização canônica, chave, canal, plata
 | Smoke E2E Electron | `workflow_dispatch` | criar e salvar um laudo em Electron real, com perfil isolado | nenhuma |
 | Dependabot Updates | agenda de `.github/dependabot.yml` | abrir PRs mensais conjuntos de atualização para npm e GitHub Actions | PRs na `main`, gerenciados pelo GitHub |
 | Preparar release | `workflow_dispatch` | validar a solicitação, construir pacotes, assinar o manifesto e criar release em rascunho | tag e rascunho no GitHub Releases |
-| Promover release | `workflow_dispatch` | promover, reprocessar ou suspender uma release e implantar o feed assinado | release pública e GitHub Pages |
+| Promover release | `workflow_dispatch` | promover, reprocessar ou suspender uma release e implantar o feed assinado | release pública, GitHub Pages e remoção de instaladores antigos |
 
 ```text
 Dependabot Updates ─┐
@@ -60,6 +60,7 @@ main + despacho manual
   -> feed completo assinado
   -> GitHub Pages
   -> comparação HTTPS do conteúdo implantado
+  -> retenção dos instaladores recentes
 ```
 
 ## CI
@@ -157,7 +158,7 @@ O manifesto e sua assinatura são guardados em um artefato privado do Actions ch
 
 ### Falhas parciais
 
-A preparação não é transacional. A tag é enviada antes da geração do manifesto e da criação do rascunho; uma falha posterior pode deixar somente a tag. O modo `retomar` exige também um rascunho vazio, portanto não recupera automaticamente todo estado parcial possível. O fluxo falha diante de destinos ou nomes ambíguos e não substitui assets de release publicada.
+A preparação não é transacional. A tag é enviada antes da geração do manifesto e da criação do rascunho; uma falha posterior pode deixar somente a tag. O modo `retomar` exige também um rascunho vazio, portanto não recupera automaticamente todo estado parcial possível. O fluxo falha diante de destinos ou nomes ambíguos e não substitui assets de release publicada; a única alteração posterior nesses assets é a remoção pela retenção de instaladores.
 
 ## Promover release
 
@@ -190,9 +191,21 @@ A seleção por destino preserva uma versão anterior para plataformas omitidas 
 
 Após o deploy, todos os arquivos locais do feed são baixados pela URL HTTPS retornada pelo Pages e comparados byte a byte. Divergência, ausência ou erro HTTP falha a execução.
 
+### Retenção de instaladores
+
+O job `reter-instaladores` roda nos três modos, somente depois da implantação e verificação HTTPS do feed, com `contents: write` e sem a chave privada. Ele baixa o artefato `feed-assinado` e executa `scripts/release/reter-instaladores.mjs --feed feed --repositorio <dono/nome> --aplicar`. Sem `--aplicar`, o script apenas lista o que alteraria.
+
+- considera as releases públicas com tag `vX.Y.Z`, ordenadas por versão; rascunhos ficam de fora;
+- o corte é a quinta release não suspensa mais nova: ela e todas as posteriores, inclusive suspensas, permanecem intactas;
+- uma versão anterior ao corte que ainda esteja em algum índice `stable` ou `experimental` do feed também permanece;
+- nas demais, remove os assets `.exe`, `.AppImage`, `.deb`, `.dmg`, `.zip` e `.blockmap` e retira das notas o bloco `Instaladores` com sua tabela;
+- release, tag, seções `Alterações` e `Correções`, marcador de suspensão e assets de manifesto, assinatura e notas permanecem.
+
+Um feed sem versões ou com índice inválido interrompe o job antes de qualquer remoção. A edição das notas usa `--latest=false`, porque a preparação calcula a próxima versão a partir da release marcada como a mais recente. A operação é idempotente. A remoção de assets não tem desfazer.
+
 ### Consistência e reexecução
 
-GitHub Releases e GitHub Pages não participam de uma transação única. A release pode já estar pública ou marcada como suspensa quando a geração ou o deploy do feed falha; enquanto isso, o aplicativo continua vendo o feed anterior. O modo `reprocessar-feed` é o caminho idempotente para regenerar e reimplantar o feed sem recriar tag, release ou assets.
+GitHub Releases e GitHub Pages não participam de uma transação única. A release pode já estar pública ou marcada como suspensa quando a geração ou o deploy do feed falha; enquanto isso, o aplicativo continua vendo o feed anterior. O modo `reprocessar-feed` é o caminho idempotente para regenerar e reimplantar o feed sem recriar tag, release ou assets. Falha na retenção deixa a release publicada e o feed implantado; reexecutar o job conclui a limpeza pendente.
 
 A geração está limitada às 100 releases retornadas por `gh release list --limit 100`. Se o repositório ultrapassar esse volume, versões antigas fora da janela não participam da reconstrução.
 
@@ -204,6 +217,7 @@ A geração está limitada às 100 releases retornadas por `gh release list --li
 - A chave privada existe somente no secret do environment `release`; a chave pública fica no código e valida manifesto e feed.
 - `release-producao` serializa preparação e promoção, mas não impede ações manuais externas à automação.
 - O feed só anuncia assets de releases públicas, assinadas, válidas e não suspensas.
+- A retenção nunca remove instalador de versão anunciada no feed.
 - Publicar diretamente pela interface do GitHub não atualiza o feed.
 - A release pode ser parcial; o feed é calculado independentemente por plataforma e arquitetura.
 
@@ -218,7 +232,8 @@ A geração está limitada às 100 releases retornadas por `gh release list --li
 - aceitação da URL temporária do GitHub no rascunho;
 - planejamento idempotente do próximo patch e bloqueio de divergências entre `package.json` e lockfile;
 - geração das notas sem título duplicado e com tabela de instaladores por plataforma;
-- página do feed agrupada por plataforma, com tamanhos legíveis e exclusão de ZIP dos downloads exibidos.
+- página do feed agrupada por plataforma, com tamanhos legíveis e exclusão de ZIP dos downloads exibidos;
+- retenção: corte das cinco versões, rascunhos, suspensas, versão presa ao feed, preservação de manifestos, remoção da tabela das notas e recusa de feed vazio.
 
 A própria CI executa esses testes, e o workflow de preparação dispara e consome uma execução manual dedicada em vez de repetir as validações no job inicial. Permanecem dependentes do GitHub Actions e de validação operacional: despacho pela referência correta, associação da execução manual ao SHA exato, espera pelo resultado, matriz nativa de empacotamento, environments, permissões, tag/release, download/upload de assets, publicação, deploy do Pages e verificação HTTPS.
 
@@ -233,6 +248,7 @@ A própria CI executa esses testes, e o workflow de preparação dispara e conso
 | versão do projeto | `package.json`, os dois campos de versão do `package-lock.json`, `planejar-versao.mjs`, workflow de preparação e testes |
 | notas ou assets obrigatórios | gerador de notas, preparação, `validar-promocao.mjs` e testes de promoção |
 | canal, suspensão ou seleção da versão | `promover-release.yml`, `gerar-feed.mjs`, consumidor do feed e testes |
+| retenção de instaladores | `promover-release.yml`, `reter-instaladores.mjs`, `gerar-notas-release.mjs`/`notas-release.mjs`, índices do feed e testes |
 | publicação do feed | jobs de promoção, environments `release` e `github-pages` e URL-base consumida pelo aplicativo |
 
 ## Nome do pacote DEB

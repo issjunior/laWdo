@@ -1,6 +1,7 @@
 import { access, copyFile, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { join, relative, resolve } from 'node:path';
 
+import { compararVersoes } from './comparar-versoes.mjs';
 import {
   assinarManifesto,
   chavePublicaReleasePadrao,
@@ -22,13 +23,6 @@ function obterArgumentos() {
     valores.set(nome.slice(2), valor);
   }
   return valores;
-}
-
-function compararVersoes(primeira, segunda) {
-  const partes = versao => versao.split(/[.+-]/).slice(0, 3).map(Number);
-  const [a1, b1, c1] = partes(primeira);
-  const [a2, b2, c2] = partes(segunda);
-  return a1 - a2 || b1 - b2 || c1 - c2 || primeira.localeCompare(segunda);
 }
 
 async function listarManifestos(diretorio) {

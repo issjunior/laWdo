@@ -228,3 +228,29 @@ jobs:
             cmp --silent "$arquivo" "$destino"
           done < <(find feed -type f | sort)
           echo "Feed implantado e verificado em $URL_FEED"
+
+  reter-instaladores:
+    name: Manter instaladores das releases recentes
+    needs: implantar-pages
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Obter código
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v6.0.2
+
+      - name: Configurar Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24.21.0
+
+      - name: Baixar feed implantado
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: feed-assinado
+          path: feed
+
+      - name: Remover instaladores antigos
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/release/reter-instaladores.mjs --feed feed --repositorio "$GITHUB_REPOSITORY" --aplicar

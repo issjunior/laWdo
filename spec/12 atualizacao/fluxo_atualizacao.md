@@ -12,6 +12,8 @@ O serviço consulta o feed estável por plataforma e arquitetura, com timeout, v
 
 Antes da instalação imediata, o processo principal recebe a autorização de reinício do mesmo webContents; alterações pendentes impedem o avanço. Durante uma pendência agendada, a validação do pacote local é repetida. NSIS instala silenciosamente; AppImage substitui e reabre quando aplicável; DEB, DMG e ZIP permanecem instalação manual.
 
+O consumo depende apenas do instalador referenciado pelo índice do feed. A promoção de release remove instaladores de versões antigas, preservando os das cinco releases não suspensas mais novas e os de qualquer versão ainda anunciada no feed (ver [Workflows do GitHub Actions](../11%20github%20actions/workflows_github_actions.md)). Um instalador histórico pode, portanto, não estar mais disponível para download manual.
+
 ## Instalador Windows (NSIS)
 
 `electron-builder.yml` gera um instalador assistido, por usuário, sem elevação nem escolha de diretório, e inclui `build/installer.nsh`, que concentra as customizações:
