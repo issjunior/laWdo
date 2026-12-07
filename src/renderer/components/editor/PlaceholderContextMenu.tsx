@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/context-menu";
 import type { MenuSection, MenuEntry, MenuGroup } from '@/components/rep/exam-fields/types';
 import { getGroupCount } from '@/components/rep/exam-fields/services/b602.service';
+import { listarItensLacreB602 } from '@shared/utils/b602-pecas-projecao';
 import { obterIconeCategoria } from '@/lib/icones-categoria';
 import { CATEGORIAS_PLACEHOLDERS_COMUNS, CATEGORIAS_PLACEHOLDERS_EXAME, PLACEHOLDERS_COMUNS } from '@shared/catalogos/placeholders-comuns.catalogo';
 
@@ -36,18 +37,40 @@ export interface CategoriaItem {
 
 const PlaceholderItemView: React.FC<{ chave: string; descricao: string }> = ({ chave, descricao }) => (
   <div className="flex flex-col gap-0.5">
-    <div className="flex items-center gap-1.5">
-      <code className="font-mono text-xs font-semibold">{`{{${chave}}}`}</code>
-    </div>
-    {descricao && (
-      <span className="text-[10px] text-muted-foreground truncate">{descricao}</span>
-    )}
+    {descricao && <span className="text-sm font-medium">{descricao}</span>}
+    <code className={descricao
+      ? 'break-all font-mono text-[10px] text-muted-foreground'
+      : 'break-all font-mono text-xs font-semibold'}>{`{{${chave}}}`}</code>
   </div>
 );
 
 function buildPlaceholderKey(prefix: string, n: number, fieldName: string): string {
   if (!fieldName) return `${prefix}${n}`;
   return `${prefix}${n}_${fieldName}`;
+}
+
+function listarItensGrupo(group: MenuGroup, dados: Record<string, unknown> | undefined) {
+  const rotular = (indice: number, tipo: unknown) => (typeof tipo === 'string' && tipo
+    ? `${group.label} ${indice + 1} · ${tipo}`
+    : `${group.label} ${indice + 1}`);
+
+  if (group.prefix === 'b602_peca_') {
+    return listarItensLacreB602(dados).map((item, i) => ({
+      rotulo: rotular(i, item.tipo),
+      campos: item.lacreSaida === null ? group.fields.filter(campo => campo.name !== 'lacre_saida') : group.fields,
+    }));
+  }
+
+  if (group.prefix === 'b601_peca_' || group.prefix === 'i801_item_') {
+    // Sem REP (editor de templates), oferece o primeiro item.
+    const pecas: unknown[] = Array.isArray(dados?.pecas) ? dados.pecas : dados === undefined ? [null] : [];
+    return pecas.map((peca, i) => ({
+      rotulo: rotular(i, typeof peca === 'object' && peca !== null && 'tipoPeca' in peca ? peca.tipoPeca : undefined),
+      campos: group.fields,
+    }));
+  }
+
+  return Array.from({ length: getGroupCount(group.prefix, dados) }, (_, i) => ({ rotulo: rotular(i, undefined), campos: group.fields }));
 }
 
 export const PlaceholderContextMenu: React.FC<{
@@ -145,8 +168,18 @@ export const PlaceholderContextMenu: React.FC<{
                     <IconComp size={14} className="mr-2" />
                     <span>{cat.label}</span>
                   </ContextMenuSubTrigger>
-                  <ContextMenuSubContent className="w-64 max-h-[400px] overflow-y-auto">
-                    {exameMenuStructure.map(section => (
+                  <ContextMenuSubContent className="w-max min-w-64 max-w-md max-h-[400px] overflow-y-auto">
+                    {exameMenuStructure.map(section => section.direta ? (
+                      <React.Fragment key={section.id}>
+                        <ContextMenuSeparator />
+                        {section.items.map(item => item.type === 'field' && (
+                          <ContextMenuItem key={item.name} onClick={() => onInsertPlaceholder(editorId, item.name)}>
+                            {section.icone && <section.icone size={14} className="mr-2 shrink-0" aria-hidden="true" />}
+                            <span className="text-sm font-medium">{item.label}</span>
+                          </ContextMenuItem>
+                        ))}
+                      </React.Fragment>
+                    ) : (
                       <ExamSectionSubmenu
                         key={section.id}
                         section={section}
@@ -169,9 +202,9 @@ export const PlaceholderContextMenu: React.FC<{
                   <IconComp size={cat.icone === 'Car' ? 16 : 14} className="mr-2" />
                   <span>{cat.label}</span>
                 </ContextMenuSubTrigger>
-                <ContextMenuSubContent className="w-56 max-h-[350px] overflow-y-auto">
+                <ContextMenuSubContent className="w-max min-w-56 max-w-md max-h-[350px] overflow-y-auto">
                   {items
-                    .sort((a, b) => a.chave.localeCompare(b.chave))
+                    .sort((a, b) => (a.descricao || a.chave).localeCompare(b.descricao || b.chave, 'pt-BR'))
                     .map(p => (
                       <ContextMenuItem
                         key={p.id}
@@ -198,9 +231,10 @@ const ExamSectionSubmenu: React.FC<{
 }> = ({ section, b602Data, editorId, onInsertPlaceholder }) => (
   <ContextMenuSub key={section.id}>
     <ContextMenuSubTrigger>
+      {section.icone && <section.icone size={14} className="mr-2 shrink-0" aria-hidden="true" />}
       <span className="text-sm font-medium">{section.label}</span>
     </ContextMenuSubTrigger>
-    <ContextMenuSubContent className="w-64 max-h-[350px] overflow-y-auto">
+    <ContextMenuSubContent className="w-max min-w-64 max-w-md max-h-[350px] overflow-y-auto">
       {section.items.map((item, idx) => {
         if (item.type === 'field') {
           const entry = item as MenuEntry;
@@ -216,57 +250,63 @@ const ExamSectionSubmenu: React.FC<{
 
         if (item.type === 'group') {
           const group = item as MenuGroup;
-          const count = group.prefix === 'b601_peca_' || group.prefix === 'i801_item_'
-            ? (Array.isArray(b602Data?.pecas) ? b602Data.pecas.length : b602Data === undefined ? 1 : 0)
-            : getGroupCount(group.prefix, b602Data);
+          const itens = listarItensGrupo(group, b602Data);
 
-          if (count === 0) return null;
+          if (itens.length === 0) return null;
+
+          const submenus = itens.map(({ rotulo, campos }, i) => {
+            const n = i + 1;
+
+            if (group.fields.length === 1) {
+              const chave = buildPlaceholderKey(group.prefix, n, group.fields[0].name);
+              return (
+                <ContextMenuItem
+                  key={`${group.prefix}${n}`}
+                  onClick={() => onInsertPlaceholder(editorId, chave)}
+                >
+                  <PlaceholderItemView chave={chave} descricao={rotulo} />
+                </ContextMenuItem>
+              );
+            }
+
+            return (
+              <ContextMenuSub key={`${group.prefix}${n}`}>
+                <ContextMenuSubTrigger>
+                  <span className="text-sm">{rotulo}</span>
+                </ContextMenuSubTrigger>
+                <ContextMenuSubContent className="w-max min-w-56 max-w-md max-h-[300px] overflow-y-auto">
+                  {campos.map(field => {
+                    const fchave = buildPlaceholderKey(group.prefix, n, field.name);
+                    return (
+                      <ContextMenuItem
+                        key={fchave}
+                        onClick={() => onInsertPlaceholder(editorId, fchave)}
+                      >
+                        <PlaceholderItemView chave={fchave} descricao={field.label} />
+                      </ContextMenuItem>
+                    );
+                  })}
+                </ContextMenuSubContent>
+              </ContextMenuSub>
+            );
+          });
+
+          if (group.plano) {
+            return (
+              <React.Fragment key={`${section.id}-group-${idx}`}>
+                <ContextMenuSeparator />
+                {submenus}
+              </React.Fragment>
+            );
+          }
 
           return (
             <ContextMenuSub key={`${section.id}-group-${idx}`}>
               <ContextMenuSubTrigger>
                 <span className="text-sm">{group.label}</span>
               </ContextMenuSubTrigger>
-              <ContextMenuSubContent className="w-64 max-h-[350px] overflow-y-auto">
-                {Array.from({ length: count }, (_, i) => {
-                  const n = i + 1;
-                  const chave = buildPlaceholderKey(group.prefix, n, group.fields[0]?.name || '');
-
-                  if (group.fields.length === 1) {
-                    return (
-                      <ContextMenuItem
-                        key={`${group.prefix}${n}`}
-                        onClick={() => onInsertPlaceholder(editorId, chave)}
-                      >
-                        <PlaceholderItemView
-                          chave={chave}
-                          descricao={`${group.label} ${n}`}
-                        />
-                      </ContextMenuItem>
-                    );
-                  }
-
-                  return (
-                    <ContextMenuSub key={`${group.prefix}${n}`}>
-                      <ContextMenuSubTrigger>
-                        <span className="text-sm">{group.label} {n}</span>
-                      </ContextMenuSubTrigger>
-                      <ContextMenuSubContent className="w-56 max-h-[300px] overflow-y-auto">
-                        {group.fields.map(field => {
-                          const fchave = buildPlaceholderKey(group.prefix, n, field.name);
-                          return (
-                            <ContextMenuItem
-                              key={fchave}
-                              onClick={() => onInsertPlaceholder(editorId, fchave)}
-                            >
-                              <PlaceholderItemView chave={fchave} descricao={field.label} />
-                            </ContextMenuItem>
-                          );
-                        })}
-                      </ContextMenuSubContent>
-                    </ContextMenuSub>
-                  );
-                })}
+              <ContextMenuSubContent className="w-max min-w-64 max-w-md max-h-[350px] overflow-y-auto">
+                {submenus}
               </ContextMenuSubContent>
             </ContextMenuSub>
           );

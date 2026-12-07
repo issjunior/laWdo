@@ -55,6 +55,15 @@ Contrato em [Registro central](../../05%20placeholder/registro_central.md).
 4. fixture da natureza em `src/__tests__/fixtures/placeholders/reps.ts` e golden revisado.
 - Seguir o [Padrão de elaboração](padrao_elaboracao.md) e as decisões abaixo.
 
+### Menu de contexto
+
+Declarar a `MenuSection[]` em `EXAM_MENU_REGISTRY` seguindo o [padrão do menu de exame](../menu_contexto.md#padrão-do-menu-de-exame):
+
+1. seções por assunto, com ícone e sem cor, reunindo tabela, totais e textos do mesmo material;
+2. itens em grupo `plano`, rotulados com número e tipo (registrar o prefixo em `listarItensGrupo()`);
+3. placeholders de lacre de entrada e de saída por item, ocultando o de saída onde a regra do exame não o prevê;
+4. resumo dos lacres de saída, se houver, como seção `direta`.
+
 ### Decisões do editor
 
 1. Identificar se o recurso é conteúdo derivado da REP, personalização local, controle transitório ou ferramenta de consulta. Consultar o contrato existente antes de criar outra implementação.

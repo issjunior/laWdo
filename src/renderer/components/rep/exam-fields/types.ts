@@ -1,3 +1,4 @@
+import type { LucideIcon } from 'lucide-react';
 import type { UseFormReturn } from 'react-hook-form';
 import type { DadosInvestigacaoGdl, PecaB602 } from '@shared/types/b602-gdl.types';
 import type { DadosB601 } from '@shared/types/b601.types';
@@ -100,6 +101,8 @@ export interface MenuGroup {
   label: string;
   prefix: string;
   fields: MenuField[];
+  /** Lista os itens direto na seção, sem o submenu com o rótulo do grupo. */
+  plano?: boolean;
 }
 
 export interface MenuEntry {
@@ -113,5 +116,8 @@ type MenuSectionItem = MenuEntry | MenuGroup;
 export interface MenuSection {
   id: string;
   label: string;
+  icone?: LucideIcon;
+  /** Mostra os campos no próprio nível do exame, sem submenu. */
+  direta?: boolean;
   items: MenuSectionItem[];
 }

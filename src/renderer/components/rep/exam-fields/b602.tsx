@@ -11,7 +11,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { Plus, X } from 'lucide-react';
+import { Crosshair, Cylinder, FileSearch, Layers, Package, Plus, ShieldCheck, X } from 'lucide-react';
 import type { Path } from 'react-hook-form';
 import type { ExamSectionProps, MenuSection, REPFormData } from './types';
 
@@ -881,6 +881,7 @@ export const B602_MENU_STRUCTURE: MenuSection[] = [
   {
     id: 'dados_investigacao',
     label: 'Dados da Investigação',
+    icone: FileSearch,
     items: [
       { type: 'field', name: 'b602_tabela_dados_investigacao', label: 'Tabela completa' },
       { type: 'field', name: 'b602_envolvidos', label: 'Envolvidos (todos)' },
@@ -896,33 +897,57 @@ export const B602_MENU_STRUCTURE: MenuSection[] = [
   {
     id: 'material_enc',
     label: 'Material Encaminhado',
+    icone: Package,
     items: [
       { type: 'field', name: 'b602_tabela_material_enc', label: 'Tabela completa' },
+      { type: 'field', name: 'b602_total_material_enc', label: 'Total' },
+      {
+        type: 'group',
+        label: 'Item',
+        prefix: 'b602_peca_',
+        plano: true,
+        fields: [
+          { name: 'lacre_entrada', label: 'Lacre de entrada' },
+          { name: 'lacre_saida', label: 'Lacre de saída' },
+        ],
+      },
     ],
   },
   {
     id: 'cartuchos',
     label: 'Cartuchos',
+    icone: Layers,
     items: [
       { type: 'field', name: 'b602_tabela_cartuchos', label: 'Tabela completa' },
+      { type: 'field', name: 'b602_total_cartuchos', label: 'Total' },
+      { type: 'field', name: 'b602_total_cartuchos_extenso', label: 'Total por extenso' },
+      { type: 'field', name: 'b602_cartuchos_descricao', label: 'Descrição' },
     ],
   },
   {
     id: 'estojos',
     label: 'Estojos',
+    icone: Cylinder,
     items: [
       { type: 'field', name: 'b602_tabela_estojos', label: 'Tabela completa' },
+      { type: 'field', name: 'b602_total_estojos', label: 'Total' },
+      { type: 'field', name: 'b602_total_estojos_extenso', label: 'Total por extenso' },
+      { type: 'field', name: 'b602_estojos_descricao', label: 'Descrição' },
+      { type: 'field', name: 'b602_estojos_conclusao', label: 'Conclusão' },
     ],
   },
   {
     id: 'armas',
     label: 'Armas',
+    icone: Crosshair,
     items: [
       { type: 'field', name: 'b602_tabela_armas', label: 'Tabela completa' },
+      { type: 'field', name: 'b602_total_armas', label: 'Total' },
       {
         type: 'group',
         label: 'Arma',
         prefix: 'b602_arma_',
+        plano: true,
         fields: [
           { name: 'tipo', label: 'Tipo' },
           { name: 'marca', label: 'Marca' },
@@ -938,18 +963,17 @@ export const B602_MENU_STRUCTURE: MenuSection[] = [
           { name: 'estado_conservacao', label: 'Est. Conservação' },
           { name: 'quantidade', label: 'Quantidade' },
           { name: 'dito_oficio', label: 'Dito Ofício' },
-          { name: 'numero_lacre', label: 'Nº Lacre' },
         ],
       },
-      { type: 'field', name: 'b602_total_material_enc', label: 'Total Material Enc.' },
-      { type: 'field', name: 'b602_total_cartuchos', label: 'Total Cartuchos' },
-      { type: 'field', name: 'b602_total_cartuchos_extenso', label: 'Total de cartuchos por extenso' },
-      { type: 'field', name: 'b602_cartuchos_descricao', label: 'Descrição dos cartuchos' },
-      { type: 'field', name: 'b602_total_estojos', label: 'Total Estojos' },
-      { type: 'field', name: 'b602_total_estojos_extenso', label: 'Total de estojos por extenso' },
-      { type: 'field', name: 'b602_estojos_descricao', label: 'Descrição dos estojos' },
-      { type: 'field', name: 'b602_estojos_conclusao', label: 'Conclusão dos estojos' },
-      { type: 'field', name: 'b602_total_armas', label: 'Total Armas' },
+    ],
+  },
+  {
+    id: 'lacres_saida',
+    label: 'Resumo dos lacres de saída',
+    icone: ShieldCheck,
+    direta: true,
+    items: [
+      { type: 'field', name: 'b602_resumo_lacres_saida', label: 'Resumo dos lacres de saída' },
     ],
   },
 ];
