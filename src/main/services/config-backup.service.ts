@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { executeNonQuery, executeQuery, withTransaction } from '../database/sqlite.js';
 import { getSchemaVersion } from '../database/index.js';
+import { normalizarPersistenciaPlaceholders } from '../database/placeholders.migration.js';
 import { criarArquivoBackup, type EntradaBackup, type ManifestoBackup } from './backup-arquivo.service.js';
 import { configuracaoService } from './configuracao.service.js';
 import { safeStorageService } from './safe-storage.service.js';
@@ -156,6 +157,8 @@ export async function restaurarConfig(diretorio: string, manifesto: ManifestoBac
       }
       await executeNonQuery('UPDATE users SET nome = ?, matricula = ?, telefone = ?, cargo = ?, lotacao = ?, foto_url = ? WHERE id = ?',
         [dados.perfil.nome, dados.perfil.matricula, dados.perfil.telefone, dados.perfil.cargo, dados.perfil.lotacao, avatarDestino, usuario.id]);
+      // Backups antigos trazem as cópias de sistema que o banco não guarda mais.
+      await normalizarPersistenciaPlaceholders();
       if ((await executeQuery('PRAGMA foreign_key_check')).length > 0) throw new Error('O backup contém vínculos inválidos.');
     });
   } catch (erro) {

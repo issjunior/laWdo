@@ -13,7 +13,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Switch } from '@/components/ui/switch';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-import { resolverPlaceholdersExportacao } from '@/lib/exportacao-placeholders';
+import { criarSessaoPlaceholders } from '@/lib/placeholders/sessao';
+import { getMargens } from '@/lib/margens';
+import { obterPreferenciasAmbienteGdlEstritas } from '@/lib/gdl-ambiente';
 import { buildPdfHeaderConfig, montarCabecalhoPrimeiraPagina } from '@/lib/pdf-header';
 import { AlertTriangle, CheckCircle2, ChevronLeft, ChevronRight, Cloud, Download, ExternalLink, FileText, Info, Loader2, RefreshCw, ShieldCheck, Trash2, Unplug, Upload } from 'lucide-react';
 import { toast } from 'sonner';
@@ -221,24 +223,29 @@ export function GoogleDrivePage() {
         observacoes: rep.observacoes ?? undefined,
         campos_especificos: rep.campos_especificos ?? undefined,
       };
-      const contexto = {
+      const margens = await getMargens();
+      const preferenciasGdl = await obterPreferenciasAmbienteGdlEstritas().catch(() => null);
+      const sessaoPlaceholders = criarSessaoPlaceholders({
+        larguraUtilTabelasCm: 21 - margens.left - margens.right,
+        ambienteGdl: preferenciasGdl?.ambiente ?? null,
         repData,
         solicitanteNome: preparada.data.contexto.solicitante?.nome,
         tipoExameNome: preparada.data.contexto.tipoExame.nome,
         tipoExameCodigo: preparada.data.contexto.tipoExame.codigo,
         placeholdersPersonalizados: preparada.data.contexto.placeholders,
-      };
+      });
       const apresentacao = await buildPdfHeaderConfig({
         numeroRepFallback: preparada.data.contexto.rep.numero,
         usarCopiaLaudo: Boolean(preparada.data.apresentacaoJson),
         apresentacaoJson: preparada.data.apresentacaoJson,
-        contexto,
+        sessao: sessaoPlaceholders,
         estrito: true,
       });
-      let html = resolverPlaceholdersExportacao(preparada.data.html, contexto);
-      if (apresentacao.cabecalhoPrimeiraPagina) html = montarCabecalhoPrimeiraPagina(apresentacao.cabecalhoPrimeiraPagina) + html;
-      html = resolverPlaceholdersExportacao(html + apresentacao.fechamentoHtml, contexto);
-      const pdf = await window.ipcAPI.template.previewPDF(html, undefined, apresentacao.headerTemplate || undefined, preparada.data.titulo);
+      // Cabeçalho e fechamento já chegam resolvidos; resolvê-los de novo varreria os valores inseridos.
+      const html = montarCabecalhoPrimeiraPagina(apresentacao.cabecalhoPrimeiraPagina)
+        + sessaoPlaceholders.aplicarEmHtml(preparada.data.html)
+        + apresentacao.fechamentoHtml;
+      const pdf = await window.ipcAPI.template.previewPDF(html, margens, apresentacao.headerTemplate || undefined, preparada.data.titulo);
       if (!pdf.success || !pdf.data) { toast.error(pdf.error ?? 'Não foi possível gerar o PDF.'); return; }
       if (urlPdf.current) URL.revokeObjectURL(urlPdf.current);
       urlPdf.current = criarUrlPdf(pdf.data); setVisualizacaoUrl(urlPdf.current); setTituloVisualizacao(preparada.data.titulo); setNumeroRepVisualizacao(copias.find(copia => copia.id === copiaId)?.numeroRep ?? '');

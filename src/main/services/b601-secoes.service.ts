@@ -1,3 +1,4 @@
+import { extrairReferencias, substituirReferencias } from '../../shared/placeholders/referencia.js'
 import { DomUtils, parseDocument } from 'htmlparser2'
 import type { SecaoTemplateRow } from '../types/database.js'
 import { projetarB601ParaLaudo } from '../../shared/utils/b601-pecas-projecao.js'
@@ -5,6 +6,8 @@ import { assinaturaDescricaoB601, ehAgrupamentoB601, gerarDescricaoAgrupadaB601,
 import { criarHtmlCampoReservado } from '../../shared/utils/campo-reservado.js'
 
 const escapar = (valor: string): string => valor.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+
+const ehReferenciaDePeca = (chave: string) => /^b601_peca_\d+_./.test(chave)
 
 function separarComplemento(html: string) {
   const documento = parseDocument(html)
@@ -223,9 +226,10 @@ export function revisarPecasAusentesB601(html: string, dados: unknown): string {
       const no = pendentes.pop()
       if (!no) continue
       if ('children' in no) pendentes.push(...no.children)
-      if (no.type !== 'text' || !/\{\{b601_peca_\d+_[^}]+\}\}/.test(no.data)) continue
-      const conteudo = parseDocument(escapar(no.data).replace(/\{\{b601_peca_\d+_[^}]+\}\}/g,
-        criarHtmlCampoReservado('Campo de preenchimento manual no laudo: revisão de peça removida ou duplicada')))
+      if (no.type !== 'text' || !extrairReferencias(no.data).some(ehReferenciaDePeca)) continue
+      const reservado = criarHtmlCampoReservado('Campo de preenchimento manual no laudo: revisão de peça removida ou duplicada')
+      const conteudo = parseDocument(substituirReferencias(escapar(no.data),
+        (chave, original) => ehReferenciaDePeca(chave) ? reservado : original))
       for (const filho of [...conteudo.children]) DomUtils.prepend(no, filho)
       DomUtils.removeElement(no)
     }

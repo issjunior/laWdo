@@ -1,3 +1,4 @@
+import { lerReferencia, normalizarChave, segmentarReferencias } from '@shared/placeholders/referencia';
 import { limparConteudoInterativo } from './conteudo-interativo-limpeza';
 import { type ClassValue, clsx } from "clsx"
 import { twMerge } from "tailwind-merge"
@@ -61,63 +62,56 @@ export function removerFormatacaoPlaceholdersDoDom(raiz: HTMLElement): void {
   });
 }
 
-function escaparRegex(valor: string): string {
-  return valor.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
-function getRegexPlaceholderIndexado(chaveBase: string): RegExp | null {
-  if (!chaveBase.includes('_N_')) return null;
-  return new RegExp(`^${escaparRegex(chaveBase).replace('_N_', '_(\\d+)_')}$`);
-}
-
+/** Compara sem diferenciar maiúsculas; uma base `_N_` vale para qualquer índice. */
 export function placeholderChaveEhValida(chave: string, chavesValidas: Iterable<string>): boolean {
-  const lista = Array.isArray(chavesValidas) ? chavesValidas : Array.from(chavesValidas);
-  if (lista.includes(chave)) return true;
+  return correspondeChave(chave, new Set(Array.from(chavesValidas, normalizarChave)));
+}
 
-  return lista.some((chaveBase) => {
-    const regex = getRegexPlaceholderIndexado(chaveBase);
-    return regex ? regex.test(chave) : false;
-  });
+function correspondeChave(chave: string, normalizadas: Set<string>): boolean {
+  const normalizada = normalizarChave(chave);
+  return normalizadas.has(normalizada) || normalizadas.has(normalizada.replace(/_\d+_/, '_n_'));
 }
 
 export function segmentarTextoComPlaceholders(texto: string, chavesValidas: Iterable<string>) {
-  const segmentos: Array<{ tipo: 'texto' | 'placeholder'; valor: string }> = [];
-  const regex = /\{\{([^{}]+)\}\}/g;
-  let cursor = 0;
-  let match: RegExpExecArray | null;
-
-  while ((match = regex.exec(texto)) !== null) {
-    if (match.index > cursor) {
-      segmentos.push({ tipo: 'texto', valor: texto.slice(cursor, match.index) });
-    }
-
-    const valor = match[0];
-    const chave = match[1];
-    segmentos.push({
-      tipo: placeholderChaveEhValida(chave, chavesValidas) ? 'placeholder' : 'texto',
-      valor,
-    });
-
-    cursor = match.index + valor.length;
-  }
-
-  if (cursor < texto.length) {
-    segmentos.push({ tipo: 'texto', valor: texto.slice(cursor) });
-  }
-
-  return segmentos;
+  const validas = new Set(Array.from(chavesValidas, normalizarChave));
+  return segmentarReferencias(texto).map((segmento): { tipo: 'texto' | 'placeholder'; valor: string } => (
+    segmento.tipo === 'texto'
+      ? { tipo: 'texto', valor: segmento.valor }
+      : { tipo: correspondeChave(segmento.chave, validas) ? 'placeholder' : 'texto', valor: segmento.original }
+  ));
 }
 
 export function normalizarCodigoPlaceholders(raiz: ParentNode, chavesValidas: Iterable<string>): void {
-  const chaves = new Set(chavesValidas);
+  const chaves = new Set(Array.from(chavesValidas, normalizarChave));
   raiz.querySelectorAll('code').forEach(codigo => {
     if (codigo.closest('pre') || codigo.hasAttribute('data-placeholder')) return;
     const ancora = codigo.querySelector('[data-placeholder]');
     if (ancora && codigo.textContent?.trim() !== ancora.textContent?.trim()) return;
     const texto = ancora?.getAttribute('data-placeholder') || codigo.textContent?.trim() || '';
-    const chave = texto.match(/^\{\{([^{}]+)\}\}$/)?.[1];
-    if (chave && placeholderChaveEhValida(chave, chaves)) codigo.replaceWith(...codigo.childNodes);
+    const chave = lerReferencia(texto);
+    if (chave && correspondeChave(chave, chaves)) codigo.replaceWith(...codigo.childNodes);
   });
+}
+
+/** Fragmento com as referências válidas convertidas em etiquetas, ou null quando não há nenhuma. */
+export function criarFragmentoComPlaceholders(texto: string, chavesValidas: Iterable<string>): DocumentFragment | null {
+  const segmentos = segmentarTextoComPlaceholders(texto, chavesValidas);
+  if (!segmentos.some(segmento => segmento.tipo === 'placeholder')) return null;
+
+  const fragment = document.createDocumentFragment();
+  for (const segmento of segmentos) {
+    if (segmento.tipo === 'texto') {
+      fragment.appendChild(document.createTextNode(segmento.valor));
+      continue;
+    }
+    const span = document.createElement('span');
+    span.className = 'placeholder-tag';
+    span.setAttribute('contenteditable', 'false');
+    span.setAttribute('data-placeholder', segmento.valor);
+    span.textContent = segmento.valor;
+    fragment.appendChild(span);
+  }
+  return fragment;
 }
 
 export function converterPlaceholdersTextuais(html: string, chavesValidas: string[], converterReservados = false): string {
@@ -135,44 +129,13 @@ export function converterPlaceholdersTextuais(html: string, chavesValidas: strin
       textNodes.push(walker.currentNode as Text);
     }
 
-    const regex = /\{\{([^{}]+)\}\}/g;
-
     for (const textNode of textNodes) {
       const parent = textNode.parentElement;
       if (parent?.classList?.contains('placeholder-tag')) continue;
       if (parent?.getAttribute?.('data-placeholder')) continue;
 
-      const text = textNode.textContent || '';
-      const substituicoes: { pos: number; fim: number; chave: string }[] = [];
-      let match: RegExpExecArray | null;
-
-      while ((match = regex.exec(text)) !== null) {
-        if (placeholderChaveEhValida(match[1], chavesValidas)) {
-          substituicoes.push({ pos: match.index, fim: match.index + match[0].length, chave: match[1] });
-        }
-      }
-
-      if (substituicoes.length === 0) continue;
-
-      const fragment = document.createDocumentFragment();
-      let cursor = 0;
-      for (const s of substituicoes) {
-        if (s.pos > cursor) {
-          fragment.appendChild(document.createTextNode(text.substring(cursor, s.pos)));
-        }
-        const span = document.createElement('span');
-        span.className = 'placeholder-tag';
-        span.setAttribute('contenteditable', 'false');
-        span.setAttribute('data-placeholder', `{{${s.chave}}}`);
-        span.textContent = `{{${s.chave}}}`;
-        fragment.appendChild(span);
-        cursor = s.fim;
-      }
-      if (cursor < text.length) {
-        fragment.appendChild(document.createTextNode(text.substring(cursor)));
-      }
-
-      textNode.parentNode?.replaceChild(fragment, textNode);
+      const fragment = criarFragmentoComPlaceholders(textNode.textContent || '', chavesValidas);
+      if (fragment) textNode.parentNode?.replaceChild(fragment, textNode);
     }
   }
 

@@ -2,17 +2,32 @@
 
 ## Escopo
 
-`PlaceholderContextMenu.tsx` organiza a inserção de placeholders no TinyMCE. Ele recebe categorias e placeholders cadastrados, a estrutura do tipo de exame atual e, na edição de laudo, os campos específicos da REP usados para dimensionar grupos repetíveis. O mesmo menu é usado nas páginas de laudos e templates.
+`PlaceholderContextMenu.tsx` organiza a inserção de placeholders no TinyMCE. Ele recebe categorias e placeholders, a estrutura do tipo de exame atual e, na edição de laudo, os campos específicos da REP usados para dimensionar grupos repetíveis. O mesmo menu é usado nas páginas de laudos e templates. Categorias e placeholders comuns vêm do catálogo compartilhado, mesmo que a lista recebida não os traga.
 
-Categorias gerais permanecem disponíveis em todos os exames. Categorias cujo id começa com `cat-exam-` são filtradas: somente a correspondente a `categoriaExameId` aparece. `EXAM_MENU_REGISTRY`, em `src/renderer/components/rep/exam-fields/index.ts`, relaciona o código do exame à sua estrutura de menu; no estado atual, o B-602 possui estrutura especializada.
+Categorias gerais permanecem disponíveis em todos os exames. Categorias cujo id começa com `cat-exam-` são filtradas: somente a correspondente a `categoriaExameId` aparece. `EXAM_MENU_REGISTRY`, em `src/renderer/components/rep/exam-fields/index.ts`, relaciona o código do exame à sua estrutura de menu; B-601, B-602 e I-801 têm estrutura própria.
 
-## Placeholders dinâmicos do B-602
+## Padrão do menu de exame
 
-`B602_MENU_STRUCTURE`, definida em `b602.tsx`, separa Dados da Investigação, Material Encaminhado, Cartuchos, Estojos e Armas. Entradas agregadas inserem diretamente uma chave conhecida. Grupos repetíveis usam um prefixo e uma lista de campos; `getGroupCount()` lê os dados B-602 da REP e cria submenus numerados somente para as ocorrências existentes.
+Vale para todas as naturezas:
 
-As chaves concretas, como `{{b602_cartucho_2_calibre}}`, não precisam estar cadastradas individualmente. `placeholderChaveEhValida()` também aceita uma chave concreta quando ela corresponde a uma chave-base válida que contém `_N_`. Laudos e templates combinam as chaves carregadas do banco com `CAMPOS_ESPECIFICOS_PLACEHOLDERS` antes de entregá-las ao editor.
+- **Seções por assunto**, cada uma com ícone e sem cor própria. Tabela completa, totais e textos calculados ficam na seção do material a que se referem.
+- **Itens repetíveis** (`plano: true`) aparecem direto na seção, abaixo dos campos agregados, sem nível intermediário. O rótulo traz o número e, quando conhecido, o tipo (`Item 1 · Pistola`).
+- **Lacres** de entrada e de saída pertencem ao item. O item que não tem lacre de saída não oferece o campo.
+- **Resumo dos lacres de saída**, quando a natureza o tem, é item direto do menu do exame (`direta: true`), após um separador.
+- **Entradas com placeholder** mostram a descrição em destaque e a chave abaixo, menor; sem descrição, só a chave. Os submenus se alargam até o texto, com limite, e quebram a linha em vez de cortar.
+- Categorias comuns são ordenadas pela descrição; no menu do exame vale a ordem da estrutura.
 
-Na página de laudos, `LaudosPage.tsx` carrega e normaliza `campos_especificos` da REP vinculada, deriva `categoriaExameId` de `tipo_exame_codigo` e passa a estrutura e os dados ao menu. Em templates não existe REP concreta; a estrutura do exame continua disponível, mas grupos que dependem de ocorrências não são materializados.
+| Exame | Seções | Itens |
+|---|---|---|
+| B-601 | Dados da investigação, Material encaminhado, Resumo dos lacres de saída | `Peça N`, com os campos da peça, inclusive os dois lacres |
+| B-602 | Dados da Investigação, Material Encaminhado, Cartuchos, Estojos, Armas, Resumo dos lacres de saída | `Item N` em Material Encaminhado, só com os lacres; `Arma N` em Armas, com os dados da arma |
+| I-801 | Itens examinados | `Item N`, com os campos do item, inclusive os dois lacres |
+
+No B-602, `listarItensLacreB602()` é a fonte dos itens do menu e do resolvedor, na ordem das linhas da tabela de material encaminhado. Cartucho não tem lacre de saída, pois é descartado após o exame; o mesmo vale para REPs antigas sem `b602.pecas`. As armas são contadas por `projetarB602ParaLaudo()`. O resumo de saída do B-602 cita armas e estojos.
+
+Chaves concretas, como `{{b602_peca_2_lacre_saida}}`, não são cadastradas individualmente: valem pela definição base com `_N_` do [registro central](../05%20placeholder/registro_central.md). A chave guarda a posição, não a peça: excluir ou reordenar peças muda o item citado.
+
+Na página de laudos, `LaudosPage.tsx` carrega e normaliza `campos_especificos` da REP vinculada, deriva `categoriaExameId` de `tipo_exame_codigo` e passa a estrutura e os dados ao menu. Em templates não existe REP concreta: B-601 e I-801 oferecem o item 1, e o B-602 não lista itens nem armas.
 
 ## Blocos condicionais
 
@@ -45,7 +60,7 @@ A operação aceita apenas Prejudicado ou Ausente, substitui os valores locais e
 
 ## Extensão para outros exames
 
-Um novo tipo de exame deve declarar sua `MenuSection[]`, registrá-la em `EXAM_MENU_REGISTRY` e fornecer somente os placeholders agregados ou escalares que precisam existir no catálogo. A lógica dinâmica deve permanecer nos metadados do exame e nos helpers da própria feature, sem acoplar o menu a formatos brutos do processo principal.
+Um novo tipo de exame deve declarar sua `MenuSection[]` conforme o [padrão do menu de exame](#padrão-do-menu-de-exame), registrá-la em `EXAM_MENU_REGISTRY` e declarar no catálogo as definições que o registro central deve conhecer. A lógica dinâmica deve permanecer nos metadados do exame e nos helpers da própria feature, sem acoplar o menu a formatos brutos do processo principal.
 
 A inserção só altera o HTML local do editor. Ela não cria nem modifica dados na REP ou no GDL.
 

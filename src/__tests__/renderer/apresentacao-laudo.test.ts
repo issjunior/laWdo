@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { buildPdfHeaderConfig } from '../../renderer/lib/pdf-header';
 import { parseHtmlParaEstrutura } from '../../renderer/lib/exportacao-parser';
-import { montarFechamentoHtml, resolverDadosPerito } from '../../renderer/lib/apresentacao-laudo';
+import { montarFechamentoHtml } from '../../renderer/lib/apresentacao-laudo';
+import { resolverPlaceholdersExportacao } from '../../renderer/lib/exportacao-placeholders';
 import { CABECALHO_LAUDO_PADRAO, FECHAMENTO_LAUDO_PADRAO, type ApresentacaoLaudo, lerApresentacaoLaudo } from '../../shared/configuracoes/apresentacao-laudo';
 
 function apresentacao(primeiraPagina = true, todasPaginas = true, fechamento = true): ApresentacaoLaudo {
@@ -79,10 +80,22 @@ describe('composição do cabeçalho e fechamento', () => {
   });
 
   it('preserva texto com caracteres HTML e resolve spans sem usar o usuário conectado', () => {
-    const html = resolverDadosPerito('<p><span data-placeholder="{{perito_nome}}">Nome atual</span> {{perito_lotacao}}</p>', { perito_nome: 'Nome <teste> & outro', perito_lotacao: 'Unidade' });
+    const html = resolverPlaceholdersExportacao('<p><span data-placeholder="{{perito_nome}}">Nome atual</span> {{perito_lotacao}}</p>', { repData: {} }, { perito_nome: 'Nome <teste> & outro', perito_lotacao: 'Unidade' });
     expect(new DOMParser().parseFromString(html, 'text/html').body.textContent).toBe('Nome <teste> & outro Unidade');
     expect(html).not.toContain('data-placeholder');
     expect(html).not.toContain('<teste>');
+  });
+
+  it('não varre de novo os dados do perito e mantém vazio o dado em branco', async () => {
+    const copia = apresentacao();
+    copia.perito = { perito_nome: '{{numero_rep}}', perito_lotacao: '' };
+    copia.cabecalho.primeiraPagina = '<p>{{perito_nome}}|<span data-placeholder="{{perito_lotacao}}">x</span>|{{numero_rep}}</p>';
+    copia.cabecalho.todasPaginas = copia.cabecalho.primeiraPagina;
+    copia.fechamento.conteudo = copia.cabecalho.primeiraPagina;
+    const resultado = await buildPdfHeaderConfig({ usarCopiaLaudo: true, apresentacaoJson: copia, numeroRepFallback: '123/2026' });
+    for (const html of [resultado.cabecalhoPrimeiraPagina, resultado.headerTemplate.replace(/^\{\{ALIGN:\w+-?\w*\}\}/, ''), resultado.fechamentoHtml]) {
+      expect(new DOMParser().parseFromString(html, 'text/html').body.textContent).toBe('{{numero_rep}}||123/2026');
+    }
   });
 
   it('separa o fechamento para o DOCX/ODT mantendo ordem, alinhamento, formatação e espaçamento', async () => {

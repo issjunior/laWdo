@@ -102,6 +102,30 @@ describe('transferência portável de um laudo', () => {
     expect(reexportado.placeholders.map(item => item.chave).sort()).toEqual(importados.map(item => item.chave).sort());
   });
 
+  it('renomeia personalizado do pacote com chave de sistema e descarta a cópia de sistema vazia', async () => {
+    await sqlite.executeNonQuery("INSERT INTO placeholders (id, chave, valor) VALUES ('antigo', 'numero_rep', 'Número digitado'), ('vazio', 'local_fato', '')");
+    await sqlite.executeNonQuery("UPDATE laudos SET conteudo = '<p>{{minha_chave}}</p>' WHERE id = 'laudo'");
+    await servico.exportarBkpLaudo('laudo', arquivo);
+    const pacote = await servico.lerBkpLaudo(arquivo, extraido);
+    pacote.placeholders.push(
+      { chave: 'numero_rep', valor: 'Número digitado', descricao: null },
+      { chave: 'local_fato', valor: '', descricao: null },
+    );
+    pacote.laudo.conteudo = '<p>{{numero_rep}} {{local_fato}}</p>';
+    await sqlite.executeNonQuery("DELETE FROM placeholders WHERE id IN ('antigo', 'vazio')");
+
+    const previa = await servico.analisarConflitosBkp(pacote);
+    const id = await servico.importarBkpLaudo(pacote, extraido, 'perito', previa.identidade, true);
+
+    const linhas = await sqlite.executeQuery<{ chave: string; valor: string }>('SELECT chave, valor FROM placeholders ORDER BY chave');
+    const renomeado = linhas.find(linha => linha.valor === 'Número digitado');
+    expect(renomeado?.chave).toMatch(/^numero_rep_importado_/);
+    expect(linhas.map(linha => linha.chave)).not.toContain('numero_rep');
+    expect(linhas.map(linha => linha.chave)).not.toContain('local_fato');
+    const [laudo] = await sqlite.executeQuery<{ conteudo: string }>('SELECT conteudo FROM laudos WHERE id = ?', [id]);
+    expect(laudo.conteudo).toBe(`<p>{{${renomeado?.chave}}} {{local_fato}}</p>`);
+  });
+
   it.each([
     ['script', '<script>executar()</script>'],
     ['evento', '<p onclick="executar()">Texto</p>'],

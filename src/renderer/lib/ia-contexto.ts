@@ -1,5 +1,8 @@
-import type { MapaPlaceholdersResolvidos } from '@/lib/exportacao-placeholders'
 import { normalizarHtmlCampo } from '@/lib/campos-reservados'
+import { listarNosTexto } from '@/lib/placeholders/aplicacao'
+import { criarConsultaPlaceholder } from '@shared/placeholders/registro'
+import { lerReferencia, substituirReferencias } from '@shared/placeholders/referencia'
+import type { MapaPlaceholdersResolvidos, ValorPlaceholderResolvido } from '@shared/placeholders/tipos'
 
 function converterHtmlEmTexto(valor: string): string {
   const documento = new DOMParser().parseFromString(valor, 'text/html')
@@ -24,12 +27,21 @@ function removerAncorasTabelasPersonalizadas(documento: Document): void {
   })
 }
 
-function resolverPlaceholderTexto(texto: string, mapa: MapaPlaceholdersResolvidos): string {
-  return texto.replace(/\{\{\s*([^{}]+?)\s*\}\}/g, (_placeholder, chave: string) => {
-    const resolvido = mapa[chave.trim()]
-    return resolvido?.preenchido
-      ? converterHtmlEmTexto(resolvido.valor)
-      : `[dado não preenchido: ${chave.trim()}]`
+type Consulta = (chave: string) => ValorPlaceholderResolvido | undefined
+
+function descreverValor(chave: string, consultar: Consulta): string {
+  const resolvido = consultar(chave)
+  if (!resolvido?.preenchido) return `[dado não preenchido: ${chave}]`
+  // Valor de texto não passa pelo conversor HTML: `A < B` e marcação digitada ficam literais.
+  return resolvido.formato === 'texto'
+    ? resolvido.valor.replace(/\s+/g, ' ').trim()
+    : converterHtmlEmTexto(resolvido.valor)
+}
+
+/** Resolve apenas os nós originais, para que valores já inseridos não sejam varridos de novo. */
+function resolverNosTexto(nos: Text[], consultar: Consulta): void {
+  nos.forEach(no => {
+    if (no.isConnected) no.data = substituirReferencias(no.data, chave => descreverValor(chave, consultar))
   })
 }
 
@@ -38,29 +50,24 @@ export function resolverHtmlContextoIa(html: string, mapa: MapaPlaceholdersResol
   const documento = new DOMParser().parseFromString(html, 'text/html')
   documento.querySelectorAll('[data-placeholder-preview="true"], [data-cond-suprimido="true"], [data-controles-bloco-condicional="true"], [data-acao-bloco-condicional], script, style').forEach(elemento => elemento.remove())
   removerAncorasTabelasPersonalizadas(documento)
+  const consultar = criarConsultaPlaceholder(mapa)
+  const nos = listarNosTexto(documento.body)
   documento.querySelectorAll<HTMLElement>('[data-placeholder]').forEach(elemento => {
     const personalizado = obterPersonalizacao(elemento)
     if (personalizado) {
       elemento.innerHTML = personalizado
+      nos.push(...listarNosTexto(elemento))
       elemento.removeAttribute('data-placeholder')
       elemento.removeAttribute('data-placeholder-personalizado-html')
       elemento.classList.remove('placeholder-personalizado')
       return
     }
-    const chaveBruta = elemento.getAttribute('data-placeholder') || ''
-    const chave = chaveBruta.match(/^\{\{(.+)\}\}$/)?.[1]
+    const chave = lerReferencia(elemento.getAttribute('data-placeholder'))
     if (!chave) return
-    const resolvido = mapa[chave]
-    elemento.textContent = resolvido?.preenchido
-      ? converterHtmlEmTexto(resolvido.valor)
-      : `[dado não preenchido: ${chave}]`
+    elemento.textContent = descreverValor(chave, consultar)
     elemento.removeAttribute('data-placeholder')
   })
-  const walker = documento.createTreeWalker(documento.body, NodeFilter.SHOW_TEXT)
-  const nos: Text[] = []
-  let no: Node | null
-  while ((no = walker.nextNode())) nos.push(no as Text)
-  nos.forEach(texto => { texto.textContent = resolverPlaceholderTexto(texto.textContent || '', mapa) })
+  resolverNosTexto(nos, consultar)
   return documento.body.innerHTML
 }
 
@@ -71,23 +78,23 @@ export function resolverTextoContextoIa(
   const documento = new DOMParser().parseFromString(html, 'text/html')
   documento.querySelectorAll('[data-placeholder-preview="true"], [data-cond-suprimido="true"], [data-controles-bloco-condicional="true"], [data-acao-bloco-condicional], script, style').forEach(elemento => elemento.remove())
   removerAncorasTabelasPersonalizadas(documento)
+  const consultar = criarConsultaPlaceholder(mapa)
+  const nos = listarNosTexto(documento.body)
   documento.querySelectorAll<HTMLElement>('[data-placeholder]').forEach(elemento => {
     const personalizado = obterPersonalizacao(elemento)
     if (personalizado) {
       elemento.textContent = converterHtmlEmTexto(personalizado)
+      nos.push(...listarNosTexto(elemento))
       elemento.removeAttribute('data-placeholder')
       return
     }
-    const chaveBruta = elemento.getAttribute('data-placeholder') || ''
-    const chave = chaveBruta.match(/^\{\{(.+)\}\}$/)?.[1]
+    const chave = lerReferencia(elemento.getAttribute('data-placeholder'))
     if (!chave) return
-    const resolvido = mapa[chave]
-    elemento.textContent = resolvido?.preenchido
-      ? converterHtmlEmTexto(resolvido.valor)
-      : `[dado não preenchido: ${chave}]`
+    elemento.textContent = descreverValor(chave, consultar)
   })
+  resolverNosTexto(nos, consultar)
 
-  return resolverPlaceholderTexto(documento.body.textContent || '', mapa)
+  return (documento.body.textContent || '')
     .replace(/\s+/g, ' ')
     .trim()
 }

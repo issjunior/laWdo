@@ -61,3 +61,12 @@ test('gera painel integral somente para execução completa aprovada', () => {
   assert.equal(deveAtualizarPainel({ ...resumo, sucesso: false }), false);
   assert.equal(deveAtualizarPainel({ ...resumo, completa: false }), false);
 });
+
+test('só a auditoria de produção bloqueia; relatório inválido sempre falha', () => {
+  const relatorio = JSON.stringify({ metadata: { vulnerabilities: { moderate: 6, high: 8, critical: 0, total: 14 } } });
+  const completa = classificarFase('auditoria_completa', 1, relatorio);
+  assert.equal(completa.resultado, 'alerta');
+  assert.match(completa.detalhe, /altas ou críticas/);
+  assert.equal(classificarFase('auditoria_producao', 1, relatorio).resultado, 'falha');
+  assert.equal(classificarFase('auditoria_completa', 1, 'npm ERR! sem rede').resultado, 'falha');
+});

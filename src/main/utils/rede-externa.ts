@@ -74,6 +74,7 @@ const provedorSemConfiguracao: ProvedorProxy = {
 let provedorProxy: ProvedorProxy = provedorSemConfiguracao;
 const estadoDesafio: { credenciaisRecusadas: boolean; desafio?: DesafioProxyRede } = { credenciaisRecusadas: false };
 let sessaoRedeExterna: Session | undefined;
+const sessoesComDesafio = new Set<Session>();
 let filaDesafioProxy: Promise<unknown> = Promise.resolve();
 
 export function definirProvedorProxy(provedor: ProvedorProxy): void {
@@ -86,6 +87,15 @@ export function obterEstadoDesafioProxy(): { credenciaisRecusadas: boolean; desa
 
 export function redefinirDesafioProxy(): void {
   estadoDesafio.credenciaisRecusadas = false;
+}
+
+// O Chromium guarda a autenticação do proxy e mantém conexões já autenticadas até o app fechar.
+// Sem isto, credenciais removidas ou trocadas continuam valendo.
+export async function esquecerAutenticacaoProxy(): Promise<void> {
+  await Promise.all([...sessoesComDesafio].map(async sessao => {
+    await sessao.clearAuthCache();
+    await sessao.closeAllConnections();
+  }));
 }
 
 function obterSessao(): Session {
@@ -106,6 +116,7 @@ export async function buscarRedeExterna(url: string, init: RequestInit & { signa
 // Um 407 é repetido uma vez com as credenciais do proxy guardadas. As repetições são enfileiradas
 // para que um lote de requisições simultâneas não gere várias tentativas com senha errada.
 export async function buscarComDesafioProxy(sessao: Session, url: string, init: OpcoesFetch): Promise<Response> {
+  sessoesComDesafio.add(sessao);
   const resposta = await sessao.fetch(url, init);
   if (resposta.status !== 407) return resposta;
   await resposta.body?.cancel().catch(() => undefined);

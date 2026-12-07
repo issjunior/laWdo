@@ -78,7 +78,7 @@ import {
 } from '@/components/laudo/editor/ControlesEditorLaudo';
 import { IndicePlaceholdersDialog } from '@/components/laudo/IndicePlaceholdersDialog';
 import { AtalhosLaudoDialog } from '@/components/laudo/AtalhosLaudoDialog';
-import { CHAVES_PLACEHOLDERS_REP, extrairIndicePlaceholders, type ItemIndicePlaceholder } from '@/lib/indice-placeholders';
+import { extrairIndicePlaceholders, type ItemIndicePlaceholder } from '@/lib/indice-placeholders';
 import { obterContextoCampoLaudo, type ContextoCampoLaudo } from '@/lib/contexto-campo-laudo';
 import { removerFormatacaoPlaceholders, cn, converterPlaceholdersTextuais } from '@/lib/utils';
 import { obterClasseAbaStatusLocal, obterClasseIndicadorStatusLocal } from '@/lib/status-visual';
@@ -122,7 +122,7 @@ import { RepTimelineDialog } from '@/components/timeline/RepTimelineDialog';
 import { AtualizarRepGdlDialog } from '@/components/rep/AtualizarRepGdlDialog';
 import { PlaceholderContextMenu } from '@/components/editor/PlaceholderContextMenu';
 import { CorretorOrtograficoDialog } from '@/components/laudo/CorretorOrtograficoDialog';
-import { CAMPOS_ESPECIFICOS_PLACEHOLDERS } from '@/components/rep/exam-fields/placeholders';
+import { CHAVES_REFERENCIAVEIS, criarConsultaPlaceholder } from '@shared/placeholders/registro';
 import { EXAM_MENU_REGISTRY, EXAM_TOGGLES } from '@/components/rep/exam-fields/index';
 import type { ExamToggle } from '@/components/rep/exam-fields/index';
 import type { MenuSection } from '@/components/rep/exam-fields/types';
@@ -137,7 +137,7 @@ import {
   type SecaoEstruturalLaudo,
 } from '@/lib/estrutura-laudo';
 import { getMargens } from '@/lib/margens';
-import { descreverPlaceholderPendente } from '@/lib/placeholder-pendente';
+import { descreverPlaceholderPendente } from '@shared/placeholders/pendente';
 import {
   aplicarVisualizacaoPlaceholder,
   aplicarVisualizacaoPlaceholders,
@@ -146,12 +146,12 @@ import {
   type ModoVisualizacaoPlaceholders,
 } from '@/lib/apresentacao-placeholders';
 import { buildPdfHeaderConfig, ErroCabecalhoPdf, montarCabecalhoPrimeiraPagina } from '@/lib/pdf-header';
+import { criarSessaoPlaceholders } from '@/lib/placeholders/sessao';
 import { mensagemFalhaPdf, validarFalhaPdf } from '@/lib/falha-pdf';
 import type { FalhaPdf } from '@shared/types/pdf.types';
 import {
   construirMapaPlaceholdersResolvidos,
   limparIndicadoresCondicionais,
-  resolverPlaceholdersExportacao,
   type MapaPlaceholdersResolvidos,
 } from '@/lib/exportacao-placeholders';
 import { IndicadoresSecao } from '@/components/ui/indicadores-secao';
@@ -210,24 +210,6 @@ function formatarData(iso: string | undefined): string {
   } catch {
     return iso;
   }
-}
-
-interface RepPlaceholderData {
-  numero?: string;
-  numero_documento?: string;
-  local_fato?: string;
-  data_requisicao?: string;
-  autoridade_solicitante?: string;
-  prazo?: string;
-  tipo_solicitacao?: string;
-  data_documento?: string;
-  data_acionamento?: string;
-  data_chegada?: string;
-  data_saida?: string;
-  observacoes?: string;
-  solicitante_id?: string;
-  tipo_exame_id?: string;
-  campos_especificos?: string;
 }
 
 type TinymceWindow = Window & {
@@ -335,23 +317,6 @@ async function buscarConteudoLaudo(id: string): Promise<LaudoConteudo> {
   }
   return resposta.data;
 }
-
-const aplicarPlaceholders = (
-  html: string,
-  repData: RepPlaceholderData,
-  extraContext?: {
-    solicitanteNome?: string;
-    tipoExameNome?: string;
-    tipoExameCodigo?: string;
-    placeholdersPersonalizados?: Array<{ chave: string; valor: string }>;
-  },
-): string => resolverPlaceholdersExportacao(html, {
-  repData,
-  solicitanteNome: extraContext?.solicitanteNome,
-  tipoExameNome: extraContext?.tipoExameNome,
-  tipoExameCodigo: extraContext?.tipoExameCodigo,
-  placeholdersPersonalizados: extraContext?.placeholdersPersonalizados,
-});
 
 const converterHtmlEmTexto = (html: string): string => {
   try {
@@ -817,9 +782,8 @@ export const LaudosPage: React.FC = () => {
 
   const placeholderChaves = useMemo(
     () => Array.from(new Set([
-      ...CHAVES_PLACEHOLDERS_REP,
+      ...CHAVES_REFERENCIAVEIS,
       ...placeholders.map(p => p.chave),
-      ...CAMPOS_ESPECIFICOS_PLACEHOLDERS.map(p => p.chave),
     ])),
     [placeholders],
   );
@@ -2341,37 +2305,31 @@ export const LaudosPage: React.FC = () => {
         } catch { /* silencioso: placeholder fica vazio */ }
       }
 
-      // Usar a apresentação preservada na criação do laudo.
-      const { headerTemplate, cabecalhoPrimeiraPagina, fechamentoHtml } = await buildPdfHeaderConfig({
-        numeroRepFallback: repData.numero || '',
-        usarCopiaLaudo: true,
-        apresentacaoJson: editando.apresentacao_json,
-        contexto: { repData, solicitanteNome, tipoExameNome, tipoExameCodigo, placeholdersPersonalizados: placeholders },
-        estrito: true,
-      });
-
-      // 3. Montar HTML completo
-      let fullHtml = montarCabecalhoPrimeiraPagina(cabecalhoPrimeiraPagina);
-      fullHtml += ocultarTitulosSecoesNaSaida(montarHtmlEstruturalAtual(secoesAtuais)) + fechamentoHtml;
-
-      // 4. Aplicar placeholders (incluindo relacionamentos)
-      const htmlProcessado = aplicarPlaceholders(fullHtml, repData, {
-        solicitanteNome,
-        tipoExameNome,
-        tipoExameCodigo,
-        placeholdersPersonalizados: placeholders,
-      });
-
-      // 5. Resolver placeholders de exame (B-602, I-801) incluindo armas computados
       const margensTabelas = await getMargens();
-      const htmlResolvido = renumerarTabelasHtml(resolverPlaceholdersExportacao(htmlProcessado, {
+      const preferenciasGdl = await obterPreferenciasAmbienteGdlEstritas().catch(() => null);
+      const sessaoPlaceholders = criarSessaoPlaceholders({
         larguraUtilTabelasCm: 21 - margensTabelas.left - margensTabelas.right,
+        ambienteGdl: preferenciasGdl?.ambiente ?? null,
         repData,
         solicitanteNome,
         tipoExameNome,
         tipoExameCodigo,
         placeholdersPersonalizados: placeholders,
-      }));
+      });
+
+      // Usar a apresentação preservada na criação do laudo.
+      const { headerTemplate, cabecalhoPrimeiraPagina, fechamentoHtml } = await buildPdfHeaderConfig({
+        numeroRepFallback: repData.numero || '',
+        usarCopiaLaudo: true,
+        apresentacaoJson: editando.apresentacao_json,
+        sessao: sessaoPlaceholders,
+        estrito: true,
+      });
+
+      // 3. Resolver só o corpo: cabeçalho e fechamento já chegam resolvidos e
+      // uma nova passada varreria os valores inseridos.
+      const corpoResolvido = sessaoPlaceholders.aplicarEmHtml(ocultarTitulosSecoesNaSaida(montarHtmlEstruturalAtual(secoesAtuais)));
+      const htmlResolvido = renumerarTabelasHtml(montarCabecalhoPrimeiraPagina(cabecalhoPrimeiraPagina) + corpoResolvido + fechamentoHtml);
 
       // 6. Gerar PDF via IPC
       const nomeArquivo = obterNomeArquivoLaudo(repData.numero || editando.rep_numero, 'pdf');
@@ -2443,35 +2401,29 @@ export const LaudosPage: React.FC = () => {
         }
       }
 
-      const { headerTemplate, cabecalhoPrimeiraPagina, fechamentoHtml } = await buildPdfHeaderConfig({
-        numeroRepFallback: repData.numero || '',
-        usarCopiaLaudo: true,
-        apresentacaoJson: laudoCompleto.apresentacao_json,
-        contexto: { repData, solicitanteNome, tipoExameNome, tipoExameCodigo, placeholdersPersonalizados: placeholders },
-        estrito: true,
-      });
-
-      let html = ocultarTitulosSecoesNaSaida(reindexarHtmlEstrutural(laudoCompleto.conteudo || '<p>&nbsp;</p>'));
-      if (cabecalhoPrimeiraPagina) {
-        html = montarCabecalhoPrimeiraPagina(cabecalhoPrimeiraPagina) + html;
-      }
-      html += fechamentoHtml;
-      html = reindexarFiguras(html);
-      html = aplicarPlaceholders(html, repData, {
-        solicitanteNome,
-        tipoExameNome,
-        tipoExameCodigo,
-        placeholdersPersonalizados: placeholders,
-      });
       const margensTabelas = await getMargens();
-      html = renumerarTabelasHtml(resolverPlaceholdersExportacao(html, {
+      const preferenciasGdl = await obterPreferenciasAmbienteGdlEstritas().catch(() => null);
+      const sessaoPlaceholders = criarSessaoPlaceholders({
         larguraUtilTabelasCm: 21 - margensTabelas.left - margensTabelas.right,
+        ambienteGdl: preferenciasGdl?.ambiente ?? null,
         repData,
         solicitanteNome,
         tipoExameNome,
         tipoExameCodigo,
         placeholdersPersonalizados: placeholders,
-      }));
+      });
+
+      const { headerTemplate, cabecalhoPrimeiraPagina, fechamentoHtml } = await buildPdfHeaderConfig({
+        numeroRepFallback: repData.numero || '',
+        usarCopiaLaudo: true,
+        apresentacaoJson: laudoCompleto.apresentacao_json,
+        sessao: sessaoPlaceholders,
+        estrito: true,
+      });
+
+      const corpo = reindexarFiguras(ocultarTitulosSecoesNaSaida(reindexarHtmlEstrutural(laudoCompleto.conteudo || '<p>&nbsp;</p>')));
+      const corpoResolvido = sessaoPlaceholders.aplicarEmHtml(corpo);
+      const html = renumerarTabelasHtml(montarCabecalhoPrimeiraPagina(cabecalhoPrimeiraPagina) + corpoResolvido + fechamentoHtml);
 
       const margins = await getMargens();
       const nomeArquivo = obterNomeArquivoLaudo(repData.numero || laudo.rep_numero, 'pdf');
@@ -2556,32 +2508,29 @@ export const LaudosPage: React.FC = () => {
         }
       }
 
-      const { headerTemplate, cabecalhoPrimeiraPagina, fechamentoHtml } = await buildPdfHeaderConfig({
-        numeroRepFallback: repData.numero || '',
-        usarCopiaLaudo: true,
-        apresentacaoJson: editando.apresentacao_json,
-        contexto: { repData, solicitanteNome, tipoExameNome, tipoExameCodigo, placeholdersPersonalizados: placeholders },
-        estrito: formato === 'pdf',
-      });
-
-      const secoesAtuais = editorMode === 'multi' ? obterSecoesAtuaisDoEditor() : conferirTabelasEditores(true);
-      let html = ocultarTitulosSecoesNaSaida(montarHtmlEstruturalAtual(secoesAtuais));
-
-      if (cabecalhoPrimeiraPagina) {
-        html = montarCabecalhoPrimeiraPagina(cabecalhoPrimeiraPagina) + html;
-      }
-
-      html += fechamentoHtml;
-
       const margensTabelas = await getMargens();
-      const htmlResolvido = renumerarTabelasHtml(resolverPlaceholdersExportacao(html, {
+      const preferenciasGdl = await obterPreferenciasAmbienteGdlEstritas().catch(() => null);
+      const sessaoPlaceholders = criarSessaoPlaceholders({
         larguraUtilTabelasCm: 21 - margensTabelas.left - margensTabelas.right,
+        ambienteGdl: preferenciasGdl?.ambiente ?? null,
         repData,
         solicitanteNome,
         tipoExameNome,
         tipoExameCodigo,
         placeholdersPersonalizados: placeholders,
-      }));
+      });
+
+      const { headerTemplate, cabecalhoPrimeiraPagina, fechamentoHtml } = await buildPdfHeaderConfig({
+        numeroRepFallback: repData.numero || '',
+        usarCopiaLaudo: true,
+        apresentacaoJson: editando.apresentacao_json,
+        sessao: sessaoPlaceholders,
+        estrito: formato === 'pdf',
+      });
+
+      const secoesAtuais = editorMode === 'multi' ? obterSecoesAtuaisDoEditor() : conferirTabelasEditores(true);
+      const corpoResolvido = sessaoPlaceholders.aplicarEmHtml(ocultarTitulosSecoesNaSaida(montarHtmlEstruturalAtual(secoesAtuais)));
+      const htmlResolvido = renumerarTabelasHtml(montarCabecalhoPrimeiraPagina(cabecalhoPrimeiraPagina) + corpoResolvido + fechamentoHtml);
 
       const htmlImpressao = await resolverImagensImpressaoLaudo(htmlResolvido, editando.id, margensTabelas);
       if (formato === 'pdf') {
@@ -5000,7 +4949,7 @@ export const LaudosPage: React.FC = () => {
             <div className="min-h-0 space-y-3 overflow-y-auto">
               {(() => {
                 const chave = campoReservadoSelecionadoRef.current?.elemento.getAttribute('data-placeholder')?.slice(2, -2);
-                const valor = chave ? mapaPlaceholdersResolvidos[chave]?.valor : '';
+                const valor = chave ? criarConsultaPlaceholder(mapaPlaceholdersResolvidos)(chave)?.valor : '';
                 const textoOriginal = valor ? new DOMParser().parseFromString(valor, 'text/html').body.textContent?.trim() : '';
                 if (!chave) return null;
                 return (

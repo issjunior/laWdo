@@ -1,5 +1,6 @@
 import { ipcMain } from 'electron';
 import { logError } from '../../utils/logger.js';
+import { atualizacaoService } from '../../services/atualizacao.service.js';
 import { authSessaoService } from '../../services/auth-sessao.service.js';
 import { proxyRedeService } from '../../services/proxy-rede.service.js';
 import type { EntradaCredenciaisProxyRede } from '../../../shared/types/rede.types.js';
@@ -15,6 +16,12 @@ function normalizarCredenciaisProxy(entrada: unknown): EntradaCredenciaisProxyRe
   if (!usuarioNormalizado || usuarioNormalizado.length > TAMANHO_MAXIMO_USUARIO) return null;
   if (!senha || senha.length > TAMANHO_MAXIMO_SENHA) return null;
   return { usuario: usuarioNormalizado, senha };
+}
+
+// Em segundo plano: a resposta ao formulário não espera o servidor de atualizações.
+function reverificarAtualizacao(): void {
+  void atualizacaoService.reverificarAposMudancaDeRede()
+    .catch(error => logError('Erro ao reverificar atualizações após mudança no proxy', { error }));
 }
 
 export const registerRedeHandlers = (): void => {
@@ -34,6 +41,7 @@ export const registerRedeHandlers = (): void => {
       const credenciais = normalizarCredenciaisProxy(entrada);
       if (!credenciais) return { success: false, error: 'Informe usuário e senha do proxy.' };
       await proxyRedeService.salvarCredenciais(credenciais.usuario, credenciais.senha);
+      reverificarAtualizacao();
       return { success: true, data: await proxyRedeService.obterEstado() };
     } catch (error) {
       logError('Erro ao salvar credenciais do proxy', { error });
@@ -45,6 +53,7 @@ export const registerRedeHandlers = (): void => {
     try {
       authSessaoService.exigir(event.sender.id);
       await proxyRedeService.removerCredenciais();
+      reverificarAtualizacao();
       return { success: true, data: await proxyRedeService.obterEstado() };
     } catch (error) {
       logError('Erro ao remover credenciais do proxy', { error });

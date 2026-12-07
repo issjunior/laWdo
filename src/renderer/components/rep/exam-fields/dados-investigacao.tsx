@@ -7,9 +7,13 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { Plus, X } from 'lucide-react';
 import type { Path } from 'react-hook-form';
 import type { ExamSectionProps, REPFormData } from './types';
+import { NumeroOrigemSelect } from './numero-origem-select';
 import { CIDADES_GDL } from './catalogos/cidades-gdl.catalogo';
 type CampoRep = Path<REPFormData>;
 const campoRep = (nome: string): CampoRep => nome;
+// Erro curto, em uma linha, sem deslocar o rótulo nem os campos vizinhos.
+const CLASSE_ERRO = 'text-xs whitespace-nowrap';
+const CLASSE_INVALIDO = 'aria-[invalid=true]:border-destructive';
 const camposRep = (nomes: string[]): CampoRep[] => nomes;
 function formatarNumeroBO(raw: string): string {
   const digits = raw.replace(/\D/g, '').slice(0, 15);
@@ -25,7 +29,7 @@ const UF_OPTS = [
   'RJ', 'RN', 'RS', 'RO', 'RR', 'SC', 'SP', 'SE', 'TO',
 ] as const;
 
-export const DadosInvestigacaoFields: React.FC<ExamSectionProps & { codigoExame?: 'b601' | 'b602' }> = ({ form, camposPreenchidosGdl, codigoExame = 'b602' }) => {
+export const DadosInvestigacaoFields: React.FC<ExamSectionProps & { codigoExame?: 'b601' | 'b602' }> = ({ form, camposPreenchidosGdl, investigacaoGdl, codigoExame = 'b602' }) => {
   const prefixo = codigoExame
   const obrigatorio = codigoExame === 'b602' ? ' *' : ''
   const obterClasseGdl = (campo: string): string => (
@@ -121,7 +125,7 @@ export const DadosInvestigacaoFields: React.FC<ExamSectionProps & { codigoExame?
                           {...field}
                         />
                       </FormControl>
-                      <FormMessage />
+                      <FormMessage className={CLASSE_ERRO} />
                     </FormItem>
                   )}
                 />
@@ -134,11 +138,11 @@ export const DadosInvestigacaoFields: React.FC<ExamSectionProps & { codigoExame?
                         <Input
                           placeholder="Nome do envolvido"
                           aria-label={`Nome do envolvido ${i + 1}`}
-                          className={obterClasseGdl(`${prefixo}_envolvidos_${i}`)}
+                          className={`${obterClasseGdl(`${prefixo}_envolvidos_${i}`)} ${CLASSE_INVALIDO}`}
                           {...field}
                         />
                       </FormControl>
-                      <FormMessage />
+                      <FormMessage className={CLASSE_ERRO} />
                     </FormItem>
                   )}
                 />
@@ -183,8 +187,8 @@ export const DadosInvestigacaoFields: React.FC<ExamSectionProps & { codigoExame?
 
       {/* Data e Local */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4 min-w-0">
-        <div className="flex flex-col md:flex-row md:items-center gap-2">
-          <label className="text-sm font-medium shrink-0 md:w-[150px]">
+        <div className="flex flex-col md:flex-row md:items-start gap-2">
+          <label className="text-sm font-medium shrink-0 md:w-[150px] md:pt-2.5">
             Data da Ocorrência{obrigatorio}
           </label>
           <div className="flex-1 min-w-0 w-full">
@@ -192,43 +196,43 @@ export const DadosInvestigacaoFields: React.FC<ExamSectionProps & { codigoExame?
               control={form.control}
               name={`${prefixo}_data_ocorrencia`}
               render={({ field }) => (
-                <FormItem>
+                <FormItem className="space-y-1">
                   <FormControl>
-                    <Input type="date" {...field} />
+                    <Input type="date" className={CLASSE_INVALIDO} {...field} />
                   </FormControl>
-                  <FormMessage />
+                  <FormMessage className={CLASSE_ERRO} />
                 </FormItem>
               )}
             />
           </div>
         </div>
 
-        <div className="flex flex-col md:flex-row md:items-center gap-2">
-          <label className="text-sm font-medium shrink-0 md:w-[60px]">
+        <div className="flex flex-col md:flex-row md:items-start gap-2">
+          <label className="text-sm font-medium shrink-0 md:w-[60px] md:pt-2.5">
             Local{obrigatorio}
           </label>
-          <div className="flex-1 flex items-center gap-1 min-w-0">
+          <div className="flex-1 flex items-start gap-1 min-w-0 w-full">
             <FormField
               control={form.control}
               name={`${prefixo}_local_bairro`}
               render={({ field }) => (
-                <FormItem className="flex-1 min-w-0 space-y-0">
+                <FormItem className="flex-1 min-w-0 space-y-1">
                   <FormControl>
-                    <Input placeholder="Bairro" className="flex-1 min-w-0" {...field} />
+                    <Input placeholder="Bairro" className={`flex-1 min-w-0 ${CLASSE_INVALIDO}`} {...field} />
                   </FormControl>
-                  <FormMessage />
+                  <FormMessage className={CLASSE_ERRO} />
                 </FormItem>
               )}
             />
-            <span className="text-muted-foreground shrink-0 text-sm">/</span>
+            <span className="text-muted-foreground shrink-0 text-sm pt-2.5">/</span>
             <FormField
               control={form.control}
               name={`${prefixo}_local_cidade`}
               render={({ field }) => (
-                <FormItem className="flex-1 min-w-0 space-y-0">
+                <FormItem className="flex-1 min-w-0 space-y-1">
                   <Select value={field.value || undefined} onValueChange={field.onChange}>
                     <FormControl>
-                      <SelectTrigger className={`flex-1 min-w-0 ${obterClasseGdl(`${prefixo}_local_cidade`)}`}>
+                      <SelectTrigger className={`flex-1 min-w-0 ${obterClasseGdl(`${prefixo}_local_cidade`)} ${CLASSE_INVALIDO}`}>
                         <SelectValue placeholder="Cidade" />
                       </SelectTrigger>
                     </FormControl>
@@ -238,19 +242,19 @@ export const DadosInvestigacaoFields: React.FC<ExamSectionProps & { codigoExame?
                       ))}
                     </SelectContent>
                   </Select>
-                  <FormMessage />
+                  <FormMessage className={CLASSE_ERRO} />
                 </FormItem>
               )}
             />
-            <span className="text-muted-foreground shrink-0 text-sm">/</span>
+            <span className="text-muted-foreground shrink-0 text-sm pt-2.5">/</span>
             <FormField
               control={form.control}
               name={`${prefixo}_local_uf`}
               render={({ field }) => (
-                <FormItem className="w-[72px] shrink-0 space-y-0">
+                <FormItem className="w-[72px] shrink-0 space-y-1">
                   <Select value={field.value || undefined} onValueChange={field.onChange}>
                     <FormControl>
-                      <SelectTrigger><SelectValue placeholder="UF" /></SelectTrigger>
+                      <SelectTrigger className={CLASSE_INVALIDO}><SelectValue placeholder="UF" /></SelectTrigger>
                     </FormControl>
                     <SelectContent>
                       {UF_OPTS.map((uf) => (
@@ -258,7 +262,7 @@ export const DadosInvestigacaoFields: React.FC<ExamSectionProps & { codigoExame?
                       ))}
                     </SelectContent>
                   </Select>
-                  <FormMessage />
+                  <FormMessage className={CLASSE_ERRO} />
                 </FormItem>
               )}
             />
@@ -268,8 +272,8 @@ export const DadosInvestigacaoFields: React.FC<ExamSectionProps & { codigoExame?
 
       {/* BO e IP */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4 min-w-0">
-        <div className="flex flex-col md:flex-row md:items-center gap-2">
-          <label className="text-sm font-medium shrink-0 md:w-[150px]">
+        <div className="flex flex-col md:flex-row md:items-start gap-2">
+          <label className="text-sm font-medium shrink-0 md:w-[150px] md:pt-2.5">
             Boletim de Ocorrência
           </label>
           <div className="flex-1 min-w-0 w-full">
@@ -277,27 +281,29 @@ export const DadosInvestigacaoFields: React.FC<ExamSectionProps & { codigoExame?
               control={form.control}
               name={`${prefixo}_numero_bo`}
               render={({ field }) => (
-                <FormItem>
-                  <FormControl>
-                    <Input
-                      placeholder="Boletim de Ocorrência"
-                      className={obterClasseGdl(`${prefixo}_numero_bo`)}
-                      value={field.value || ''}
-                      onChange={(e) => {
-                        form.setValue(`${prefixo}_numero_bo`, formatarNumeroBO(e.target.value), { shouldDirty: true });
-                        void form.trigger([`${prefixo}_numero_bo`, `${prefixo}_numero_ip`]);
-                      }}
-                    />
-                  </FormControl>
-                  <FormMessage />
+                <FormItem className="space-y-1">
+                  <NumeroOrigemSelect
+                    key={investigacaoGdl?.boletinsOcorrencia.map(origem => origem.numero).join('|')}
+                    rotulo="Boletim de Ocorrência"
+                    placeholder="Boletim de Ocorrência"
+                    valor={field.value || ''}
+                    referencias={investigacaoGdl?.boletinsOcorrencia ?? []}
+                    className={`${obterClasseGdl(`${prefixo}_numero_bo`)} ${CLASSE_INVALIDO}`}
+                    formatar={formatarNumeroBO}
+                    onValorChange={valor => {
+                      form.setValue(`${prefixo}_numero_bo`, valor, { shouldDirty: true });
+                      void form.trigger([`${prefixo}_numero_bo`, `${prefixo}_numero_ip`]);
+                    }}
+                  />
+                  <FormMessage className={CLASSE_ERRO} />
                 </FormItem>
               )}
             />
           </div>
         </div>
 
-        <div className="flex flex-col md:flex-row md:items-center gap-2">
-          <label className="text-sm font-medium shrink-0 md:w-[60px]">
+        <div className="flex flex-col md:flex-row md:items-start gap-2">
+          <label className="text-sm font-medium shrink-0 md:w-[60px] md:pt-2.5">
             Nº do IP
           </label>
           <div className="flex-1 min-w-0 w-full">
@@ -305,19 +311,20 @@ export const DadosInvestigacaoFields: React.FC<ExamSectionProps & { codigoExame?
               control={form.control}
               name={`${prefixo}_numero_ip`}
               render={({ field }) => (
-                <FormItem>
-                  <FormControl>
-                    <Input
-                      placeholder="Inquérito Policial"
-                      className={obterClasseGdl(`${prefixo}_numero_ip`)}
-                      value={field.value || ''}
-                      onChange={(e) => {
-                        form.setValue(`${prefixo}_numero_ip`, e.target.value, { shouldDirty: true });
-                        void form.trigger([`${prefixo}_numero_bo`, `${prefixo}_numero_ip`]);
-                      }}
-                    />
-                  </FormControl>
-                  <FormMessage />
+                <FormItem className="space-y-1">
+                  <NumeroOrigemSelect
+                    key={investigacaoGdl?.inqueritosPoliciais.map(origem => origem.numero).join('|')}
+                    rotulo="Nº do IP"
+                    placeholder="Inquérito Policial"
+                    valor={field.value || ''}
+                    referencias={investigacaoGdl?.inqueritosPoliciais ?? []}
+                    className={`${obterClasseGdl(`${prefixo}_numero_ip`)} ${CLASSE_INVALIDO}`}
+                    onValorChange={valor => {
+                      form.setValue(`${prefixo}_numero_ip`, valor, { shouldDirty: true });
+                      void form.trigger([`${prefixo}_numero_bo`, `${prefixo}_numero_ip`]);
+                    }}
+                  />
+                  <FormMessage className={CLASSE_ERRO} />
                 </FormItem>
               )}
             />

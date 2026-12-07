@@ -1,5 +1,6 @@
-import { BrowserWindow, ipcMain, type WebContents } from 'electron';
+import { app, BrowserWindow, clipboard, ipcMain, type WebContents } from 'electron';
 import { randomUUID } from 'node:crypto';
+import { EMAIL_CONTATO_LAWDO } from '../../../shared/contato.js';
 import { atualizacaoService, normalizarFalhaAtualizacao } from '../../services/atualizacao.service.js';
 import type { AcaoAtualizacao, AutorizacaoReinicioAtualizacao, EtapaFalhaAtualizacao } from '../../../shared/atualizacao/atualizacao.types.js';
 
@@ -27,6 +28,26 @@ function solicitarAutorizacaoReinicio(webContents: WebContents): Promise<void> {
     });
     webContents.send('atualizacao:solicitar-reinicio', id);
   });
+}
+
+// O texto é montado aqui para o renderer não escrever conteúdo livre na área de transferência.
+function montarDetalhesFalha(entrada: unknown): string | null {
+  if (typeof entrada !== 'object' || entrada === null) return null;
+  const { codigo, etapa, ocorridoEm, detalheTecnico } = entrada as Record<string, unknown>;
+  if (typeof codigo !== 'string' || !/^[A-Z_]{1,40}$/.test(codigo)) return null;
+  if (typeof etapa !== 'string' || !/^[a-z_]{1,40}$/.test(etapa)) return null;
+  if (typeof ocorridoEm !== 'string' || Number.isNaN(Date.parse(ocorridoEm))) return null;
+  if (typeof detalheTecnico !== 'string' || detalheTecnico.length > 500) return null;
+  return [
+    `Código: ${codigo}`,
+    `Etapa: ${etapa}`,
+    `Ocorrido em: ${new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'medium' }).format(new Date(ocorridoEm))}`,
+    `Versão do laWdo: v${app.getVersion()}`,
+    `Detalhe técnico: ${detalheTecnico}`,
+    'Anexe os logs locais pelo canal autorizado, sem incluir dados de REPs, laudos, credenciais ou chaves.',
+    `Desenvolvedor: ${EMAIL_CONTATO_LAWDO}`,
+    'Projeto: https://github.com/issjunior/laWdo',
+  ].join('\n');
 }
 
 export function registerAtualizacaoHandlers(): void {
@@ -61,6 +82,14 @@ export function registerAtualizacaoHandlers(): void {
   });
   ipcMain.handle('atualizacao:mostrar-pacote', () => {
     try { return { success: atualizacaoService.mostrarPacoteBaixado() }; } catch (erro) { return respostaErro(erro, 'instalacao', 'instalar'); }
+  });
+  ipcMain.handle('atualizacao:copiar-detalhes', async (_evento, falha: unknown) => {
+    const detalhes = montarDetalhesFalha(falha);
+    if (!detalhes) return { success: false };
+    try {
+      await clipboard.writeText(detalhes);
+      return { success: true };
+    } catch { return { success: false }; }
   });
   ipcMain.handle('atualizacao:responder-reinicio', (evento, id: unknown, resposta: unknown) => {
     if (typeof id !== 'string' || typeof resposta !== 'object' || resposta === null || Array.isArray(resposta)) return { success: false };

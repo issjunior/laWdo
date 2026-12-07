@@ -38,3 +38,15 @@ it('exporta e restaura os três perfis de imagem sem importar configuração exc
   for (const registro of preferencias) expect(await sqlite.executeQuery('SELECT chave, valor, tipo FROM configuracoes WHERE chave = ?', [registro.chave])).toEqual([registro]);
   expect(await sqlite.executeQuery("SELECT valor FROM configuracoes WHERE chave = 'atalho_desktop_linux'")).toEqual([{ valor: 'instalacao-local' }]);
 });
+
+it('não devolve ao banco as cópias de sistema de um backup antigo', async () => {
+  const configuracao = await import('../../main/services/config-backup.service');
+  const arquivo = await import('../../main/services/backup-arquivo.service');
+  await sqlite.executeNonQuery("INSERT INTO placeholders (id, chave, valor, categoria_id) VALUES ('copia', 'numero_rep', '', 'cat-rep'), ('meu', 'meu_campo', 'x', 'cat-rep')");
+  const destino = path.join(diretorio, 'antigo.lawdo-backup');
+  expect((await configuracao.exportarConfig(destino, 'senha-sintetica')).success).toBe(true);
+  const extraido = path.join(diretorio, 'extraido-antigo');
+  const manifesto = await arquivo.extrairArquivoBackup(destino, 'senha-sintetica', extraido);
+  await configuracao.restaurarConfig(extraido, manifesto);
+  expect(await sqlite.executeQuery('SELECT chave FROM placeholders')).toEqual([{ chave: 'meu_campo' }]);
+});

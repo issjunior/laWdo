@@ -1,5 +1,7 @@
 # Migração — PlaceholdersPage para Layout Hierárquico (2 painéis)
 
+> **Documento histórico.** Cita arquivos, canais e chaves que não existem mais. O comportamento vigente está em [Registro central](registro_central.md) e [Categorias](categoria_placeholder.md).
+
 **Status:** ✅ IMPLEMENTADO
 **Última atualização:** 2026-06-08
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { buildPlaceholderMapping, construirMapaPlaceholdersResolvidos, resolverPlaceholdersExportacao } from '@/lib/exportacao-placeholders'
-import { CAMPOS_ESPECIFICOS_PLACEHOLDERS } from '@/components/rep/exam-fields/placeholders'
+import { PLACEHOLDERS_B602 } from '@shared/catalogos/b602-placeholders.catalogo'
 import { laudoPadraoB602V9 } from '../../main/templates/integrados/b602/laudo-padrao-b602.v9'
 import { laudoPadraoB602V11 } from '../../main/templates/integrados/b602/laudo-padrao-b602.v11'
 
@@ -21,8 +21,8 @@ describe('placeholders B602 canônicos', () => {
     expect(mapa.b602_total_cartuchos).toBe(total)
     expect(mapa.b602_total_cartuchos_extenso).toBe(extenso)
     expect(construirMapaPlaceholdersResolvidos(contexto).b602_cartuchos_descricao.valor).toBe(descricao)
-    expect(CAMPOS_ESPECIFICOS_PLACEHOLDERS.find(campo => campo.chave === 'b602_total_cartuchos_extenso')).toMatchObject({ computed: true })
-    expect(CAMPOS_ESPECIFICOS_PLACEHOLDERS.find(campo => campo.chave === 'b602_cartuchos_descricao')).toMatchObject({ computed: true })
+    expect(PLACEHOLDERS_B602.find(campo => campo.chave === 'b602_total_cartuchos_extenso')?.caminho).toBeUndefined()
+    expect(PLACEHOLDERS_B602.find(campo => campo.chave === 'b602_cartuchos_descricao')?.caminho).toBeUndefined()
   })
 
   it.each([
@@ -58,7 +58,7 @@ describe('placeholders B602 canônicos', () => {
     expect(construirMapaPlaceholdersResolvidos(contexto).b602_total_estojos_extenso).toMatchObject({ valor: extenso, preenchido: true })
     expect(resolverPlaceholdersExportacao('Trata-se de {{b602_total_estojos_extenso}} estojos. Total: {{b602_total_estojos}}.', contexto))
       .toBe(`Trata-se de ${extenso} estojos. Total: ${numero}.`)
-    expect(CAMPOS_ESPECIFICOS_PLACEHOLDERS.find(campo => campo.chave === 'b602_total_estojos_extenso')).toMatchObject({ computed: true })
+    expect(PLACEHOLDERS_B602.find(campo => campo.chave === 'b602_total_estojos_extenso')?.caminho).toBeUndefined()
   })
 
   it('formata a data da ocorrência da tabela de investigação no padrão brasileiro', () => {

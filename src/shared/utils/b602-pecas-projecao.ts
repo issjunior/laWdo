@@ -115,6 +115,33 @@ function projetarArma(peca: PecaB602, indice: number): ArmaProjetadaB602 {
   }
 }
 
+export interface ItemLacreB602 {
+  tipo: string
+  lacreEntrada: string
+  /** null quando o item não tem lacre de saída, como o cartucho, descartado após o exame. */
+  lacreSaida: string | null
+}
+
+/** Itens na ordem das linhas da tabela de material encaminhado. */
+export function listarItensLacreB602(b602: unknown): ItemLacreB602[] {
+  if (!ehRegistro(b602)) return []
+
+  const pecas = Array.isArray(b602.pecas) ? b602.pecas.filter(ehPecaB602) : []
+  if (pecas.length === 0) {
+    return lerColecaoLegada(b602, 'material_enc').map(item => ({
+      tipo: texto(item.tipo),
+      lacreEntrada: texto(item.numero_lacre),
+      lacreSaida: null,
+    }))
+  }
+
+  return pecas.map(peca => ({
+    tipo: peca.tipoPeca,
+    lacreEntrada: texto(peca.comuns.lacreEntrada),
+    lacreSaida: peca.tipoCodigo === '17' ? null : texto(peca.comuns.lacreSaida),
+  }))
+}
+
 export function projetarB602ParaLaudo(b602: unknown): ProjecaoB602Laudo {
   if (!ehRegistro(b602)) {
     return { materialEncaminhado: [], cartuchos: [], estojos: [], armas: [] }

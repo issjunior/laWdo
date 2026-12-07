@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ajustarTabelasBalistica } from '@/lib/tabelas-balistica-layout';
-import { buildNumberedTable } from '@/lib/tabelas-placeholder';
+import { buildNumberedTable, MarcacaoTabela } from '@shared/placeholders/tabelas';
 import { renumerarTabelas } from '@/lib/numeracao-tabelas';
 import { ESTILOS_TABELAS_BALISTICA, planejarGruposColunas } from '@shared/utils/tabelas-balistica-layout';
 
@@ -31,7 +31,10 @@ describe('palavras e colunas das tabelas de balística', () => {
     const raiz = document.createElement('div');
     const campos = Array.from({ length: 13 }, (_, indice) => `Campo ${indice + 1}`);
     const valores = campos.map((_, indice) => `<span data-placeholder="{{campo_${indice}}}">DELEGACIA ${indice}</span>`);
-    raiz.innerHTML = buildNumberedTable('TABELA 8 – ARMAS', campos, [valores, valores.map(valor => valor.replace('DELEGACIA', 'OBSERVAÇÃO'))]);
+    raiz.innerHTML = buildNumberedTable('TABELA 8 – ARMAS', campos, [
+      valores.map(valor => new MarcacaoTabela(valor)),
+      valores.map(valor => new MarcacaoTabela(valor.replace('DELEGACIA', 'OBSERVAÇÃO'))),
+    ]);
     ajustarTabelasBalistica(raiz, 11, true);
     const tabelas = [...raiz.querySelectorAll('table')];
     expect(tabelas.length).toBeGreaterThan(1);

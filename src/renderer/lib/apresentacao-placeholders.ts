@@ -1,3 +1,5 @@
+import { criarConsultaPlaceholder } from '@shared/placeholders/registro';
+import { lerReferencia } from '@shared/placeholders/referencia';
 import type { Editor as TinyMceEditorInstance } from 'tinymce';
 import { normalizarHtmlCampo } from '@/lib/campos-reservados';
 import { edicaoDiretaLaudoAtiva } from './politica-edicao-conteudo';
@@ -48,7 +50,7 @@ const SELETOR_ACAO_TABELA = '[data-acao-tabela-placeholder]';
 let sequenciaIdentificadorTabela = 0;
 
 function obterChavePlaceholder(valor: string): string | null {
-  return valor.match(/^\{\{(.+)\}\}$/)?.[1] || null;
+  return lerReferencia(valor);
 }
 
 function criarIdentificadorTabela(): string {
@@ -319,7 +321,7 @@ function processarAncoraPlaceholder(ancora: HTMLElement, contexto: ContextoProce
   if (!chave) return;
 
   try {
-    const resolvido = opcoes.valores[chave];
+    const resolvido = criarConsultaPlaceholder(opcoes.valores)(chave);
     const identificadorPersonalizado = ancora.getAttribute('data-placeholder-tabela-personalizada-id');
     const tabelaPersonalizada = identificadorPersonalizado
       ? tabelasPersonalizadas.get(identificadorPersonalizado)

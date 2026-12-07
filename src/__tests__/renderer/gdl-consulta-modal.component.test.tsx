@@ -243,7 +243,7 @@ describe('GdlConsultaModal', () => {
           ...resultadoConsulta.camposEspecificos.dadosSolicitacao,
           origensDisponiveis: [
             { tipo: 'PROCESSO', numero: '1/2026', dataDocumento: '2026-07-01' },
-            { tipo: 'REQUISIÇÃO', numero: '2/2026', dataDocumento: '2026-07-02' },
+            { tipo: 'REQUISIÇÃO', numero: '2/2026', dataDocumento: '2026-07-02', orgao: 'DELEGACIA TESTE' },
           ],
         },
       },
@@ -277,6 +277,7 @@ describe('GdlConsultaModal', () => {
         tipo_solicitacao: 'REQUISIÇÃO',
         numero_documento: '2/2026',
         data_documento: '2026-07-02',
+        b602_solicitante_nome: 'DELEGACIA TESTE',
       }),
     }), 'mesclar', [pecaUm, pecaDois])
   })

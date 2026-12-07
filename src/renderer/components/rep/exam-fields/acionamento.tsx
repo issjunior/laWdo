@@ -2,15 +2,10 @@ import React from 'react';
 import { FormField, FormItem, FormControl, FormMessage } from '@/components/forms/form';
 import { Input } from '@/components/ui/input';
 import type { ExamSectionProps } from './types';
-
-const FIELD_PLACEHOLDER_LABEL: Record<string, string> = {
-  data_acionamento: 'data_acionamento_local',
-  data_chegada: 'data_chegada_local',
-  data_saida: 'data_saida_local',
-};
+import { PLACEHOLDER_DO_CAMPO } from '@/lib/placeholders/campos-formulario';
 
 const LabelWithPlaceholder: React.FC<{ field: string; children: React.ReactNode; mostrar: boolean }> = ({ field, children, mostrar }) => {
-  const chave = FIELD_PLACEHOLDER_LABEL[field];
+  const chave = PLACEHOLDER_DO_CAMPO[field];
   if (!mostrar || !chave) {
     return <label className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70">{children}</label>;
   }

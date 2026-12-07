@@ -1,20 +1,11 @@
 import { toast } from 'sonner';
 import type { FalhaAtualizacao } from '@shared/atualizacao/atualizacao.types';
 
-export async function copiarDetalhesFalha(falha: FalhaAtualizacao, versao: string | undefined): Promise<void> {
-  const detalhes = [
-    `Código: ${falha.codigo}`,
-    `Etapa: ${falha.etapa}`,
-    `Ocorrido em: ${new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'medium' }).format(new Date(falha.ocorridoEm))}`,
-    `Versão do laWdo: v${versao ?? 'não identificada'}`,
-    `Detalhe técnico: ${falha.detalheTecnico}`,
-    'Anexe os logs locais pelo canal autorizado, sem incluir dados de REPs, laudos, credenciais ou chaves.',
-    'Desenvolvedor: izaias.santos@policiacientifica.pr.gov.br',
-    'Projeto: https://github.com/issjunior/laWdo',
-  ].join('\n');
+export async function copiarDetalhesFalha(falha: FalhaAtualizacao): Promise<void> {
   try {
-    await navigator.clipboard.writeText(detalhes);
-    toast.success('Detalhes do erro copiados.');
+    const resposta = await window.ipcAPI.atualizacao?.copiarDetalhes(falha);
+    if (resposta?.success) toast.success('Detalhes do erro copiados.');
+    else toast.error('Não foi possível copiar os detalhes do erro.');
   } catch {
     toast.error('Não foi possível copiar os detalhes do erro.');
   }

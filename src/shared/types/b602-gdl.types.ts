@@ -47,6 +47,8 @@ export interface ReferenciaOrigemGdl {
   numero: string
   dataDocumento?: string
   iniciais?: string
+  orgao?: string
+  cidade?: string
 }
 
 export interface DadosInvestigacaoGdl {

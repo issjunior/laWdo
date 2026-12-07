@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { projetarB602ParaLaudo } from '@shared/utils/b602-pecas-projecao'
+import { listarItensLacreB602, projetarB602ParaLaudo } from '@shared/utils/b602-pecas-projecao'
 import type { PecaB602 } from '@shared/types/b602-gdl.types'
 
 function criarPeca(sobrescritas: Partial<PecaB602> = {}): PecaB602 {
@@ -104,5 +104,29 @@ describe('projetarB602ParaLaudo', () => {
     expect(resultado.armas[0]).toEqual(expect.objectContaining({
       tipo: 'ARMA(S) DE PRESSÃO', exibeBlocosPericiais: true,
     }))
+  })
+})
+
+describe('listarItensLacreB602', () => {
+  const comLacres = { ...criarPeca().comuns, lacreEntrada: 'LE', lacreSaida: 'LS' }
+
+  it('segue a ordem das peças e não dá lacre de saída ao cartucho', () => {
+    const b602 = { pecas: [
+      criarPeca({ tipoCodigo: '17', tipoPeca: 'CARTUCHO(S)', comuns: comLacres }),
+      criarPeca({ tipoCodigo: '272', tipoPeca: 'CARREGADOR(ES)', comuns: comLacres }),
+    ] }
+
+    expect(listarItensLacreB602(b602)).toEqual([
+      { tipo: 'CARTUCHO(S)', lacreEntrada: 'LE', lacreSaida: null },
+      { tipo: 'CARREGADOR(ES)', lacreEntrada: 'LE', lacreSaida: 'LS' },
+    ])
+    expect(projetarB602ParaLaudo(b602).materialEncaminhado.map(item => item.tipo))
+      .toEqual(['CARTUCHO(S)', 'CARREGADOR(ES)'])
+  })
+
+  it('lê apenas o lacre de entrada do material legado', () => {
+    expect(listarItensLacreB602({ material_enc: [{ tipo: 'Pistola', numero_lacre: 'L1' }] }))
+      .toEqual([{ tipo: 'Pistola', lacreEntrada: 'L1', lacreSaida: null }])
+    expect(listarItensLacreB602(undefined)).toEqual([])
   })
 })

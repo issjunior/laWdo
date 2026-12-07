@@ -70,7 +70,7 @@ import type {
   ResultadoReconciliacaoImagensLaudo,
   SalvarImagemLaudoEntrada,
 } from '../shared/types/imagem-laudo.types.js';
-import type { AutorizacaoReinicioAtualizacao, EstadoAtualizacaoResposta, ProgressoAtualizacao, RespostaAtualizacao } from '../shared/atualizacao/atualizacao.types.js';
+import type { AutorizacaoReinicioAtualizacao, EstadoAtualizacaoResposta, FalhaAtualizacao, ProgressoAtualizacao, RespostaAtualizacao } from '../shared/atualizacao/atualizacao.types.js';
 import type { AmostraDesempenho, EstadoCapturaDesempenho, EventoDesempenhoEntrada } from '../shared/desempenho/contratos.js';
 import type { EstadoCapturaLogs, ResumoCapturaLogs, SondaCapturaLogs } from '../shared/captura-logs/contratos.js';
 import type { EventoEditorLaudo } from '../shared/diagnostico/contratos.js';
@@ -184,6 +184,7 @@ export interface IpcAPI {
     memory: string;
     dbVersion: number;
   }>;
+  copiarEmailContato: () => Promise<{ success: boolean }>;
 
   // Logs
   logInfo: (module: string, message: string) => void;
@@ -333,8 +334,6 @@ export interface IpcAPI {
     create: (data: IpcPayload) => Promise<UserResponse>;
     update: (id: string, data: IpcPayload) => Promise<UserResponse>;
     delete: (id: string) => Promise<UserResponse>;
-    seedSistema: () => Promise<UserResponse>;
-    migrateSistema: () => Promise<UserResponse>;
   };
 
   // Templates
@@ -476,6 +475,7 @@ export interface IpcAPI {
     instalarAgora: () => Promise<RespostaAtualizacao>;
     agendar: () => Promise<RespostaAtualizacao>;
     mostrarPacote: () => Promise<{ success: boolean }>;
+    copiarDetalhes: (falha: FalhaAtualizacao) => Promise<{ success: boolean }>;
     onProgresso: (callback: (progresso: ProgressoAtualizacao) => void) => () => void;
     onEstado: (callback: (estado: EstadoAtualizacaoResposta) => void) => () => void;
     onSolicitarReinicio: (callback: () => AutorizacaoReinicioAtualizacao) => () => void;
@@ -583,6 +583,7 @@ const ALLOWED_CHANNELS = new Set([
   // Utilitários
   'ping',
   'get-app-info',
+  'app:copiar-email-contato',
 
   // Logs
   'log-info',
@@ -704,8 +705,6 @@ const ALLOWED_CHANNELS = new Set([
   'placeholder:create',
   'placeholder:update',
   'placeholder:delete',
-  'placeholder:migrateSistema',
-  'placeholder:seedSistema',
 
   // Templates
   'template:findAll',
@@ -845,6 +844,7 @@ const ALLOWED_CHANNELS = new Set([
   'atualizacao:instalar-agora',
   'atualizacao:agendar',
   'atualizacao:mostrar-pacote',
+  'atualizacao:copiar-detalhes',
   'atualizacao:responder-reinicio',
 
   // Logs do sistema
@@ -1363,6 +1363,7 @@ contextBridge.exposeInMainWorld('ipcAPI', {
   // Utilitários
   ping: () => invokeSeguro<string>('ping'),
   getAppInfo: () => invokeSeguro('get-app-info'),
+  copiarEmailContato: () => invokeSeguro<{ success: boolean }>('app:copiar-email-contato'),
 
   // Logs
   logInfo: (module: string, message: string) => {
@@ -1805,8 +1806,6 @@ contextBridge.exposeInMainWorld('ipcAPI', {
     create: (data: IpcPayload) => invocarComDiagnostico('placeholder:create', data),
     update: (id: string, data: IpcPayload) => invocarComDiagnostico('placeholder:update', id, data),
     delete: (id: string) => invocarComDiagnostico('placeholder:delete', id),
-    migrateSistema: () => invocarComDiagnostico('placeholder:migrateSistema'),
-    seedSistema: () => invocarComDiagnostico('placeholder:seedSistema'),
   },
 
   template: {
@@ -2017,6 +2016,7 @@ contextBridge.exposeInMainWorld('ipcAPI', {
     instalarAgora: () => invokeSeguro<RespostaAtualizacao>('atualizacao:instalar-agora'),
     agendar: () => invokeSeguro<RespostaAtualizacao>('atualizacao:agendar'),
     mostrarPacote: () => invokeSeguro<{ success: boolean }>('atualizacao:mostrar-pacote'),
+    copiarDetalhes: (falha: FalhaAtualizacao) => invokeSeguro<{ success: boolean }>('atualizacao:copiar-detalhes', falha),
     onProgresso: (callback: (progresso: ProgressoAtualizacao) => void) => {
       const listener = (_event: Electron.IpcRendererEvent, progresso: unknown) => {
         if (progressoAtualizacaoValidoNoPreload(progresso)) callback(progresso);

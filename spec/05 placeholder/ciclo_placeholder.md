@@ -2,6 +2,8 @@
 
 ## Fonte canônica e resolução
 
+Chaves, formatos, valores e persistência são definidos no [Registro central](registro_central.md).
+
 O HTML salvo usa a chave canônica em `data-placeholder`, por exemplo `{{b602_arma_1_marca}}`. A resolução de valores na edição, IA e exportação parte da REP. Para B-602, a única adaptação dos dados persistidos é `projetarB602ParaLaudo()`, que prioriza `b602.pecas` e aceita arrays legados apenas na leitura.
 
 `construirMapaPlaceholdersResolvidos()` descreve cada chave com valor, `preenchido` e formato `texto`/`html`/`html-inline`. O resumo de lacres de saída B-602 usa `html-inline` para combinar valores da REP com campos `XXX` reservados sem serializar a apresentação. O mapa evita que cada consumidor implemente seu próprio critério de ausência ou HTML estrutural.
@@ -14,7 +16,7 @@ No modo de dados, placeholder textual preenchido exibe o valor mantendo a âncor
 
 Duplo clique em uma âncora azul ou em `XXX` âmbar elegível pela política de edição abre **Personalizar texto neste laudo**. O TinyMCE compacto aceita texto multilinha e formatação inline limitada, herdando a tipografia da ocorrência ao abrir. O recuo é um rascunho separado, aplicado ao parágrafo original junto com a personalização na mesma transação; cancelar não altera nenhum dos dois. O contrato está em `spec/05 placeholder/campo_reservado_xxx.md`. A personalização pertence somente à ocorrência e fica em `data-placeholder-personalizado-html` (HTML normalizado e codificado), com destaque violeta; a chave `data-placeholder` é preservada quando existe. A digitação não altera `initialValue` do modal. Salvar, reabrir, trocar o modo de visualização e atualizar a REP local mantêm o valor manual. Apenas uma ocorrência vinculada oferece **Restaurar valor da REP**, que pede confirmação, revalida a ocorrência, remove o atributo local e reaplica o valor do mapa já carregado, sem nova consulta ao GDL. `XXX` autoral sem chave permanece texto livre personalizado.
 
-Os placeholders de concordância do perito são registrados em `placeholder.service.ts` e disponibilizados também a templates personalizados. O resolvedor deriva suas formas do perfil validado na sessão; alterar o perfil afeta novas resoluções, não a prosa livre nem personalizações locais. A categoria e o conjunto de chaves de sistema são protegidos em `PlaceholdersPage.tsx`.
+Os placeholders de concordância do perito vêm do registro central e valem também em templates personalizados. O resolvedor deriva suas formas do perfil validado na sessão; alterar o perfil afeta novas resoluções, não a prosa livre nem personalizações locais. Categorias e placeholders de sistema são somente leitura.
 
 ## Índice de placeholders
 
@@ -66,10 +68,10 @@ O B-601 usa projetarB601ParaLaudo() sobre o JSON local validado, com chaves b601
 
 `criarCopiaVisualizacaoPlaceholders()` prepara uma cópia desconectada do HTML de seções sem editor montado, removendo prévias antigas e reaplicando o modo visual atual pelo mesmo processador de âncoras. A busca do laudo usa essa cópia como fallback para encontrar valores, chaves ou personalizações conforme a apresentação escolhida, sem gravá-la. Editores montados continuam sendo lidos diretamente. Navegação, cancelamento e limites ficam em `spec/03 laudo/editor_texto.md`.
 
-O mapa B-602 oferece três chaves calculadas para estojos: total por extenso, descrição e conclusão com concordância singular/plural. Tabelas B-601/B-602 carregam `data-tabela-laudo="balistica"`; a apresentação preserva palavras e ajusta larguras, e a saída pode dividir colunas em partes. Esse tratamento não transforma as prévias em fonte persistida: âncoras e personalizações continuam obedecendo às regras acima. Fontes de cálculo, adaptação de largura e segunda medição no PDF estão em `spec/03 laudo/exportar_laudo.md`.
+O mapa B-602 oferece os lacres por item (`b602_peca_N_lacre_entrada` e `b602_peca_N_lacre_saida`, este ausente para cartucho) e três chaves calculadas para estojos: total por extenso, descrição e conclusão com concordância singular/plural. Tabelas B-601/B-602 carregam `data-tabela-laudo="balistica"`; a apresentação preserva palavras e ajusta larguras, e a saída pode dividir colunas em partes. Esse tratamento não transforma as prévias em fonte persistida: âncoras e personalizações continuam obedecendo às regras acima. Fontes de cálculo, adaptação de largura e segunda medição no PDF estão em `spec/03 laudo/exportar_laudo.md`.
 
 ## I-801: coleção de peças e placeholders do laudo
 
-A REP persiste as peças em `campos_especificos.i801.pecas[]`. `exportacao-placeholders.ts` projeta cada item para placeholders indexados `i801_item_N_*` e produz `i801_tabela_pecas` como HTML calculado para a coleção completa. Os campos indexados cobrem tipo, identificação, quantidade, medida, data de entrada e os valores condicionais usados pelo modelo: placa, chassi aparente/revelado, marca, modelo, número de série, cor, ano de fabricação e resultado PSA. Os itens adicionais permanecem acessíveis pela tabela, mesmo quando o template usa somente placeholders indexados do primeiro item.
+A REP persiste as peças em `campos_especificos.i801.pecas[]`. `shared/placeholders/resolvedores/i801.ts` projeta cada item para placeholders indexados `i801_item_N_*` e produz `i801_tabela_pecas` como HTML calculado para a coleção completa. Os campos indexados cobrem tipo, identificação, quantidade, medida, data de entrada, lacres de entrada e de saída e os valores condicionais usados pelo modelo: placa, chassi aparente/revelado, marca, modelo, número de série, cor, ano de fabricação e resultado PSA. Os itens adicionais permanecem acessíveis pela tabela, mesmo quando o template usa somente placeholders indexados do primeiro item.
 
 Os dados vêm da REP local. Campos recebidos do GDL que ainda não têm mapeamento confirmado ficam em `extrasGdl`, são apresentados para revisão e não são resolvidos como valores do laudo automaticamente. Placeholders legados de numeração continuam sendo lidos para REPs antigas; a escrita atual da coleção ocorre em `i801.pecas`. A lista de chaves e as regras de autoria do modelo estão em `spec/03 laudo/templates_integrados.md`.

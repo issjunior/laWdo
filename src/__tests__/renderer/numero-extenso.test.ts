@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { numeroInteiroPorExtenso } from '@/lib/numero-extenso';
+import { numeroInteiroPorExtenso } from '@shared/utils/numero-extenso';
 
 describe('números inteiros por extenso', () => {
   it.each([

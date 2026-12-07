@@ -30,6 +30,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Plus, Edit, Trash2, X, FileText, AlertTriangle, Eye, ClipboardPen, Clock, Network, RefreshCw, List, ArrowLeft } from 'lucide-react';
 import { lerUsuarioSessao } from '@/lib/usuario-sessao';
+import { PLACEHOLDER_DO_CAMPO } from '@/lib/placeholders/campos-formulario';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import type { REP } from '@/lib/validators/rep.schema';
 import { z } from 'zod';
@@ -366,41 +367,6 @@ function formularioTemDadosRelevantesParaGdl(data: REPFormData, pecas: PecaBalis
   })
 }
 
-const FIELD_PLACEHOLDER: Record<string, string> = {
-  numero: 'numero_rep',
-  solicitante_id: 'solicitante_nome',
-  tipo_exame_id: 'tipo_exame_nome',
-  data_requisicao: 'data_recebimento_rep',
-  tipo_solicitacao: 'tipo_solicitacao_rep',
-  numero_documento: 'numero_solicitacao_rep',
-  data_documento: 'data_solicitacao_rep',
-  autoridade_solicitante: 'autoridade_solicitante_rep',
-  local_fato: 'local_fato',
-  latitude: 'latitude',
-  longitude: 'longitude',
-  data_acionamento: 'data_acionamento_local',
-  data_chegada: 'data_chegada_local',
-  data_saida: 'data_saida_local',
-  observacoes: 'observacoes_rep',
-  numeracao_veiculo: 'veiculo',
-  numeracao_placa: 'placa',
-  numeracao_fabricacao: 'fabricacao_modelo',
-  numeracao_cor: 'cor',
-  numeracao_conservacao: 'conservacao',
-  numeracao_chassi: 'chassi',
-  numeracao_chassi_revelado: 'chassi_revelado',
-  numeracao_motor: 'motor',
-  numeracao_motor_revelado: 'motor_revelado',
-  b602_envolvidos_0: 'b602_envolvidos',
-  b602_data_ocorrencia: 'b602_data_ocorrencia',
-  b602_local_bairro: 'b602_local_bairro',
-  b602_local_cidade: 'b602_local_cidade',
-  b602_local_uf: 'b602_local_uf',
-  b602_numero_bo: 'b602_numero_bo',
-  b602_numero_ip: 'b602_numero_ip',
-  b602_solicitante_nome: 'b602_solicitante_nome',
-};
-
 function formatarNumeroREP(raw: string): string {
   const digits = raw.replace(/\D/g, '').slice(0, 10);
   const len = digits.length;
@@ -488,7 +454,7 @@ const HelpIcon: React.FC<{ text: string }> = ({ text }) => (
 
 /** FormLabel que condicionalmente mostra o placeholder via Tooltip */
 const LabelWithPlaceholder: React.FC<{ field: string; children: React.ReactNode; mostrar: boolean }> = ({ field, children, mostrar }) => {
-  const chave = FIELD_PLACEHOLDER[field];
+  const chave = PLACEHOLDER_DO_CAMPO[field];
   if (!mostrar || !chave) {
     return <FormLabel>{children}</FormLabel>;
   }
@@ -751,19 +717,19 @@ export const REPsPage: React.FC = () => {
     }
     if (sections.includes('dados_investigacao')) {
       if (!data.b602_envolvidos_0?.trim()) {
-        ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Pelo menos um envolvido é obrigatório para B-602', path: ['b602_envolvidos_0'] });
+        ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Informe ao menos um envolvido', path: ['b602_envolvidos_0'] });
       }
       if (!data.b602_data_ocorrencia?.trim()) {
-        ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Data da ocorrência é obrigatória para B-602', path: ['b602_data_ocorrencia'] });
+        ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Informe a data', path: ['b602_data_ocorrencia'] });
       }
       if (!data.b602_local_cidade?.trim()) {
-        ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Cidade é obrigatória para B-602', path: ['b602_local_cidade'] });
+        ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Informe a cidade', path: ['b602_local_cidade'] });
       }
       if (!data.b602_local_uf?.trim()) {
-        ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'UF é obrigatória para B-602', path: ['b602_local_uf'] });
+        ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Obrigatória', path: ['b602_local_uf'] });
       }
       if (!data.b602_numero_bo?.trim() && !data.b602_numero_ip?.trim()) {
-        ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Preencha o Nº do BO ou Nº do IP (B-602 exige ao menos um)', path: ['b602_numero_bo'] });
+        ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Informe o Nº do BO ou do IP', path: ['b602_numero_bo'] });
       }
     }
   }), []);
@@ -1649,6 +1615,8 @@ export const REPsPage: React.FC = () => {
     }
     const avisosImportacao = resultado.avisos
       .filter(aviso => aviso.codigo !== 'FUNCIONAMENTO_NAO_TESTADO_PADRAO')
+      // Já exibido na consulta; no formulário o seletor mostra as origens.
+      .filter(aviso => !aviso.codigo.startsWith('MULTIPLOS_NUMEROS_'))
       .filter(aviso => !(resultado.codigoExame === 'B-601' && aviso.codigo === 'CAMPOS_B601_PARA_REVISAO'))
       .map(aviso => aviso.mensagem);
     if (avisosImportacao.length > 0) {
@@ -2472,6 +2440,7 @@ export const REPsPage: React.FC = () => {
                           onEdicaoPecaB601Change={alterarEdicaoPecaB601}
                           onRevisarPecasGdl={() => setGdlPecasModalOpen(true)}
                           camposPreenchidosGdl={camposPreenchidosGdl}
+                          investigacaoGdl={metadadosIntegracaoGdl?.dadosInvestigacao}
                         />
                       </RepStepSection>
                     ))}

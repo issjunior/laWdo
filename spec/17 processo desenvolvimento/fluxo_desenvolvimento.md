@@ -24,7 +24,7 @@ A ausência de teste ou spec é justificada na descrição do PR.
 
 ## Saúde e código morto
 
-`npm run saude:completa` substitui o encadeamento manual: executa as fases em série, para na primeira falha bloqueante e grava `resumo.json`, `resumo.md` e um log por fase em `tmp/saude/<timestamp>/`. `--instalacao-limpa` inclui `npm ci`; `--sem-pacote` omite pacote e smoke. Concluída sem `--sem-pacote`, atualiza o [painel de saúde](../problemas%20diversos/erros_eslint_typescript_testes_codigomorto/00_saude_do_sistema.md). Knip, ts-prune e alertas moderados transitivos são observacionais; falhas de execução, auditoria de produção e alertas altos ou críticos bloqueiam.
+`npm run saude:completa` substitui o encadeamento manual: executa as fases em série, para na primeira falha bloqueante e grava `resumo.json`, `resumo.md` e um log por fase em `tmp/saude/<timestamp>/`. `--instalacao-limpa` inclui `npm ci`; `--sem-pacote` omite pacote e smoke. Concluída sem `--sem-pacote`, atualiza o [painel de saúde](../problemas%20diversos/erros_eslint_typescript_testes_codigomorto/00_saude_do_sistema.md). Knip, ts-prune e a auditoria completa de dependências são observacionais, inclusive com alertas altos ou críticos, que exigem análise; falhas de execução, relatório inválido e vulnerabilidades na auditoria de produção bloqueiam.
 
 Periodicamente, triar com `npm run knip -- --no-exit-code --reporter json` e `npm run dead-code:check`. Nunca remover candidato sem confirmar consumidores e consultar [DEAD_CODE_EXCEPTIONS](../problemas%20diversos/erros_eslint_typescript_testes_codigomorto/DEAD_CODE_EXCEPTIONS.md). Nova exceção registra motivo e data.
 

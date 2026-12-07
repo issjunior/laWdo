@@ -1,7 +1,7 @@
 import { CAMPOS_PECA_PLACEHOLDERS_B601 } from '@shared/catalogos/b601-placeholders.catalogo';
 import React from 'react';
 import { PLACEHOLDERS_ITEM_I801 } from '@shared/catalogos/i801.catalogo';
-import { MapPin, Clock, Hash, Search, Package, CircleDot, Cylinder, Crosshair } from 'lucide-react';
+import { MapPin, Clock, Hash, Search, Package, CircleDot, Cylinder, Crosshair, FileSearch, ShieldCheck } from 'lucide-react';
 import { LocalFatoFields } from './local-fato';
 import { AcionamentoFields } from './acionamento';
 import { PecasI801Fields } from './pecas-i801';
@@ -158,11 +158,15 @@ export type { MenuSection } from './types';
 
 export const EXAM_MENU_REGISTRY: Record<string, MenuSection[]> = {
   'I-801': [
-    { id: 'i801-pecas', label: 'Itens examinados', items: [{ type: 'field', name: 'i801_tabela_pecas', label: 'Tabela de peças' }, { type: 'group', label: 'Item', prefix: 'i801_item_',
-      fields: PLACEHOLDERS_ITEM_I801.map(({ campo, label }) => ({ name: campo, label })) }] },
+    { id: 'i801-pecas', label: 'Itens examinados', icone: Package, items: [
+      { type: 'field', name: 'i801_tabela_pecas', label: 'Tabela completa' },
+      { type: 'group', label: 'Item', prefix: 'i801_item_', plano: true,
+        fields: PLACEHOLDERS_ITEM_I801.map(({ campo, label }) => ({ name: campo, label })) },
+    ] },
   ],
   'B-601': [
-    { id: 'b601-investigacao', label: 'Dados da investigação', items: [
+    { id: 'b601-investigacao', label: 'Dados da investigação', icone: FileSearch, items: [
+      { type: 'field', name: 'b601_tabela_dados_investigacao', label: 'Tabela completa' },
       { type: 'field', name: 'b601_envolvidos', label: 'Envolvidos' },
       { type: 'field', name: 'b601_data_ocorrencia', label: 'Data da ocorrência' },
       { type: 'field', name: 'b601_local', label: 'Local' },
@@ -170,13 +174,14 @@ export const EXAM_MENU_REGISTRY: Record<string, MenuSection[]> = {
       { type: 'field', name: 'b601_numero_ip', label: 'Número do IP' },
       { type: 'field', name: 'b601_solicitante_nome', label: 'Unidade policial' },
     ] },
-    { id: 'b601-tabelas', label: 'Tabelas', items: [
-      { type: 'field', name: 'b601_tabela_dados_investigacao', label: 'Dados da investigação' },
-      { type: 'field', name: 'b601_tabela_material_enc', label: 'Material encaminhado' },
+    { id: 'b601-pecas', label: 'Material encaminhado', icone: Package, items: [
+      { type: 'field', name: 'b601_tabela_material_enc', label: 'Tabela completa' },
+      { type: 'group', label: 'Peça', prefix: 'b601_peca_', plano: true,
+        fields: CAMPOS_PECA_PLACEHOLDERS_B601.map(campo => ({ name: campo.chave, label: campo.label })) },
+    ] },
+    { id: 'b601-lacres-saida', label: 'Resumo dos lacres de saída', icone: ShieldCheck, direta: true, items: [
       { type: 'field', name: 'b601_resumo_lacres_saida', label: 'Resumo dos lacres de saída' },
     ] },
-    { id: 'b601-pecas', label: 'Peças', items: [{ type: 'group', label: 'Peça', prefix: 'b601_peca_',
-      fields: CAMPOS_PECA_PLACEHOLDERS_B601.map(campo => ({ name: campo.chave, label: campo.label })) }] },
   ],
   'B-602': B602_MENU_STRUCTURE,
 };

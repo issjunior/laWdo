@@ -15,8 +15,6 @@ import {
 } from '@/components/ui/select';
 import { toast } from 'sonner';
 import { prepararHtmlPreviaSeguro } from '@/lib/html-previa-segura';
-import { lerUsuarioSessao } from '@/lib/usuario-sessao';
-import { obterFormasPerito, type FormaTratamentoLaudo } from '@/lib/perito-tratamento';
 import {
   Plus, Search, Edit, Trash2, Copy, ArrowLeft,
   FileText, Layers, Eye, LayoutGrid, List, Upload,
@@ -29,14 +27,13 @@ import { PlaceholderContextMenu } from '@/components/editor/PlaceholderContextMe
 import { TinyMceEditor } from '@/components/editor/TinyMceEditor';
 import { criarHtmlFigura, URL_FIGURA_DUMMY } from '@shared/figura/html';
 import { converterPlaceholdersTextuais } from '@/lib/utils';
-import { CHAVES_PLACEHOLDERS_REP } from '@/lib/indice-placeholders';
 import { z } from 'zod';
 import type { DefinicaoColunaTabela } from '@/components/data-table/data-table-features';
 import { DataTable } from '@/components/data-table/data-table';
 import { DataTableColumnHeader } from '@/components/data-table/data-table-column-header';
 import { codigoExameParaFormulario } from '@shared/gdl/natureza-exame';
 import { EXAM_MENU_REGISTRY, EXAM_TOGGLES } from '@/components/rep/exam-fields/index';
-import { CAMPOS_ESPECIFICOS_PLACEHOLDERS } from '@/components/rep/exam-fields/placeholders';
+import { CHAVES_REFERENCIAVEIS } from '@shared/placeholders/registro';
 import {
   DndContext,
   closestCenter,
@@ -65,6 +62,8 @@ import {
 import { getMargens } from '@/lib/margens';
 import { buildPdfHeaderConfig, montarCabecalhoPrimeiraPagina } from '@/lib/pdf-header';
 import { limparIndicadoresCondicionais } from '@/lib/exportacao-placeholders';
+import { criarSessaoPlaceholders } from '@/lib/placeholders/sessao';
+import { aplicarMapaNaPrevia } from '@/lib/placeholders/aplicacao';
 import { lerConteudoAtualEditorLaudo } from '@/lib/sincronizacao-editor-laudo';
 
 interface TemplateItem {
@@ -370,16 +369,6 @@ interface PlaceholderIpcData extends Partial<Placeholder> {
   chave: string;
 }
 
-interface PeritoSessaoData {
-  nome?: string;
-  name?: string;
-  cargo?: string;
-  role?: string;
-  lotacao?: string;
-  matricula?: string;
-  forma_tratamento?: FormaTratamentoLaudo;
-}
-
 type TinymceWindow = Window & {
   tinymce?: {
     get: (id?: string) => TinyMceEditorInstance | null;
@@ -398,20 +387,6 @@ const obterEditorAtivoTinyMce = (): TinyMceEditorInstance | null => (
 const obterMensagemErro = (erro: unknown, fallback: string): string => (
   erro instanceof Error && erro.message ? erro.message : fallback
 );
-
-const lerPeritoSessao = (): PeritoSessaoData => {
-  const parsed = lerUsuarioSessao();
-  if (!parsed) return {};
-  return {
-    nome: typeof parsed.nome === 'string' ? parsed.nome : undefined,
-    name: typeof parsed.name === 'string' ? parsed.name : undefined,
-    cargo: typeof parsed.cargo === 'string' ? parsed.cargo : undefined,
-    role: typeof parsed.role === 'string' ? parsed.role : undefined,
-    lotacao: typeof parsed.lotacao === 'string' ? parsed.lotacao : undefined,
-    matricula: typeof parsed.matricula === 'string' ? parsed.matricula : undefined,
-    forma_tratamento: parsed.forma_tratamento,
-  };
-};
 
 const templateFormSchema = z.object({
   nome: z.string().min(1, 'Nome é obrigatório').max(200, 'Máximo 200 caracteres'),
@@ -605,9 +580,8 @@ export const TemplatesPage: React.FC = () => {
 
   const placeholderChaves = useMemo(
     () => Array.from(new Set([
-      ...CHAVES_PLACEHOLDERS_REP,
+      ...CHAVES_REFERENCIAVEIS,
       ...placeholders.map(p => p.chave),
-      ...CAMPOS_ESPECIFICOS_PLACEHOLDERS.map(p => p.chave),
     ])),
     [placeholders],
   );
@@ -1228,11 +1202,18 @@ export const TemplatesPage: React.FC = () => {
   /** Monta o HTML com cabeçalho + placeholders substituídos. Retorna o HTML completo e o headerTemplate. */
   const montarHtmlPreview = useCallback(async (
     secoesFonte: SecaoPreview[],
-    templateNome: string,
     tipoExameNome: string,
   ): Promise<{ fullHtml: string; headerTemplate: string }> => {
+    const personalizados = await window.ipcAPI.placeholder.findAll();
+    const sessaoPlaceholders = criarSessaoPlaceholders({
+      repData: { numero: '321.654-2026' },
+      solicitanteNome: 'Delegacia de Polícia Civil',
+      tipoExameNome,
+      placeholdersPersonalizados: personalizados.success ? personalizados.data ?? [] : [],
+    });
     const { headerTemplate, cabecalhoPrimeiraPagina, fechamentoHtml } = await buildPdfHeaderConfig({
       numeroRepFallback: '321.654-2026',
+      sessao: sessaoPlaceholders,
     });
 
     const secoesNormalizadas = normalizarSecoesHierarquicas(secoesFonte);
@@ -1273,43 +1254,9 @@ export const TemplatesPage: React.FC = () => {
       })
       .join('\n');
 
-    let fullHtml = montarCabecalhoPrimeiraPagina(cabecalhoPrimeiraPagina);
-    fullHtml += (secoesHtml || '<p style="color:#999;">Nenhuma seção definida.</p>') + fechamentoHtml;
-
-    let peritoNome = '';
-    let peritoCargo = '';
-    let peritoLotacao = '';
-    let peritoMatricula = '';
-    const perito = lerPeritoSessao();
-    peritoNome = perito.nome || perito.name || '';
-    const formasPerito = obterFormasPerito(perito.cargo || perito.role, perito.forma_tratamento);
-    peritoCargo = formasPerito.perito_cargo;
-    peritoLotacao = perito.lotacao || '';
-    peritoMatricula = perito.matricula || '';
-
-    const replacements: Record<string, string> = {
-      '{{perito.nome}}': peritoNome,
-      '{{perito.cargo}}': peritoCargo,
-      '{{perito_nome}}': peritoNome,
-      '{{perito_cargo}}': peritoCargo,
-      ...Object.fromEntries(Object.entries(formasPerito).map(([chave, valor]) => [`{{${chave}}}`, valor])),
-      '{{perito_lotacao}}': peritoLotacao,
-      '{{perito_matricula}}': peritoMatricula,
-      '{{data_atual}}': new Date().toLocaleDateString('pt-BR'),
-      '{{laudo.numero}}': '<strong>2026/00123</strong>',
-      '{{numero_rep}}': '<strong>321.654-2026</strong>',
-      '{{solicitante.nome}}': '<strong>Delegacia de Polícia Civil</strong>',
-      '{{template.nome}}': `<strong>${templateNome || '(sem nome)'}</strong>`,
-      '{{tipo_exame.nome}}': `<strong>${tipoExameNome || '(não definido)'}</strong>`,
-    };
-
-    for (const [placeholder, value] of Object.entries(replacements)) {
-      fullHtml = fullHtml.split(placeholder).join(value);
-      const oldFormat = `{${placeholder.slice(2, -2)}}`;
-      fullHtml = fullHtml.split(oldFormat).join(value);
-    }
-
-    fullHtml = limparIndicadoresCondicionais(fullHtml);
+    // Cabeçalho e fechamento já chegam resolvidos; varrê-los de novo reprocessaria os valores.
+    const corpo = aplicarMapaNaPrevia(secoesHtml || '<p style="color:#999;">Nenhuma seção definida.</p>', sessaoPlaceholders.mapa);
+    const fullHtml = limparIndicadoresCondicionais(montarCabecalhoPrimeiraPagina(cabecalhoPrimeiraPagina) + corpo + fechamentoHtml);
 
     return { fullHtml, headerTemplate };
   }, []);
@@ -1322,7 +1269,7 @@ export const TemplatesPage: React.FC = () => {
       const secoesParaPreview = obterSecoesAtuais();
 
       const tipoExameNome = tiposExame.find(t => t.id === templateForm.tipo_exame_id)?.nome || '';
-      const { fullHtml, headerTemplate } = await montarHtmlPreview(secoesParaPreview, templateForm.nome, tipoExameNome);
+      const { fullHtml, headerTemplate } = await montarHtmlPreview(secoesParaPreview, tipoExameNome);
       await gerarEExibirPdf(fullHtml, headerTemplate);
     } catch (err: unknown) {
       toast.error(obterMensagemErro(err, 'Erro ao gerar PDF'));
@@ -1357,7 +1304,6 @@ export const TemplatesPage: React.FC = () => {
 
       const { fullHtml, headerTemplate } = await montarHtmlPreview(
         normalizarSecoesHierarquicas(loadedSecoes),
-        template.nome,
         template.tipo_exame_nome || '',
       );
       await gerarEExibirPdf(fullHtml, headerTemplate);

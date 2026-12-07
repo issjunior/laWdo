@@ -3,7 +3,7 @@ import {
   CHAVE_CABECALHO_DOCUMENTO, CHAVE_FECHAMENTO_LAUDO, FECHAMENTO_DESATIVADO,
   esquemaCabecalhoLaudo, esquemaFechamentoLaudo, type ApresentacaoLaudo,
 } from '../../shared/configuracoes/apresentacao-laudo.js';
-import { obterFormasPerito } from '../../shared/utils/perito-tratamento.js';
+import { montarBlocoPerito } from '../../shared/placeholders/perito.js';
 import { executeQuery } from '../database/sqlite.js';
 import { configuracaoService } from './configuracao.service.js';
 
@@ -23,13 +23,5 @@ export async function capturarApresentacaoLaudo(peritoId: string, legado = false
     'SELECT nome, cargo, lotacao, matricula, forma_tratamento FROM users WHERE id = ?', [peritoId],
   );
   const usuario = registro === undefined ? undefined : esquemaPerito.parse(registro);
-  const formas = obterFormasPerito(usuario?.cargo, usuario?.forma_tratamento);
-  return {
-    versao: 1, cabecalho, fechamento,
-    perito: {
-      ...formas, perito_nome: usuario?.nome ?? '', 'perito.nome': usuario?.nome ?? '', 'perito.cargo': formas.perito_cargo,
-      perito_lotacao: usuario?.lotacao ?? '', 'perito.lotacao': usuario?.lotacao ?? '',
-      perito_matricula: usuario?.matricula ?? '', 'perito.matricula': usuario?.matricula ?? '', 'perito.especialidade': '',
-    },
-  };
+  return { versao: 1, cabecalho, fechamento, perito: montarBlocoPerito(usuario) };
 }

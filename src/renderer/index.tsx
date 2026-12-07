@@ -120,6 +120,7 @@ interface IpcAPIRendererLegada {
   projetil: import('../shared/types/projetil.types.js').ProjetilIpcRenderer;
   ping: () => Promise<string>;
   getAppInfo: () => Promise<AppInfoLegado>;
+  copiarEmailContato: () => Promise<{ success: boolean }>;
   logInfo: (module: string, message: string) => void | Promise<void>;
   logError: (module: string, message: string, error?: unknown) => void | Promise<void>;
   logWarning: (module: string, message: string) => void | Promise<void>;
@@ -203,6 +204,7 @@ interface IpcAPIRendererLegada {
     instalarAgora: () => Promise<RespostaAtualizacao>;
     agendar: () => Promise<RespostaAtualizacao>;
     mostrarPacote: () => Promise<{ success: boolean }>;
+    copiarDetalhes: (falha: import('../shared/atualizacao/atualizacao.types.js').FalhaAtualizacao) => Promise<{ success: boolean }>;
     onProgresso: (callback: (progresso: ProgressoAtualizacao) => void) => () => void;
     onEstado: (callback: (estado: import('../shared/atualizacao/atualizacao.types.js').EstadoAtualizacaoResposta) => void) => () => void;
     onSolicitarReinicio: (callback: () => AutorizacaoReinicioAtualizacao) => () => void;
@@ -310,6 +312,7 @@ const initApp = async () => {
           memory: 'dev',
           dbVersion: 0,
         }),
+        copiarEmailContato: async () => ({ success: false }),
         logInfo: async () => undefined,
         logError: (_module: string, msg: string, err?: unknown) => console.error(`[ERROR] ${msg}`, err),
         logWarning: (_module: string, msg: string) => console.warn(`[WARN] ${msg}`),

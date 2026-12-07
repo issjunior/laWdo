@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { descreverPlaceholderPendente } from '../../renderer/lib/placeholder-pendente';
+import { descreverPlaceholderPendente } from '../../shared/placeholders/pendente';
 
 describe('descreverPlaceholderPendente', () => {
   it('informa o campo e a letra da arma para placeholders B-602 indexados', () => {

@@ -13,10 +13,10 @@ import { DataTable } from '@/components/data-table/data-table';
 import { DataTableColumnHeader } from '@/components/data-table/data-table-column-header';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { toast } from 'sonner';
-import { CAMPOS_ESPECIFICOS_PLACEHOLDERS } from '@/components/rep/exam-fields/placeholders';
+import { ehIdSistema } from '@shared/placeholders/registro';
 import { ManageCategoriesModal, CategoriaPlaceholderRow } from '@/components/placeholders/ManageCategoriesModal';
 import { SortableCategoryTree } from '@/components/categorias/SortableCategoryTree';
-import { Loader2, AlertCircle, Plus, Lock, Check, FolderTree, Search, Edit, Trash2, Settings, Hash, Tag } from 'lucide-react';
+import { Loader2, AlertCircle, Plus, Lock, Check, FolderTree, Search, Edit, Trash2, Settings, Hash, Tag, Info } from 'lucide-react';
 import { ALLOWED_COLORS, ICON_CATEGORIES } from '@/lib/category-constants';
 import { obterIconeCategoria } from '@/lib/icones-categoria';
 import {
@@ -46,17 +46,6 @@ const catEmptyForm = { label: '', descricao: '', cor: 'slate', icone: 'Tag', par
 
 const getMensagemErro = (erro: unknown, fallback: string): string =>
   erro instanceof Error ? erro.message : fallback;
-
-const PLACEHOLDERS_SISTEMA_CHAVES = [
-  'numero_rep', 'data_recebimento_rep', 'tipo_solicitacao_rep', 'numero_solicitacao_rep',
-  'data_solicitacao_rep', 'autoridade_solicitante_rep', 'nome_envolvido', 'local_fato',
-  'latitude', 'longitude', 'data_acionamento_local', 'data_chegada_local', 'data_saida_local',
-  'numero_bo', 'numero_ip', 'lacre_entrada', 'lacre_saida', 'observacoes_rep',
-  'solicitante_nome', 'tipo_exame_nome', 'tipo_exame_codigo',
-  'perito_nome', 'perito_cargo', 'perito_artigo', 'perito_titulo', 'perito_designado', 'perito_pelo', 'perito_qual', 'perito_lotacao', 'perito_matricula',
-  'data_atual',
-  'data_extenso_recebimento_rep'
-];
 
 /* ── COMPONENTE PRINCIPAL ── */
 export const PlaceholdersPage: React.FC = () => {
@@ -88,8 +77,6 @@ export const PlaceholdersPage: React.FC = () => {
   const carregarDados = useCallback(async () => {
     setLoading(true); setError(null);
     try {
-      await window.ipcAPI.placeholder.migrateSistema();
-      await window.ipcAPI.placeholder.seedSistema();
       const [rPlaceholders, rCategorias] = await Promise.all([
         window.ipcAPI.placeholder.findAll(),
         window.ipcAPI.categoria.findArvore(),
@@ -289,7 +276,7 @@ export const PlaceholdersPage: React.FC = () => {
         if (!cat) return null;
         const Icon = obterIconeCategoria(cat.icone, Tag);
         const p = row.original;
-        const sistema = PLACEHOLDERS_SISTEMA_CHAVES.includes(p.chave) || CAMPOS_ESPECIFICOS_PLACEHOLDERS.some(ep => ep.chave === p.chave);
+        const sistema = ehIdSistema(p.id);
         return (
           <div className="flex items-center gap-1.5">
             <Badge variant="outline" className={`text-[10px] h-5 px-1.5 gap-1 border-${cat.cor}-200 text-${cat.cor}-600`}>
@@ -312,7 +299,7 @@ export const PlaceholdersPage: React.FC = () => {
       cell: ({ row }) => {
         const valor = row.getValue('valor') as string;
         const p = row.original;
-        if (PLACEHOLDERS_SISTEMA_CHAVES.includes(p.chave) || CAMPOS_ESPECIFICOS_PLACEHOLDERS.some(ep => ep.chave === p.chave)) {
+        if (ehIdSistema(p.id)) {
           return <span className="text-xs text-muted-foreground italic">Automático</span>;
         }
         return valor
@@ -336,28 +323,28 @@ export const PlaceholdersPage: React.FC = () => {
       header: () => <span className="sr-only">Ações</span>,
       cell: ({ row }) => {
         const p = row.original;
-        const deletavel = !PLACEHOLDERS_SISTEMA_CHAVES.includes(p.chave) && !CAMPOS_ESPECIFICOS_PLACEHOLDERS.some(ep => ep.chave === p.chave);
+        const personalizado = !ehIdSistema(p.id);
         return (
           <div className="flex justify-end gap-1">
             <Tooltip>
               <TooltipTrigger asChild>
-                <Button variant="ghost" size="sm" onClick={() => handleEditar(p)}><Edit size={14} /></Button>
+                <Button variant="ghost" size="sm" onClick={() => handleEditar(p)} disabled={!personalizado}><Edit size={14} /></Button>
               </TooltipTrigger>
-              <TooltipContent side="top"><p className="text-xs">Editar</p></TooltipContent>
+              <TooltipContent side="top"><p className="text-xs">{personalizado ? 'Editar' : 'Fixos não podem ser editados'}</p></TooltipContent>
             </Tooltip>
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button
                   variant="ghost" size="sm"
-                  className={!deletavel ? 'text-muted-foreground/30' : 'text-red-600'}
-                  onClick={() => deletavel && handleExcluir(p.id)}
-                  disabled={!deletavel}
+                  className={!personalizado ? 'text-muted-foreground/30' : 'text-red-600'}
+                  onClick={() => personalizado && handleExcluir(p.id)}
+                  disabled={!personalizado}
                 >
                   <Trash2 size={14} />
                 </Button>
               </TooltipTrigger>
               <TooltipContent side="top">
-                <p className="text-xs">{deletavel ? 'Excluir' : 'Fixos não podem ser excluídos'}</p>
+                <p className="text-xs">{personalizado ? 'Excluir' : 'Fixos não podem ser excluídos'}</p>
               </TooltipContent>
             </Tooltip>
           </div>
@@ -445,30 +432,27 @@ export const PlaceholdersPage: React.FC = () => {
                     : 'Gerencie os placeholders desta categoria.'
                   : 'Clique em uma categoria na árvore para ver seus placeholders.'}
               </CardDescription>
-              {selectedCat && (
+              {selectedCat && selectedCat.is_sistema !== 1 && (
                 <div className="flex gap-2 mt-2">
                   <Button variant="outline" size="sm" onClick={handleEditCategory}>
                     <Edit size={14} className="mr-1" /> Editar Categoria
                   </Button>
-                  {selectedCat.is_sistema !== 1 && (
-                    <Button variant="destructive" size="sm" onClick={handleDeleteCategory}>
-                      <Trash2 size={14} className="mr-1" /> Excluir
-                    </Button>
-                  )}
+                  <Button variant="destructive" size="sm" onClick={handleDeleteCategory}>
+                    <Trash2 size={14} className="mr-1" /> Excluir
+                  </Button>
                 </div>
               )}
             </CardHeader>
             <CardContent className="space-y-4 flex-1 min-h-0 overflow-y-auto">
               {/* Form inline de edição de categoria */}
-              {editingCategory && selectedCat && (
+              {editingCategory && selectedCat && selectedCat.is_sistema !== 1 && (
                 <div className="border rounded-lg p-4 space-y-3 mb-4 bg-muted/5">
                   <p className="text-sm font-medium">Editar Categoria</p>
                   {catFormError && <Alert variant="destructive"><AlertDescription>{catFormError}</AlertDescription></Alert>}
                   <div className="grid grid-cols-2 gap-4">
                     <div className="space-y-2">
                       <Label>Nome</Label>
-                      <Input value={catFormData.label} onChange={e => setCatFormData({ ...catFormData, label: e.target.value })}
-                        disabled={selectedCat.is_sistema === 1} />
+                      <Input value={catFormData.label} onChange={e => setCatFormData({ ...catFormData, label: e.target.value })} />
                     </div>
                     <div className="space-y-2">
                       <Label>Descrição</Label>
@@ -537,6 +521,15 @@ export const PlaceholdersPage: React.FC = () => {
               {/* Placeholders — busca + DataTable */}
               {selectedCat ? (
                 <>
+                  {selectedCat.id === 'cat-lacres' && (
+                    <Alert>
+                      <Info className="h-4 w-4" />
+                      <AlertDescription>
+                        <strong>Os lacres pertencem a cada item do exame.</strong> Não há um placeholder geral.
+                        Quando a natureza oferece lacres, eles aparecem na categoria do próprio exame.
+                      </AlertDescription>
+                    </Alert>
+                  )}
                   <div className="flex gap-2">
                     <div className="relative flex-1">
                       <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
@@ -611,7 +604,6 @@ export const PlaceholdersPage: React.FC = () => {
                 <Input
                   id="chave" value={formData.chave}
                   onChange={e => setFormData({ ...formData, chave: e.target.value })}
-                  disabled={!!editingPlaceholder && PLACEHOLDERS_SISTEMA_CHAVES.includes(editingPlaceholder.chave)}
                 />
               </div>
 
@@ -629,15 +621,13 @@ export const PlaceholdersPage: React.FC = () => {
                 </Select>
               </div>
 
-              {!PLACEHOLDERS_SISTEMA_CHAVES.includes(formData.chave) && (
-                <div className="space-y-2">
-                  <Label htmlFor="valor">Valor padrão</Label>
-                  <Input
-                    id="valor" value={formData.valor}
-                    onChange={e => setFormData({ ...formData, valor: e.target.value })}
-                  />
-                </div>
-              )}
+              <div className="space-y-2">
+                <Label htmlFor="valor">Valor padrão</Label>
+                <Input
+                  id="valor" value={formData.valor}
+                  onChange={e => setFormData({ ...formData, valor: e.target.value })}
+                />
+              </div>
 
               <div className="space-y-2">
                 <Label htmlFor="descricao">Descrição</Label>
