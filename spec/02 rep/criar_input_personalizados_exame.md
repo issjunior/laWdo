@@ -41,7 +41,16 @@ Não mover um dado para `shared/` apenas para facilitar import. Ele deve ser pur
 
 ## Contrato das seções
 
-`ExamSection` define identidade, rótulo, ícone, componente e a regra de completude. `ExamSectionProps` fornece o formulário, controle de placeholders e, quando necessário, peças B-602, callback de alteração e campos importados do GDL.
+`ExamSection` define identidade, rótulo, ícone, componente e a regra de completude. `ExamSectionProps` fornece o formulário, controle de placeholders e, quando necessário, peças B-602, callback de alteração, campos importados do GDL e `investigacaoGdl`, com as origens de BO e IP devolvidas pelo GDL para a REP. Essa prop é usada por Dados da Investigação de B-601 e B-602.
+
+## Menu de placeholders do exame
+
+`MenuSection[]`, registrado em `EXAM_MENU_REGISTRY`, descreve o menu de contexto do exame. Além de `id`, `label` e `items`, cada seção aceita:
+
+- `icone`: ícone Lucide exibido no submenu;
+- `direta`: quando `true`, os itens aparecem no nível do exame, após um separador, sem submenu;
+
+Cada `MenuGroup` aceita `plano`: quando `true`, os itens repetíveis (peças, itens, armas) aparecem diretamente na seção, sem o nível intermediário com o rótulo do grupo. Regras de exibição e a estrutura de cada exame estão em [Menu de contexto](../03%20laudo/menu_contexto.md#padrão-do-menu-de-exame).
 
 Invariantes:
 
