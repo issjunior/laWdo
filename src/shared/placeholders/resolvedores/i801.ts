@@ -25,6 +25,8 @@ function resolver({ especificos, valores: mapping }: EntradaResolvedor): void {
       mapping[`i801_item_${item}_quantidade`] = String(comuns.quantidade || '');
       mapping[`i801_item_${item}_medida`] = String(comuns.unidadeMedida || '');
       mapping[`i801_item_${item}_data_entrada`] = formatarData(String(comuns.dataEntrada || ''));
+      mapping[`i801_item_${item}_lacre_entrada`] = String(comuns.lacreEntrada || '');
+      mapping[`i801_item_${item}_lacre_saida`] = String(comuns.lacreSaida || '');
       for (const campo of Object.keys(CAMPOS_PERSONALIZADOS_I801)) mapping[`i801_item_${item}_${campo}`] = String(personalizados[campo] || '');
       mapping[`i801_item_${item}_incinerado`] = comuns.materialIncinerado === 'S' ? 'Sim' : comuns.materialIncinerado === 'N' ? 'Não' : '';
     });

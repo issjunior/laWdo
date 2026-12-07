@@ -38,6 +38,8 @@ export const PLACEHOLDERS_ITEM_I801: readonly { campo: string; label: string }[]
   { campo: 'quantidade', label: 'Quantidade' },
   { campo: 'medida', label: 'Medida' },
   { campo: 'data_entrada', label: 'Data de entrada' },
+  { campo: 'lacre_entrada', label: 'Lacre de entrada' },
+  { campo: 'lacre_saida', label: 'Lacre de saída' },
   ...Object.values(CAMPOS_PERSONALIZADOS_I801).map(({ id, label }) => ({ campo: id, label })),
   { campo: 'incinerado', label: 'Material incinerado' },
 ]

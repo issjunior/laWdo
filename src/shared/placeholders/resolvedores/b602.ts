@@ -1,7 +1,7 @@
 import { PLACEHOLDERS_B602 } from '../../catalogos/b602-placeholders.catalogo.js';
 import { TEXTOS_CARTUCHOS_B602 } from '../../catalogos/b602-textos-cartuchos.catalogo.js';
 import { TEXTOS_ESTOJOS_B602 } from '../../catalogos/b602-textos-estojos.catalogo.js';
-import { projetarB602ParaLaudo } from '../../utils/b602-pecas-projecao.js';
+import { listarItensLacreB602, projetarB602ParaLaudo } from '../../utils/b602-pecas-projecao.js';
 import { numeroInteiroPorExtenso } from '../../utils/numero-extenso.js';
 import { definicoesPorExame } from '../registro.js';
 import { buildArmasTabela, buildDadosInvestigacaoTable, buildNumberedTable } from '../tabelas.js';
@@ -96,6 +96,11 @@ function resolver({ especificos, valores: mapping, nomeSolicitante }: EntradaRes
         material.map(m => [m.natureza || '', m.quantidade || '', m.tipo || '', m.dito_oficio || '', m.numero_lacre || ''])
       );
     }
+
+    listarItensLacreB602(b602).forEach((item, i) => {
+      mapping[`b602_peca_${i + 1}_lacre_entrada`] = item.lacreEntrada;
+      if (item.lacreSaida !== null) mapping[`b602_peca_${i + 1}_lacre_saida`] = item.lacreSaida;
+    });
 
     const cartuchos = projecaoB602.cartuchos;
     if (cartuchos && cartuchos.length > 0) {

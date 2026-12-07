@@ -60,5 +60,7 @@ export const PLACEHOLDERS_B602: readonly PlaceholderB602[] = [
   tabela('tabela_cartuchos', 'Tabela de cartuchos', 'Tabela de Cartuchos (B-602)'),
   tabela('tabela_estojos', 'Tabela de estojos', 'Tabela de Estojos (B-602)'),
   tabela('tabela_armas', 'Tabela das armas periciadas', 'Tabela Armas (B-602)'),
+  texto('peca_N_lacre_entrada', 'Lacre de entrada do item indicado por N', 'Lacre de entrada do Item (B-602)'),
+  texto('peca_N_lacre_saida', 'Lacre de saída do item indicado por N', 'Lacre de saída do Item (B-602)'),
   ...CAMPOS_ARMA.map(([campo, descricao, rotulo]) => texto(`arma_N_${campo}`, descricao, rotulo)),
 ]
