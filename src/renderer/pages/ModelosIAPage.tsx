@@ -19,7 +19,7 @@ import {
 } from '@/components/ui/card';
 import { BotaoConfigurarProxy } from '@/components/rede/BotaoConfigurarProxy';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import { CampoSegredo } from '@/components/ui/campo-segredo';
 import { Textarea } from '@/components/ui/textarea';
 import {
   Select,
@@ -48,6 +48,7 @@ import {
 import {
   AlertDialog,
   AlertDialogAction,
+  AlertDialogCancel,
   AlertDialogContent,
   AlertDialogDescription,
   AlertDialogFooter,
@@ -56,8 +57,6 @@ import {
 } from '@/components/ui/alert-dialog';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import {
-  Eye,
-  EyeOff,
   Save,
   CheckCircle,
   AlertTriangle,
@@ -68,6 +67,7 @@ import {
   BookOpen,
   Info,
   Square,
+  Trash2,
 } from 'lucide-react';
 import {
   deveMascararConteudoIa,
@@ -211,7 +211,7 @@ const obterMensagemErroConexaoIa = (erro: string | undefined, provedor: string):
 };
 
 export const ModelosIAPage: React.FC = () => {
-  const [mostrarChave, setMostrarChave] = useState(false);
+  const [confirmarRemocaoChave, setConfirmarRemocaoChave] = useState(false);
   const [salvando, setSalvando] = useState(false);
   const [testando, setTestando] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -235,7 +235,7 @@ export const ModelosIAPage: React.FC = () => {
     defaultValues: CONFIGURACAO_PROVEDOR_IA_PADRAO,
     mode: 'onBlur',
   });
-  const { estados, motivosErro, recarregarGrupo, perfil, setPerfil, privacidade, setPrivacidade, chavesConfiguradas } = useConfiguracoesIa(form);
+  const { estados, motivosErro, recarregarGrupo, perfil, setPerfil, privacidade, setPrivacidade, chavesConfiguradas, chavesProtegidas, atualizarChaveConfigurada } = useConfiguracoesIa(form);
 
   const provedor = form.watch('provedor');
 
@@ -253,10 +253,10 @@ export const ModelosIAPage: React.FC = () => {
       setError(null);
       setSuccess(null);
 
-      const credenciais = {
-        ...(form.getFieldState('apiKeyGroq').isDirty ? { groq: data.apiKeyGroq || '' } : {}),
-        ...(form.getFieldState('apiKeyGemini').isDirty ? { gemini: data.apiKeyGemini || '' } : {}),
-      };
+      // Campo em branco mantém a chave guardada; a remoção é uma ação própria.
+      const groq = data.apiKeyGroq?.trim();
+      const gemini = data.apiKeyGemini?.trim();
+      const credenciais = { ...(groq ? { groq } : {}), ...(gemini ? { gemini } : {}) };
       const resultados = await Promise.all([
         window.ipcAPI.configuracao.salvar('provedor_ia', data.provedor, 'texto', 'Provedor de IA selecionado'),
         window.ipcAPI.ia.salvarCredenciais(credenciais),
@@ -268,6 +268,14 @@ export const ModelosIAPage: React.FC = () => {
       if (falha) {
         setError(falha.error || 'Erro ao salvar configurações');
       } else {
+        if (groq) {
+          atualizarChaveConfigurada('groq', true);
+          form.setValue('apiKeyGroq', '');
+        }
+        if (gemini) {
+          atualizarChaveConfigurada('gemini', true);
+          form.setValue('apiKeyGemini', '');
+        }
         setSuccess('Configurações salvas com sucesso!');
         setTimeout(() => setSuccess(null), 3000);
       }
@@ -281,6 +289,25 @@ export const ModelosIAPage: React.FC = () => {
   const chaveAtual = provedor === 'gemini' ? form.watch('apiKeyGemini') : form.watch('apiKeyGroq');
   const provedorNome = provedor === 'gemini' ? 'Gemini' : 'Groq';
   const chaveConfigurada = provedor === 'gemini' ? chavesConfiguradas.gemini : chavesConfiguradas.groq;
+
+  const removerChave = async () => {
+    const alvo = provedor === 'gemini' ? 'gemini' as const : 'groq' as const;
+    try {
+      setError(null);
+      setTestResult(null);
+      const resposta = await window.ipcAPI.ia.salvarCredenciais({ [alvo]: '' });
+      if (!resposta.success) {
+        setError(resposta.error || 'Não foi possível remover a chave.');
+        return;
+      }
+      atualizarChaveConfigurada(alvo, false);
+      form.setValue(alvo === 'gemini' ? 'apiKeyGemini' : 'apiKeyGroq', '');
+      setSuccess('Chave removida.');
+      setTimeout(() => setSuccess(null), 3000);
+    } catch (erro: unknown) {
+      setError(getMensagemErro(erro));
+    }
+  };
 
   const handleTestarConexao = async () => {
     if (estados.provedor !== 'pronto') return;
@@ -428,6 +455,19 @@ export const ModelosIAPage: React.FC = () => {
           </AlertDescription>
         </Alert>
       )}
+      <AlertDialog open={confirmarRemocaoChave} onOpenChange={setConfirmarRemocaoChave}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Remover a chave do {provedorNome}?</AlertDialogTitle>
+            <AlertDialogDescription>O assistente de IA deixa de funcionar com este provedor até uma nova chave ser salva.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction className="bg-destructive text-destructive-foreground hover:bg-destructive/90" onClick={() => void removerChave()}>Remover</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
       <AlertDialog open={confirmacaoPrivacidadeAberta} onOpenChange={setConfirmacaoPrivacidadeAberta}>
         <AlertDialogContent>
           <AlertDialogHeader>
@@ -643,26 +683,20 @@ export const ModelosIAPage: React.FC = () => {
                   <FormItem>
                     <FormLabel>Chave de API — {provedorNome}</FormLabel>
                     <FormControl>
-                      <div className="relative">
-                        <Input
-                          type={mostrarChave ? 'text' : 'password'}
-                          placeholder={apiKeyPlaceholder}
-                          className="pr-10"
-                          {...field}
-                          value={field.value || ''}
-                        />
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          className="absolute right-2 top-1/2 -translate-y-1/2 h-6 w-6 p-0"
-                          onClick={() => setMostrarChave((v) => !v)}
-                        >
-                          {mostrarChave ? <EyeOff size={14} /> : <Eye size={14} />}
-                        </Button>
-                      </div>
+                      <CampoSegredo
+                        {...field}
+                        value={field.value || ''}
+                        nome="chave"
+                        salva={chaveConfigurada}
+                        protegida={chavesProtegidas}
+                        placeholder={apiKeyPlaceholder}
+                      />
                     </FormControl>
-                    {chaveConfigurada && <p className="text-xs text-muted-foreground">Há uma chave salva. Preencha este campo somente para substituí-la ou limpe-o para removê-la.</p>}
+                    {chaveConfigurada && (
+                      <Button type="button" variant="outline" size="sm" className="gap-2" disabled={salvando || testando} onClick={() => setConfirmarRemocaoChave(true)}>
+                        <Trash2 className="h-4 w-4" />Remover chave
+                      </Button>
+                    )}
                     <FormMessage />
                   </FormItem>
                 )}
@@ -701,7 +735,7 @@ export const ModelosIAPage: React.FC = () => {
                   type="button"
                   variant={testando ? 'destructive' : 'outline'}
                   onClick={() => testando ? void cancelarTesteConexao() : void handleTestarConexao()}
-                  disabled={!testando && (estados.provedor !== 'pronto' || !chaveAtual)}
+                  disabled={!testando && (estados.provedor !== 'pronto' || (!chaveAtual && !chaveConfigurada))}
                   className="gap-2"
                 >
                   {testando ? (

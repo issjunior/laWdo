@@ -19,7 +19,7 @@ beforeEach(() => {
   obter.mockReset();
   obter.mockResolvedValue({ success: true, data: null });
   obterEstadoCredenciais.mockReset();
-  obterEstadoCredenciais.mockResolvedValue({ success: true, data: { groqConfigurada: false, geminiConfigurada: false } });
+  obterEstadoCredenciais.mockResolvedValue({ success: true, data: { groqConfigurada: false, geminiConfigurada: false, protegida: true } });
   Object.assign(window.ipcAPI, { configuracao: { obter }, ia: { obterEstadoCredenciais } });
 });
 
@@ -42,7 +42,7 @@ describe('useConfiguracoesIa', () => {
     expect(result.current.estados.perfil).toBe('pronto');
 
     act(() => result.current.formulario.setValue('modeloGroq', 'modelo editado', { shouldDirty: true }));
-    obterEstadoCredenciais.mockResolvedValue({ success: true, data: { groqConfigurada: true, geminiConfigurada: false } });
+    obterEstadoCredenciais.mockResolvedValue({ success: true, data: { groqConfigurada: true, geminiConfigurada: false, protegida: true } });
     await act(async () => { await result.current.recarregarGrupo('provedor'); });
 
     expect(result.current.estados.provedor).toBe('pronto');

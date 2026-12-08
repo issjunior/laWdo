@@ -59,6 +59,7 @@ import { esquemaRepsMesmoCasoGdl, type RepsMesmoCasoGdl } from '../../../shared/
 import { esquemaEstadoConexaoGdl } from '../../../shared/gdl/conexao.js';
 import { conexaoGdlService } from '../../services/gdl-conexao.service.js';
 import { configuracaoService } from '../../services/configuracao.service.js';
+import { safeStorageService } from '../../services/safe-storage.service.js';
 
 const remetentesConsultaGdl = new WeakSet<object>();
 const remetentesConexaoGdl = new Map<number, WebContents>();
@@ -125,19 +126,18 @@ export const registerGdlHandlers = (): void => {
       authSessaoService.exigir(event.sender.id);
       if (ambiente !== 'producao' && ambiente !== 'homologacao') throw new Error('Ambiente GDL inválido.');
       const estado = await configuracaoService.obterEstadoCredenciaisGdl(ambiente);
-      return { success: true, data: { configuradas: estado.configuradas === true, cpfValido: estado.cpfValido === true } };
+      return {
+        success: true,
+        data: {
+          configuradas: estado.configuradas === true,
+          cpfValido: estado.cpfValido === true,
+          login: estado.login,
+          cpfUsuario: estado.cpfUsuario,
+          protegida: safeStorageService.isSecurelyAvailable(),
+        },
+      };
     } catch (erro: unknown) {
       return { success: false, error: erro instanceof Error ? erro.message : 'Não foi possível consultar o estado das credenciais.' };
-    }
-  });
-  ipcMain.handle('gdl:obter-credenciais', async (event, ambiente: unknown) => {
-    try {
-      authSessaoService.exigir(event.sender.id);
-      if (ambiente !== 'producao' && ambiente !== 'homologacao') throw new Error('Ambiente GDL inválido.');
-      const credenciais = await configuracaoService.obterCredenciaisGdl(ambiente);
-      return { success: true, data: credenciais ? { login: credenciais.login, senha: credenciais.senha, cpfUsuario: credenciais.cpfUsuario } : null };
-    } catch (erro: unknown) {
-      return { success: false, error: erro instanceof Error && erro.message === 'Ambiente GDL inválido.' ? erro.message : 'Não foi possível ler as credenciais salvas. Informe-as novamente e salve.' };
     }
   });
   ipcMain.handle('gdl:salvar-credenciais', async (event, ambiente: unknown, credenciais: unknown) => {
@@ -147,9 +147,10 @@ export const registerGdlHandlers = (): void => {
       const entrada = credenciais as Record<string, unknown>;
       if (typeof entrada.login !== 'string' || typeof entrada.senha !== 'string' || typeof entrada.cpfUsuario !== 'string') throw new Error('Credenciais GDL inválidas.');
       const login = sanitizeInput(entrada.login).trim();
-      const senha = entrada.senha.trim();
       const cpfUsuario = entrada.cpfUsuario.replace(/\D/g, '');
-      if (!login || !senha || !validarCpf(cpfUsuario)) throw new Error('Credenciais GDL inválidas.');
+      if (!login || !validarCpf(cpfUsuario)) throw new Error('Credenciais GDL inválidas.');
+      const senha = await configuracaoService.resolverSenhaGdl(ambiente, login, entrada.senha.trim());
+      if (!senha) throw new Error('Informe a senha do GDL.');
       await configuracaoService.salvarCredenciaisGdl(ambiente, { login, senha, cpfUsuario });
       return { success: true };
     } catch (erro: unknown) {
@@ -383,11 +384,19 @@ export const registerGdlHandlers = (): void => {
         return { success: false, error: 'Número e ano da REP são obrigatórios.' };
       }
 
+      authSessaoService.exigir(event.sender.id);
+      const ambienteValidado = ambiente || 'producao';
+      if (ambienteValidado !== 'producao' && ambienteValidado !== 'homologacao') {
+        return { success: false, error: 'Ambiente GDL inválido.' };
+      }
+      const login = sanitizeInput(credenciais?.login || '').trim();
+      const senha = await configuracaoService.resolverSenhaGdl(ambienteValidado, login, credenciais?.senha || '');
+
       const resultado = await observarConsultaGdl(event.sender.id, sanitizeInput(numero), sanitizeInput(ano), () => gdlService.validarCredenciais(
-        ambiente || 'producao',
+        ambienteValidado,
         {
-          login: sanitizeInput(credenciais?.login || ''),
-          senha: credenciais?.senha || '',
+          login,
+          senha,
           cpfUsuario: sanitizeInput(credenciais?.cpfUsuario || ''),
         },
         sanitizeInput(numero),

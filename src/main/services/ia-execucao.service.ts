@@ -525,7 +525,7 @@ export class IaExecucaoService {
     const provedor = solicitacao?.provedor ?? contextoPersistido?.provedor;
     const modeloId = solicitacao?.modelo.trim() ?? contextoPersistido?.modelo;
     const chave = solicitacao?.apiKey.trim()
-      ?? (provedor ? await configuracaoService.obter(provedor === 'groq' ? 'api_key_groq' : 'api_key_gemini') : null);
+      || (provedor ? await configuracaoService.obter(provedor === 'groq' ? 'api_key_groq' : 'api_key_gemini') : null);
     if (!provedor || !modeloId || !chave) throw new Error('CONFIGURACAO_AUSENTE');
     const modelo = listarModelosIa(provedor).find(item => item.id === modeloId);
     if (!modelo) throw new Error('MODELO_INDISPONIVEL');

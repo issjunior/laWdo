@@ -270,8 +270,8 @@ export function solicitacaoTesteConexaoIaValida(valor: unknown): valor is Solici
     && typeof solicitacao.operationId === 'string'
     && Boolean(solicitacao.operationId.trim())
     && (solicitacao.provedor === 'groq' || solicitacao.provedor === 'gemini')
+    // Vazia: o processo principal usa a chave guardada.
     && typeof solicitacao.apiKey === 'string'
-    && Boolean(solicitacao.apiKey.trim())
     && typeof solicitacao.modelo === 'string'
     && Boolean(solicitacao.modelo.trim());
 }

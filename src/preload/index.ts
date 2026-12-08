@@ -284,8 +284,7 @@ export interface IpcAPI {
 
   // GDL
   gdl: ApiCredenciaisGdl & {
-    obterEstadoCredenciais: (ambiente: 'producao' | 'homologacao') => Promise<RespostaGdl<{ configuradas: boolean; cpfValido: boolean }>>;
-    obterCredenciais: (ambiente: 'producao' | 'homologacao') => Promise<RespostaGdl<{ login: string; senha: string; cpfUsuario: string } | null>>;
+    obterEstadoCredenciais: (ambiente: 'producao' | 'homologacao') => Promise<RespostaGdl<{ configuradas: boolean; cpfValido: boolean; login: string; cpfUsuario: string; protegida: boolean }>>;
     salvarCredenciais: (ambiente: 'producao' | 'homologacao', credenciais: { login: string; senha: string; cpfUsuario: string }) => Promise<RespostaGdl>;
     obterEstadoConexao: () => Promise<RespostaGdl<EstadoConexaoGdl>>;
     verificarConexao: () => Promise<RespostaGdl<EstadoConexaoGdl>>;
@@ -423,7 +422,7 @@ export interface IpcAPI {
 
   // IA / Integração Groq
   ia: {
-    obterEstadoCredenciais: () => Promise<UserResponse<{ groqConfigurada: boolean; geminiConfigurada: boolean }>>;
+    obterEstadoCredenciais: () => Promise<UserResponse<{ groqConfigurada: boolean; geminiConfigurada: boolean; protegida: boolean }>>;
     salvarCredenciais: (credenciais: { groq?: string; gemini?: string }) => Promise<UserResponse>;
     revisarOrtografia: (textoHtml: string) => Promise<UserResponse>;
     adequarEscrita: (textoHtml: string) => Promise<UserResponse>;
@@ -651,7 +650,6 @@ const ALLOWED_CHANNELS = new Set([
   // GDL
   'gdl:excluir-credenciais',
   'gdl:obter-estado-credenciais',
-  'gdl:obter-credenciais',
   'gdl:salvar-credenciais',
   'gdl:obter-preferencia-listagem',
   'gdl:obter-estado-conexao',
@@ -1676,7 +1674,6 @@ contextBridge.exposeInMainWorld('ipcAPI', {
 
   gdl: {
     obterEstadoCredenciais: (ambiente: 'producao' | 'homologacao') => invocarComDiagnostico('gdl:obter-estado-credenciais', ambiente),
-    obterCredenciais: (ambiente: 'producao' | 'homologacao') => invocarComDiagnostico('gdl:obter-credenciais', ambiente),
     salvarCredenciais: (ambiente: 'producao' | 'homologacao', credenciais: { login: string; senha: string; cpfUsuario: string }) => invocarComDiagnostico('gdl:salvar-credenciais', ambiente, credenciais),
     excluirCredenciais: (ambiente: 'producao' | 'homologacao'): Promise<UserResponse> => invocarComDiagnostico('gdl:excluir-credenciais', ambiente),
     obterEstadoConexao: (): Promise<UserResponse<EstadoConexaoGdl>> => invocarComDiagnostico('gdl:obter-estado-conexao'),
