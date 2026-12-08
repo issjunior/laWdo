@@ -329,7 +329,6 @@
       "globsCodigo": [
         "src/renderer/components/rep/exam-fields/b602.tsx",
         "src/renderer/components/rep/exam-fields/index.ts",
-        "src/renderer/components/rep/exam-fields/placeholders.ts",
         "src/renderer/pages/REPsPage.tsx",
         "src/main/services/placeholder.service.ts",
         "src/renderer/components/rep/exam-fields/pecas-b602.tsx",
@@ -536,7 +535,9 @@
         "src/main/services/pdf-prontidao.service.ts",
         "src/shared/utils/tabelas-balistica-layout.ts",
         "src/renderer/lib/tabelas-balistica-layout.ts",
-        "src/__tests__/main/templates-figuras-padrao.test.ts"
+        "src/__tests__/main/templates-figuras-padrao.test.ts",
+        "src/renderer/lib/pdf-header.ts",
+        "src/renderer/lib/apresentacao-laudo.ts"
       ]
     },
     {
@@ -602,10 +603,10 @@
         "src/renderer/pages/TemplatesPage.tsx",
         "src/shared/utils/campo-reservado.ts",
         "src/renderer/lib/apresentacao-placeholders.ts",
-        "src/renderer/lib/placeholder-pendente.ts",
         "src/renderer/lib/exportacao-placeholders.ts",
         "src/shared/utils/b601-descricao-agrupada.ts",
-        "src/renderer/lib/b601-campos-projetil.ts"
+        "src/renderer/lib/b601-campos-projetil.ts",
+        "src/shared/placeholders/pendente.ts"
       ]
     },
     {
@@ -836,7 +837,9 @@
         ".github/workflows/promover-release.yml",
         "scripts/release/manifesto.mjs",
         "scripts/release/gerar-feed.mjs",
-        "build/installer.nsh"
+        "build/installer.nsh",
+        "src/renderer/components/atualizacao/**",
+        "src/shared/contato.ts"
       ]
     },
     {
@@ -1208,7 +1211,8 @@
         "src/main/services/proxy-rede.service.ts",
         "src/renderer/components/rede/**",
         "src/renderer/pages/ProxyRedePage.tsx",
-        "src/shared/types/rede.types.ts"
+        "src/shared/types/rede.types.ts",
+        "src/main/ipc/handlers/rede.handlers.ts"
       ]
     },
     {

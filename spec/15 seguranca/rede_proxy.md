@@ -32,7 +32,9 @@ Falhas de autenticação viram `ErroAutenticacaoProxy` com um de dois motivos:
 
 Usuário e senha são guardados como `configuracao` com tipo `senha`, o que os criptografa com o mesmo mecanismo das demais credenciais locais. As chaves são `proxy_usuario` e `proxy_senha`. Credenciais só são consideradas presentes quando ambos os valores existem.
 
-Salvar ou remover credenciais reinicia o estado do desafio e o throttle de avisos, para que a próxima falha seja informada imediatamente.
+Salvar ou remover credenciais reinicia o estado do desafio e o throttle de avisos, para que a próxima falha seja informada imediatamente. Também descarta a autenticação mantida pelo Chromium: `esquecerAutenticacaoProxy()` limpa o cache de autenticação e fecha as conexões das sessões que passaram por `buscarComDesafioProxy()`, para que credenciais removidas ou trocadas não continuem valendo até o aplicativo fechar. Falha nesse descarte é registrada em log e não impede a operação.
+
+Depois da resposta ao formulário, `rede.handlers.ts` pede em segundo plano a reverificação de atualizações (ver [Fluxo de atualização](../12%20atualizacao/fluxo_atualizacao.md)).
 
 ## Aviso ao usuário
 

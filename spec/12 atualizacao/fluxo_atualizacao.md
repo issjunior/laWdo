@@ -8,7 +8,7 @@ A atualização persistida usa `userData/atualizacoes` para pacote e pendência,
 
 ## Consulta, download e instalação
 
-O serviço consulta o feed estável por plataforma e arquitetura, com timeout, valida SemVer, formato, nome, URL HTTPS, tamanho, SHA-256 e assinatura. Somente versão superior e artefato compatível tornam a atualização disponível. O download usa arquivo parcial e só promove o pacote após validar tamanho e hash.
+O serviço consulta o feed estável por plataforma e arquitetura, com timeout, valida SemVer, formato, nome, URL HTTPS, tamanho, SHA-256 e assinatura. Somente versão superior e artefato compatível tornam a atualização disponível. A verificação automática respeita um intervalo de 24 horas desde a última consulta registrada; a manual ignora o intervalo. Falha na verificação descarta o registro, e a próxima abertura consulta de novo. Quando as credenciais do proxy mudam, `reverificarAposMudancaDeRede()` descarta o registro e repete a consulta se o serviço estiver ocioso ou com falha de verificação. O download usa arquivo parcial e só promove o pacote após validar tamanho e hash.
 
 Antes da instalação imediata, o processo principal recebe a autorização de reinício do mesmo webContents; alterações pendentes impedem o avanço. Durante uma pendência agendada, a validação do pacote local é repetida. NSIS instala silenciosamente; AppImage substitui e reabre quando aplicável; DEB, DMG e ZIP permanecem instalação manual.
 
@@ -40,7 +40,9 @@ A recuperação automática cobre dados locais, não o binário. Após restaurar
 
 Em uma recuperação, o processo principal gera um relato sanitizado e o copia para a área de transferência antes de mostrar o diálogo. O relato contém código estável, horário, versões e schema de origem/destino quando disponível, resultado e a orientação de anexar logs pelo canal autorizado. Ele termina com `izaias.santos@policiacientifica.pr.gov.br` e `https://github.com/issjunior/laWdo`.
 
-O relato não inclui conteúdo de REP ou laudo, nomes, credenciais, chaves, URLs recebidas do feed, caminhos pessoais nem stack traces. O modal de Atualizações mantém a cópia dos detalhes de falhas usuais, com a mesma orientação e contatos.
+O relato não inclui conteúdo de REP ou laudo, nomes, credenciais, chaves, URLs recebidas do feed, caminhos pessoais nem stack traces. O modal de Atualizações mantém a cópia dos detalhes de falhas usuais, com a mesma orientação e contatos. Em falha `PROXY_AUTENTICACAO`, o próprio alerta oferece o atalho para configurar o proxy.
+
+As cópias para a área de transferência são feitas pelo processo principal. `atualizacao:copiar-detalhes` valida os campos da falha e monta o texto no main; `app:copiar-email-contato` não recebe argumentos. O renderer não escolhe conteúdo livre para copiar. O e-mail de contato fica em `src/shared/contato.ts`.
 
 ## Invariantes e verificação
 
@@ -50,4 +52,4 @@ O relato não inclui conteúdo de REP ou laudo, nomes, credenciais, chaves, URLs
 - Falha de recuperação nunca é apresentada como sucesso e conserva marcador ou artefatos para diagnóstico.
 - A restauração automática não deve ser confundida com rollback de binário.
 
-`src/__tests__/main/atualizacao.service.test.ts` cobre as etapas de atualização já existentes. `src/__tests__/main/recuperacao-atualizacao.service.test.ts` cobre snapshot, interrupção da primeira abertura, restauração de banco/imagens/avatares/GDL, confirmação de saúde, snapshot corrompido e relato sanitizado. `src/__tests__/renderer/header-atualizacao.component.test.tsx` cobre a cópia dos contatos no diagnóstico de atualização, e `src/__tests__/renderer/reinicio-atualizacao.component.test.tsx` cobre a central e o diálogo de reinício. A validação de instalador NSIS ou AppImage real permanece manual e é necessária quando Electron, electron-builder, NSIS, permissões ou o mecanismo de atualização forem alterados.
+`src/__tests__/main/atualizacao.service.test.ts` cobre as etapas de atualização já existentes. `src/__tests__/main/recuperacao-atualizacao.service.test.ts` cobre snapshot, interrupção da primeira abertura, restauração de banco/imagens/avatares/GDL, confirmação de saúde, snapshot corrompido e relato sanitizado. `src/__tests__/renderer/header-atualizacao.component.test.tsx` cobre a cópia do diagnóstico de atualização pelo processo principal e a falha ao copiar o contato, e `src/__tests__/renderer/reinicio-atualizacao.component.test.tsx` cobre a central e o diálogo de reinício. A validação de instalador NSIS ou AppImage real permanece manual e é necessária quando Electron, electron-builder, NSIS, permissões ou o mecanismo de atualização forem alterados.

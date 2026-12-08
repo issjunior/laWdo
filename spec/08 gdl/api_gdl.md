@@ -112,7 +112,7 @@ Na consulta individual, `gdl:consultar-rep` verifica número/ano retornados e se
 
 ## Cidade do órgão solicitante
 
-`gdl-balistica-normalizador.service.ts` extrai `DadosSolicitacaoGdl.cidade?` junto do órgão para os adaptadores B-601/B-602. Se o órgão veio da primeira origem, usa a cidade dessa mesma origem; somente quando o órgão vem da raiz usa a cidade da raiz. Sem órgão ou cidade reconhecida, omite o campo. Não combina órgão de uma fonte com cidade de outra e não deriva esse valor do local de ocorrência.
+`gdl-balistica-normalizador.service.ts` extrai o órgão solicitante e `DadosSolicitacaoGdl.cidade?` para os adaptadores B-601/B-602. Vale o órgão da origem usada como solicitação; se ela não informar órgão, o da primeira origem e, por último, o da raiz. A cidade vem sempre da mesma fonte do órgão. Cada `ReferenciaOrigemGdl` guarda `orgao?` e `cidade?` próprios: ao escolher outra origem na revisão da consulta, quando ela informa órgão, `GdlConsultaModal` atualiza o nome do solicitante e os metadados com o órgão e a cidade dessa origem. Sem órgão ou cidade reconhecida, omite o campo. Não combina órgão de uma fonte com cidade de outra e não deriva esse valor do local de ocorrência.
 
 O metadado acompanha `integracaoGdl.dadosSolicitacao` e o schema de reidratação aceita a string opcional, preservando compatibilidade com REPs antigas. A resolução dos quadros de investigação mostra **órgão / cidade** com escape HTML, sem alterar o nome do solicitante persistido. Não há nova consulta remota ao pré-visualizar/exportar. `gdl-b601-normalizador.service.test.ts`, `gdl-b602-normalizador.service.test.ts`, `integracao-gdl-b602.utils.test.ts` e `rep-b602-persistencia.integration.test.ts` protegem extração, contrato e persistência com dados simulados.
 
