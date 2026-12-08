@@ -55,7 +55,9 @@ As mudanças deste plano **não** participaram: a release saiu da `main` (`77d46
 | Linux `.deb`: o app instalado escolhe o AppImage (o índice lista AppImage antes do `.deb`) e a atualização falha | Presente também na 0.1.28. Esses usuários precisam instalar manualmente o `.deb` até receberem uma versão com a correção. Não reproduzida em máquina real |
 | DMG macOS x64 possivelmente sem o binário x64 do `sharp` | Suspeita não verificada; sem correção |
 
-**Não verificado:** instalação e abertura dos instaladores publicados, e atualização de um app 0.1.27 instalado para a 0.1.28.
+**Teste manual no Windows (08/12/2026, pelo usuário):** o app 0.1.27 instalado encontrou, baixou e instalou a 0.1.28, sem erros observados.
+
+**Não verificado:** instaladores e atualização no Linux e no macOS.
 
 ## Não resolvido
 
@@ -67,7 +69,7 @@ As mudanças deste plano **não** participaram: a release saiu da `main` (`77d46
 - [ ] Commit e PR; a `main` já tem o bump 0.1.28, ausente nesta branch.
 - [ ] Verificação 3: CI do PR e `Smoke E2E Electron` manual.
 - [ ] Verificação 4: `Preparar release` com Gist de teste e simulação do retry.
-- [ ] Verificação 5: `Promover release` e atualização a partir da versão anterior (Windows e Linux `.deb`).
+- [ ] Verificação 5: promoção e atualização no Windows conferidas na v0.1.28 (workflows anteriores). Falta repetir a promoção com os novos workflows e testar o Linux `.deb`.
 
 ### Limitações e riscos a confirmar
 
