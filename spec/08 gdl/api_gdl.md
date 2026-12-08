@@ -10,19 +10,28 @@ A página API GDL controla a preferência por instalação, inicialmente desativ
 
 ```text
 REPsPage ou LaudosPage → diálogo de revisão → preload → gdl.handlers
-  → atualizacao-rep-gdl.service → consulta GDL e adaptador B-602
+  → atualizacao-rep-gdl.service → consulta GDL e adaptador B-601 ou B-602
   → comparação seletiva → transação local de REP, laudo e seções derivadas
 ```
 
 ## Atualização local de REP existente
 
-O fluxo exige número `número/ano` e exame B-602. `gdl:preparar-atualizacao-rep` gera prévia de diferenças; `gdl:aplicar-atualizacao-rep` aceita apenas o identificador efêmero, IDs emitidos pela prévia e a confirmação de reabertura. Valores vazios do GDL não são aplicáveis e o main não aceita valores arbitrários do renderer.
+O fluxo exige número `número/ano` e exame B-601 ou B-602. `gdl:preparar-atualizacao-rep` gera prévia de diferenças; `gdl:aplicar-atualizacao-rep` aceita apenas o identificador efêmero, IDs emitidos pela prévia e a confirmação de reabertura. Valores vazios do GDL não são aplicáveis e o main não aceita valores arbitrários do renderer.
 
 A prévia fica somente em memória por dez minutos e captura `updated_at` da REP e do laudo. Expiração ou alteração concorrente exige nova consulta. A seleção começa marcada e pode ser reduzida pelo usuário.
 
 Peças são correlacionadas por `codPecaGdl`, identificador interno que não é exibido nem constitui sozinho uma diferença. `idLocal`, origem e marcador de alteração local também não participam da comparação. Cada peça alterada mostra tipo, identificação, quantidade de alterações e detalhes recolhíveis por campo, comparando explicitamente o valor local anterior ao valor atual do GDL. Peça existente preserva `idLocal`; peça nova é adicionada e peça local ausente da resposta não é removida.
 
 A escrita ocorre em transação local: atualiza REP, reabre REP e laudo concluído ou entregue quando houver confirmação e reconcilia seções condicionais. A auditoria registra atualização e transição aplicável. Após sucesso, a operação efêmera é descartada, o diálogo fecha e a tela recarrega. O diálogo mostra a orientação genérica de conexão/VPN para qualquer erro de consulta/aplicação, inclusive erros locais; o detalhe técnico é enviado ao logWarning e não exibido. Oferece nova tentativa explícita, sem retry automático.
+
+## Atualização por bloco condicional
+
+```text
+Restaurar dados da REP (bloco) → preload → gdl.handlers
+  → atualizacao-rep-gdl.service + atualizacao-bloco-gdl.service → gravação parcial da REP
+```
+
+`gdl:preparar-bloco-condicional` exige sessão local, origem de até 1024 caracteres e REP `número/ano` do laudo; quando a abertura de detalhes exige confirmação, devolve a consulta pendente e é chamado novamente com ela. `gdl:aplicar-bloco-condicional` recebe somente o identificador efêmero e revalida remetente, usuário, identidade GDL e validade. A gravação recusa REP alterada desde a consulta e laudo concluído ou entregue, atualiza apenas a REP e registra auditoria. Nada é enviado ao GDL. O comportamento no editor está em [Blocos condicionais](../03%20laudo/bloco_condicional.md#origem-determinística-e-restauração).
 
 ## Fronteiras e verificação
 

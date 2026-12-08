@@ -306,7 +306,9 @@
         "src/main/services/rep.service.ts",
         "src/renderer/lib/filtros-listas-laudos-reps.ts",
         "src/__tests__/renderer/filtros-listas-laudos-reps.test.ts",
-        "src/__tests__/main/status-rep-laudo.integration.test.ts"
+        "src/__tests__/main/status-rep-laudo.integration.test.ts",
+        "src/main/services/atualizacao-bloco-gdl.service.ts",
+        "src/main/services/atualizacao-rep-gdl.service.ts"
       ]
     },
     {
@@ -465,7 +467,10 @@
       "globsCodigo": [
         "src/main/services/secao-builder.service.ts",
         "src/main/services/laudo.service.ts",
-        "src/renderer/pages/TemplatesPage.tsx"
+        "src/renderer/pages/TemplatesPage.tsx",
+        "src/main/services/atualizacao-bloco-gdl.service.ts",
+        "src/main/services/atualizacao-rep-gdl.service.ts",
+        "src/renderer/lib/adaptadores-conteudo-laudo.ts"
       ]
     },
     {
@@ -491,7 +496,8 @@
         "src/renderer/lib/filtros-listas-laudos-reps.ts",
         "src/__tests__/main/status-rep-laudo.integration.test.ts",
         "src/renderer/lib/pendencias-conclusao-laudo.ts",
-        "src/__tests__/renderer/pendencias-conclusao-laudo.test.ts"
+        "src/__tests__/renderer/pendencias-conclusao-laudo.test.ts",
+        "src/main/services/atualizacao-rep-gdl.service.ts"
       ]
     },
     {
@@ -742,7 +748,9 @@
         "src/__tests__/main/gdl-reps-mesmo-caso*.test.ts",
         "src/__tests__/main/gdl.service.test.ts",
         "src/__tests__/renderer/gdl-imagens-rep-modal.component.test.tsx",
-        "src/renderer/components/rep/AtualizarRepGdlDialog.tsx"
+        "src/renderer/components/rep/AtualizarRepGdlDialog.tsx",
+        "src/main/services/atualizacao-bloco-gdl.service.ts",
+        "src/main/services/atualizacao-rep-gdl.service.ts"
       ]
     },
     {

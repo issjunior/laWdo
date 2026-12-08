@@ -55,7 +55,7 @@ Na página Laudos, `laudoId` ativa a edição direta no TinyMCE: tabelas de dado
 |---|---|---|---|
 | Tabela resolvida da REP | Digitação elegível materializa cópia local quando o conteúdo realmente muda | Disponível após personalização | Remove tabela e âncora vinculada |
 | Tabela personalizada | Células elegíveis continuam editáveis | Retorna à tabela resolvida da REP | Remove tabela e vínculo correspondente |
-| Bloco condicional | Texto elegível diretamente editável | Recompõe pelo modelo e REP locais somente com vínculo `data-cond-origem` | Suprime com `data-cond-suprimido`; conserva o wrapper |
+| Bloco condicional | Texto elegível diretamente editável | Somente com vínculo `data-cond-origem`: atualiza pelo GDL os dados da REP usados no bloco e o recompõe pelo modelo local, sem confirmação; se o GDL falhar, pergunta antes de usar os dados locais ([detalhes](../bloco_condicional.md#origem-determinística-e-restauração)) | Suprime com `data-cond-suprimido`; conserva o wrapper |
 | Grupo descritivo B-601 | Texto direto e seletores por campo/unidade | Recria pela REP local, preservando complementos reconhecidos | Indisponível |
 | Placeholder textual | Personalização da ocorrência pelo diálogo próprio | Restaurar valor da REP pelo fluxo próprio | Sem superfície genérica de exclusão |
 | Campo reservado XXX | Preenchimento pelo diálogo próprio | Segue o contrato do campo reservado | Sem superfície genérica de exclusão |

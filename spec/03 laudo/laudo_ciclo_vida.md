@@ -28,7 +28,7 @@ Prévia no editor, prévia pela lista e exportação recebem a cópia persistida
 
 Na atualização seletiva pelo GDL, o serviço recebe também o `campos_especificos` anterior e calcula a base condicional anterior e a nova. Se a projeção estrutural for igual, não reescreve o HTML: placeholders passam a mostrar os novos valores, enquanto intervenções manuais, posição de blocos e estado do editor são preservados. Se houver diferença estrutural, executa a reconciliação normal contra o HTML salvo.
 
-A atualização pelo GDL reúne REP e reconciliação na mesma transação local; falha em qualquer etapa desfaz o caminho. A edição comum da REP continua sequencial e pode persistir a REP se a sincronização posterior falhar.
+A atualização seletiva pelo GDL reúne REP e reconciliação na mesma transação local; falha em qualquer etapa desfaz o caminho. A atualização por bloco condicional é outro caminho: grava a REP antes de recompor o bloco no rascunho, não reconcilia o HTML salvo, e a REP permanece atualizada mesmo que o laudo não seja salvo (ver [Blocos condicionais](bloco_condicional.md#origem-determinística-e-restauração)). A edição comum da REP continua sequencial e pode persistir a REP se a sincronização posterior falhar.
 
 Personalizações manuais de texto ficam na ocorrência do HTML do laudo, não na REP. A visualização, o salvamento e a atualização local da REP preservam o atributo de personalização; o valor manual continua prevalecendo até **Restaurar valor da REP**. Isso não cria escrita no GDL.
 
