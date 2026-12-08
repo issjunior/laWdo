@@ -5,7 +5,7 @@ import { registrarConteudoInterativo } from '@/lib/conteudo-interativo';
 import { permiteEdicaoCampo } from '@/lib/politica-edicao-conteudo';
 import { criarDadosB601 } from '@shared/types/b601.types';
 
-vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), loading: vi.fn(), dismiss: vi.fn() } }));
 vi.mock('@/lib/desempenho-editor-laudo', () => ({ medirOperacaoEditorLaudo: (_nome: string, executar: () => unknown) => executar() }));
 
 const dados = { ...criarDadosB601(), pecas: [{ idLocal: 'p1', origem: 'manual', alteradaLocalmente: false,

@@ -17,7 +17,7 @@ export function useConfirmacaoConteudo() {
   }), []);
   const dialogo = <AlertDialog open={mensagem !== null} onOpenChange={aberto => { if (!aberto) concluir(false); }}>
     <AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Confirmar alteração do laudo</AlertDialogTitle>
-      <AlertDialogDescription>{mensagem}</AlertDialogDescription></AlertDialogHeader>
+      <AlertDialogDescription className="max-h-[50vh] overflow-y-auto whitespace-pre-line">{mensagem}</AlertDialogDescription></AlertDialogHeader>
       <AlertDialogFooter><AlertDialogCancel onClick={() => concluir(false)}>Cancelar</AlertDialogCancel>
         <AlertDialogAction onClick={() => concluir(true)}>Confirmar</AlertDialogAction></AlertDialogFooter>
     </AlertDialogContent>

@@ -58,7 +58,7 @@ import type {
 } from '../types/dashboard.js';
 import type { ResultadoImportacaoGdl } from '../shared/types/gdl-importacao.types.js';
 import type { SnapshotMinhasRepsGdl } from '../shared/types/gdl-minhas-reps.types.js';
-import type { AplicarAtualizacaoRepGdlEntrada, PreviaAtualizacaoRepGdl, ResultadoAtualizacaoRepGdl } from '../shared/types/atualizacao-rep-gdl.types.js';
+import type { AplicarAtualizacaoRepGdlEntrada, PreviaAtualizacaoRepGdl, PreviaBlocoGdl, ResultadoAtualizacaoRepGdl } from '../shared/types/atualizacao-rep-gdl.types.js';
 import type { ListaImagensRepGdl, MiniaturaArquivoRepGdl, ProgressoListaFotosGdl, ResultadoCapturaImagensLaudoGdl } from '../shared/types/gdl-arquivos.types.js';
 import type {
   AtualizarOrdemImagemLaudoEntrada,
@@ -309,6 +309,8 @@ export interface IpcAPI {
     completarAtualizacaoRep: (repId: string, consultaId: string, abrirDetalhes: boolean) => Promise<RespostaGdl<PreviaAtualizacaoRepGdl>>;
     prepararAtualizacaoRep: (repId: string) => Promise<RespostaGdl<PreviaAtualizacaoRepGdl>>;
     aplicarAtualizacaoRep: (entrada: AplicarAtualizacaoRepGdlEntrada) => Promise<RespostaGdl<ResultadoAtualizacaoRepGdl>>;
+    prepararBlocoCondicional: (laudoId: string, origem: string, consultaConfirmada: string | null) => Promise<RespostaGdl<PreviaBlocoGdl>>;
+    aplicarBlocoCondicional: (operacaoId: string) => Promise<RespostaGdl<void>>;
     listarImagensLaudo: (laudoId: string) => Promise<RespostaGdl<ListaImagensRepGdl>>;
     obterMiniaturasImagensLaudo: (laudoId: string, sessaoId: string, idsSelecao: string[]) => Promise<RespostaGdl<MiniaturaArquivoRepGdl[]>>;
     onProgressoImagensLaudo: (callback: (progresso: ProgressoListaFotosGdl) => void) => () => void;
@@ -673,6 +675,8 @@ const ALLOWED_CHANNELS = new Set([
   'gdl:preparar-atualizacao-rep',
   'gdl:completar-atualizacao-rep',
   'gdl:aplicar-atualizacao-rep',
+  'gdl:preparar-bloco-condicional',
+  'gdl:aplicar-bloco-condicional',
   'gdl:listar-imagens-laudo',
   'gdl:obter-miniaturas-imagens-laudo',
   'gdl:progresso-imagens-laudo',
@@ -1742,6 +1746,8 @@ contextBridge.exposeInMainWorld('ipcAPI', {
       if (!entrada || typeof entrada.operacaoId !== 'string' || !Array.isArray(entrada.diferencasSelecionadas)) throw new Error('Dados de atualização inválidos');
       return invocarComDiagnostico('gdl:aplicar-atualizacao-rep', entrada);
     },
+    prepararBlocoCondicional: (laudoId: string, origem: string, consultaConfirmada: string | null): Promise<UserResponse<PreviaBlocoGdl>> => invocarComDiagnostico('gdl:preparar-bloco-condicional', laudoId, origem, consultaConfirmada),
+    aplicarBlocoCondicional: (operacaoId: string): Promise<UserResponse<void>> => invocarComDiagnostico('gdl:aplicar-bloco-condicional', operacaoId),
     listarImagensLaudo: (laudoId: string) => {
       if (typeof laudoId !== 'string' || !laudoId.trim()) throw new Error('Laudo inválido');
       return invocarComDiagnostico('gdl:listar-imagens-laudo', laudoId);

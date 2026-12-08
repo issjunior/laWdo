@@ -2598,6 +2598,62 @@ export const LaudosPage: React.FC = () => {
     }
   };
 
+  const montarMapaDaRep = useCallback(async (
+    laudo: LaudoItem,
+    repData: NonNullable<Awaited<ReturnType<typeof window.ipcAPI.rep.findById>>['data']>,
+  ) => {
+    let solicitanteNome = '';
+    if (repData.solicitante_id) {
+      try {
+        const rSolicitante = await window.ipcAPI.solicitante.findById(repData.solicitante_id);
+        if (rSolicitante.success && rSolicitante.data) solicitanteNome = rSolicitante.data.nome || '';
+      } catch {
+        // Mantém os demais valores disponíveis quando o relacionamento falha.
+      }
+    }
+    const margensTabelas = await getMargens();
+    const preferenciasGdl = await obterPreferenciasAmbienteGdlEstritas().catch(() => null);
+    return construirMapaPlaceholdersResolvidos({
+      larguraUtilTabelasCm: 21 - margensTabelas.left - margensTabelas.right,
+      ambienteGdl: preferenciasGdl?.ambiente ?? null,
+      repData,
+      solicitanteNome,
+      tipoExameNome: laudo.tipo_exame_nome,
+      tipoExameCodigo: laudo.tipo_exame_codigo,
+      placeholdersPersonalizados: placeholders,
+    });
+  }, [placeholders]);
+
+  const aplicarCamposEspecificosDaRep = useCallback((laudo: LaudoItem, camposEspecificos: string | null | undefined) => {
+    if (!camposEspecificos) {
+      setExameCamposEspecificos(undefined);
+      return;
+    }
+    const codigo = codigoExameParaFormulario(laudo.tipo_exame_codigo ?? '');
+    const parsed: unknown = JSON.parse(camposEspecificos);
+    setExameCamposEspecificos(isRecord(parsed)
+      ? (codigo === 'B-601' && isRecord(parsed.b601) ? parsed.b601 : isRecord(parsed.b602) ? parsed.b602 : isRecord(parsed.i801) ? parsed.i801 : parsed)
+      : undefined);
+  }, []);
+
+  /** Relê a REP sem reabrir o laudo, preservando o rascunho em edição. */
+  const recarregarDadosRep = useCallback(async () => {
+    if (!editando) return;
+    const abertura = aberturaLaudoRef.current;
+    try {
+      const rRep = await window.ipcAPI.rep.findById(editando.rep_id);
+      if (!rRep.success || !rRep.data) throw new Error('REP indisponível');
+      const mapa = await montarMapaDaRep(editando, rRep.data);
+      if (aberturaLaudoRef.current !== abertura) return;
+      setMapaPlaceholdersResolvidos(anterior => anterior.b601_tabela_material_coleta
+        ? { ...mapa, b601_tabela_material_coleta: anterior.b601_tabela_material_coleta }
+        : mapa);
+      aplicarCamposEspecificosDaRep(editando, rRep.data.campos_especificos);
+    } catch {
+      toast.warning('A REP foi atualizada, mas a tela não pôde ser recarregada. Salve e reabra o laudo.');
+    }
+  }, [editando, montarMapaDaRep, aplicarCamposEspecificosDaRep]);
+
   const handleEditar = useCallback(async (laudo: LaudoItem, consultaManual = false) => {
     const abertura = ++aberturaLaudoRef.current;
     consultaColetaManualRef.current = consultaManual;
@@ -2641,37 +2697,11 @@ export const LaudosPage: React.FC = () => {
       if (aberturaLaudoRef.current !== abertura) return;
       if (!rRep.success || !rRep.data) throw new Error('REP indisponível');
 
-      let solicitanteNome = '';
-      if (rRep.data.solicitante_id) {
-        try {
-          const rSolicitante = await window.ipcAPI.solicitante.findById(rRep.data.solicitante_id);
-          if (rSolicitante.success && rSolicitante.data) solicitanteNome = rSolicitante.data.nome || '';
-        } catch {
-          // Mantém os demais valores disponíveis quando o relacionamento falha.
-        }
-      }
-
-      const margensTabelas = await getMargens();
-      const preferenciasGdl = await obterPreferenciasAmbienteGdlEstritas().catch(() => null);
+      const mapa = await montarMapaDaRep(laudo, rRep.data);
       if (aberturaLaudoRef.current !== abertura) return;
-      setMapaPlaceholdersResolvidos(construirMapaPlaceholdersResolvidos({
-        larguraUtilTabelasCm: 21 - margensTabelas.left - margensTabelas.right,
-        ambienteGdl: preferenciasGdl?.ambiente ?? null,
-        repData: rRep.data,
-        solicitanteNome,
-        tipoExameNome: laudo.tipo_exame_nome,
-        tipoExameCodigo: laudo.tipo_exame_codigo,
-        placeholdersPersonalizados: placeholders,
-      }));
+      setMapaPlaceholdersResolvidos(mapa);
 
-      if (rRep.data.campos_especificos) {
-        const parsed: unknown = JSON.parse(rRep.data.campos_especificos);
-        setExameCamposEspecificos(isRecord(parsed)
-          ? (codigo === 'B-601' && isRecord(parsed.b601) ? parsed.b601 : isRecord(parsed.b602) ? parsed.b602 : isRecord(parsed.i801) ? parsed.i801 : parsed)
-          : undefined);
-      } else {
-        setExameCamposEspecificos(undefined);
-      }
+      aplicarCamposEspecificosDaRep(laudo, rRep.data.campos_especificos);
     } catch {
       if (aberturaLaudoRef.current !== abertura) return;
       setExameCamposEspecificos(undefined);
@@ -2692,7 +2722,7 @@ export const LaudosPage: React.FC = () => {
     setSecoesMontadas(new Set());
     setError(null);
     setEditando({ ...laudo, apresentacao_json: laudoCompleto.apresentacao_json });
-  }, [navigate, placeholderChaves, buildSingleHtmlFromSecoes, iniciarSessao, montarHtmlEstruturalAtual, placeholders]);
+  }, [navigate, placeholderChaves, buildSingleHtmlFromSecoes, iniciarSessao, montarHtmlEstruturalAtual, montarMapaDaRep, aplicarCamposEspecificosDaRep]);
 
   useEffect(() => {
     const estadoNavegacao = location.state;
@@ -4709,6 +4739,7 @@ export const LaudosPage: React.FC = () => {
                         }}
                         onTabelaPlaceholderRestaurada={aplicarModoNoEditor}
                         onEstruturaTabelasAlterada={() => { conferirTabelasEditores(); }}
+                        onDadosRepAtualizados={() => { void recarregarDadosRep(); }}
                         onSolicitarExclusaoBlocoCondicional={excluirBlocoCondicional}
                         onCampoReservadoDuploClique={solicitarPreenchimentoCampoReservado}
                         onFiguraRealClick={abrirPainelIlustracoes}
@@ -4841,6 +4872,7 @@ export const LaudosPage: React.FC = () => {
                                     }}
                                     onTabelaPlaceholderRestaurada={aplicarModoNoEditor}
                                     onEstruturaTabelasAlterada={() => { conferirTabelasEditores(); }}
+                                    onDadosRepAtualizados={() => { void recarregarDadosRep(); }}
                                     condToggles={exameToggles}
                                     onSolicitarExclusaoBlocoCondicional={excluirBlocoCondicional}
                                     onCampoReservadoDuploClique={solicitarPreenchimentoCampoReservado}

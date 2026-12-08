@@ -6,12 +6,22 @@ import { gerarDescricaoAgrupadaB601, gerarDescricaoColetaB601 } from '@shared/ut
 
 export const SELETOR_SELECAO_PONTUAL = `[data-b601-campos-versao="${VERSAO_CAMPOS_TABELA_B601}"] [data-b601-campo], [data-b601-exame-coleta="true"], [data-b601-modelo-coleta="true"] [data-b601-campo-projetil="tipo"], [data-b601-modelo-coleta="true"] [data-b601-campo-projetil="tipo_raiamento"], [data-b601-campo-projetil="calibre_nominal_provavel"]`;
 
+export interface PlanoRestauracao {
+  /** Pergunta antes de aplicar; ausente quando a restauração segue direto. */
+  mensagem?: string;
+  sucesso: string;
+  /** Grava na REP os dados aceitos; ausente quando não há o que gravar. */
+  efetivar?: () => Promise<void>;
+}
+
 interface AdaptadorConteudo {
   seletor: string;
   categoria: 'rep' | 'condicional' | 'descricao';
   permiteExcluir: boolean;
   agrupaDescendentes?: boolean;
   permiteRestaurar: (alvo: HTMLElement, laudoId?: string) => boolean;
+  /** Consulta a origem antes de restaurar; null quando o usuário desiste. */
+  planejarRestauracao?: (alvo: HTMLElement, laudoId: string, confirmar: (mensagem: string) => Promise<boolean>) => Promise<PlanoRestauracao | null>;
   prepararRestauracao?: (editor: Editor, alvo: HTMLElement, laudoId?: string) => Promise<HTMLElement>;
   liberar: (editor: Editor, alvo: HTMLElement) => boolean;
   aplicar: (editor: Editor, alvo: HTMLElement, acao: 'excluir' | 'restaurar') => boolean;
@@ -56,13 +66,44 @@ async function restaurarBlocoCondicional(editor: Editor, alvo: HTMLElement, laud
   return bloco;
 }
 
+const DESCARTE_BLOCO = 'As edições locais deste bloco serão descartadas.';
+
+async function planejarBlocoCondicional(alvo: HTMLElement, laudoId: string, confirmar: (mensagem: string) => Promise<boolean>): Promise<PlanoRestauracao | null> {
+  const origem = alvo.getAttribute('data-cond-origem') || '';
+  try {
+    let resposta = await window.ipcAPI.gdl.prepararBlocoCondicional(laudoId, origem, null);
+    const detalhes = resposta.data?.consultaDetalhes;
+    if (resposta.success && detalhes) {
+      if (!await confirmar(`${detalhes.detalhes?.motivoConfirmacao || 'O GDL exige confirmação para abrir os detalhes da REP.'}\n\nContinuar e abrir os detalhes?`)) return null;
+      resposta = await window.ipcAPI.gdl.prepararBlocoCondicional(laudoId, origem, detalhes.consultaId);
+    }
+    if (!resposta.success || !resposta.data) throw new Error(resposta.error || 'Não foi possível consultar o GDL.');
+    const { operacaoId, mudancas, avisos } = resposta.data;
+    const observacoes = avisos.length ? ` Avisos do GDL: ${avisos.join(' ')}` : '';
+    if (!mudancas.length) return { sucesso: `Bloco restaurado. O GDL não trouxe diferenças.${observacoes}` };
+    return {
+      sucesso: `Bloco atualizado com os dados do GDL.${observacoes}`,
+      efetivar: async () => {
+        const aplicacao = await window.ipcAPI.gdl.aplicarBlocoCondicional(operacaoId);
+        if (!aplicacao.success) throw new Error(aplicacao.error || 'Não foi possível atualizar a REP.');
+      },
+    };
+  } catch (erro: unknown) {
+    const motivo = erro instanceof Error ? erro.message : 'Erro inesperado';
+    return {
+      mensagem: `Não foi possível atualizar pelo GDL: ${motivo}\n\nRestaurar o bloco com os dados já salvos no laWdo? ${DESCARTE_BLOCO}`,
+      sucesso: 'Bloco restaurado com os dados salvos no laWdo, sem consultar o GDL.',
+    };
+  }
+}
+
 const adaptadores: readonly AdaptadorConteudo[] = [
   { seletor: '[data-b601-grupo]', categoria: 'descricao', permiteExcluir: false, agrupaDescendentes: true,
     permiteRestaurar: (_alvo, laudoId) => Boolean(laudoId), prepararRestauracao: restaurarDescricao,
     liberar: () => true, aplicar: () => false },
   { seletor: '.cond-bloco[data-cond-bloco]', categoria: 'condicional', permiteExcluir: true,
     permiteRestaurar: (alvo, laudoId) => Boolean(laudoId && alvo.getAttribute('data-cond-origem')),
-    prepararRestauracao: restaurarBlocoCondicional, liberar: () => true,
+    planejarRestauracao: planejarBlocoCondicional, prepararRestauracao: restaurarBlocoCondicional, liberar: () => true,
     aplicar: (_editor, alvo, acao) => { if (acao !== 'excluir') return false; alvo.setAttribute('data-cond-suprimido', 'true'); return true; } },
   { seletor: '[data-placeholder-preview-tabela="true"], [data-placeholder-tabela-personalizada="true"]', categoria: 'rep', permiteExcluir: true,
     permiteRestaurar: alvo => alvo.hasAttribute('data-placeholder-tabela-personalizada'),

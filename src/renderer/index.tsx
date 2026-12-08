@@ -148,6 +148,8 @@ interface IpcAPIRendererLegada {
   };
     googleDrive: Pick<import('../shared/types/google-drive.types.js').ApiGoogleDrive, 'estadoRapido' | 'estado' | 'resumoCache' | 'resumo' | 'conectar' | 'cancelarConexao' | 'desconectar' | 'abrirPasta' | 'definirEnvioAutomatico' | 'listarCopias' | 'listarLaudosConcluidos' | 'enviarLaudo' | 'verificar' | 'cancelarVerificacao' | 'onProgressoVerificacao' | 'prepararVisualizacao' | 'analisarRestauracao' | 'confirmarRestauracao' | 'cancelarRestauracao' | 'moverParaLixeira'>;
   gdl: IpcGrupoLegado & ApiCredenciaisGdl & {
+    prepararBlocoCondicional: (laudoId: string, origem: string, consultaConfirmada: string | null) => Promise<{ success: boolean; data?: import('@shared/types/atualizacao-rep-gdl.types').PreviaBlocoGdl; error?: string }>;
+    aplicarBlocoCondicional: (operacaoId: string) => Promise<{ success: boolean; error?: string }>;
     consultarRepsMesmoCaso: (laudoId: string) => Promise<{ success: boolean; data?: import('@shared/gdl/reps-mesmo-caso').RepsMesmoCasoGdl; error?: string }>;
     obterMiniaturasImagensLaudo: (laudoId: string, sessaoId: string, idsSelecao: string[]) => Promise<{ success: boolean; data?: MiniaturaArquivoRepGdl[]; error?: string }>;
     obterAvisosReiteracao: () => Promise<{ success: boolean; data?: import('../shared/gdl/reiteracao').AvisoReiteracaoGdl[]; error?: string }>;

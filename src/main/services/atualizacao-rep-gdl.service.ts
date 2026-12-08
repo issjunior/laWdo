@@ -11,9 +11,13 @@ import { repService } from './rep.service.js'
 import { auditCicloVida } from './audit-log.service.js'
 import type { REPRow } from '../types/database.js'
 import { ADAPTADORES_ATUALIZACAO_GDL, type ImportacaoAtualizacaoGdl } from './gdl-atualizacao-adaptadores.service.js'
+import {
+  listarMudancasBloco, montarAssinaturaBloco, reduzirAoBloco, aplicarMudancas, type MudancaRep,
+} from './atualizacao-bloco-gdl.service.js'
 import type {
   AplicarAtualizacaoRepGdlEntrada,
   DiferencaAtualizacaoRepGdl,
+  MudancaBlocoGdl,
   PreviaAtualizacaoRepGdl,
   ResultadoAtualizacaoRepGdl,
 } from '../../shared/types/atualizacao-rep-gdl.types.js'
@@ -30,6 +34,7 @@ type OperacaoPendente = {
 }
 
 const operacoesPendentes = new Map<string, OperacaoPendente>()
+const mudancasPorBloco = new Map<string, MudancaRep[]>()
 const DURACAO_OPERACAO_MS = 10 * 60 * 1000
 
 const CAMPOS_REP = new Set([
@@ -107,6 +112,54 @@ class AtualizacaoRepGdlService {
     const operacaoId = randomUUID()
     operacoesPendentes.set(operacaoId, { repId, repAtualizadoEm: rep.updated_at, laudoId: laudo?.id, laudoAtualizadoEm: laudo?.updated_at, importacao, adaptadorCodigo: adaptador.codigo, diferencas, expiraEm: Date.now() + DURACAO_OPERACAO_MS })
     return { operacaoId, repId, repNumero: rep.numero, codigoExame: codigo, diferencas, impactoLaudo: laudo ? { laudoId: laudo.id, status: laudo.status, requerReabertura: ['Concluído', 'Entregue'].includes(laudo.status) } : undefined, avisos: importacao.avisos.map(aviso => aviso.mensagem) }
+  }
+
+  /** Seleciona, entre os dados recebidos, somente os que alteram o bloco condicional informado. */
+  async prepararBloco(laudoId: string, origem: string, consulta: gdlService.GdlConsultaResultado): Promise<{ operacaoId: string, mudancas: MudancaBlocoGdl[], avisos: string[] }> {
+    const laudo = await laudoService.findById(laudoId)
+    if (!laudo) throw new Error('Laudo não encontrado.')
+    const previa = await this.preparar(laudo.rep_id, consulta)
+    const operacao = operacoesPendentes.get(previa.operacaoId)
+    const rep = await repService.findById(laudo.rep_id)
+    const adaptador = operacao && ADAPTADORES_ATUALIZACAO_GDL.get(operacao.adaptadorCodigo)
+    if (!operacao || !rep || !adaptador) throw new Error('Não foi possível preparar a atualização do bloco.')
+    const especificos = parseCamposEspecificos(rep.campos_especificos)
+    if (!especificos[adaptador.chaveDados]) throw new Error('A natureza do exame no GDL difere da REP local. Use "Atualizar REP".')
+
+    const mudancas = listarMudancasBloco(rep, especificos, adaptador, operacao.importacao, previa.diferencas)
+    const assinatura = await montarAssinaturaBloco(laudo, rep, origem)
+    const relevantes = await reduzirAoBloco({ rep, especificos }, mudancas, assinatura)
+    for (const id of mudancasPorBloco.keys()) if (!operacoesPendentes.has(id)) mudancasPorBloco.delete(id)
+    mudancasPorBloco.set(previa.operacaoId, relevantes)
+    return {
+      operacaoId: previa.operacaoId,
+      mudancas: relevantes.map(({ rotulo, valorLocal, valorGdl }) => ({ rotulo, valorLocal, valorGdl })),
+      avisos: previa.avisos,
+    }
+  }
+
+  /** Grava na REP apenas o que foi apresentado para o bloco; o laudo salvo não é reconciliado. */
+  async aplicarBloco(operacaoId: string): Promise<void> {
+    const operacao = operacoesPendentes.get(operacaoId)
+    const mudancas = mudancasPorBloco.get(operacaoId)
+    if (!operacao || !mudancas || operacao.expiraEm < Date.now()) throw new Error('A revisão expirou. Consulte o GDL novamente.')
+    const rep = await repService.findById(operacao.repId)
+    if (!rep || rep.updated_at !== operacao.repAtualizadoEm) throw new Error('A REP foi alterada desde a consulta. Consulte o GDL novamente.')
+    const laudo = operacao.laudoId ? await laudoService.findById(operacao.laudoId) : null
+    if (laudo && ['Concluído', 'Entregue'].includes(laudo.status)) throw new Error('O laudo precisa estar em andamento para atualizar o bloco.')
+
+    if (mudancas.length > 0) {
+      const estado = aplicarMudancas({ rep, especificos: parseCamposEspecificos(rep.campos_especificos) }, mudancas)
+      const atualizacoes: Array<[string, unknown]> = [...CAMPOS_REP]
+        .filter(campo => estado.rep[campo as keyof REPRow] !== rep[campo as keyof REPRow])
+        .map(campo => [campo, estado.rep[campo as keyof REPRow]])
+      atualizacoes.push(['campos_especificos', JSON.stringify(estado.especificos)])
+      const camposSql = atualizacoes.map(([campo]) => `${campo} = ?`).join(', ')
+      await executeNonQuery(`UPDATE reps SET ${camposSql}, updated_at = CURRENT_TIMESTAMP WHERE id = ?`, [...atualizacoes.map(([, valor]) => valor), rep.id])
+      auditCicloVida('', 'rep', rep.id, 'atualizacao', `Requisição ${rep.numero}: bloco do laudo atualizado a partir do GDL`, null, { campos: mudancas.map(mudanca => mudanca.rotulo) })
+    }
+    operacoesPendentes.delete(operacaoId)
+    mudancasPorBloco.delete(operacaoId)
   }
 
   async aplicar(entrada: AplicarAtualizacaoRepGdlEntrada): Promise<ResultadoAtualizacaoRepGdl> {

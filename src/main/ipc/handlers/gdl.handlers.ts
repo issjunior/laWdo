@@ -350,6 +350,40 @@ export const registerGdlHandlers = (): void => {
     }
   });
 
+  ipcMain.handle('gdl:preparar-bloco-condicional', async (event, laudoId: unknown, origem: unknown, consultaConfirmada: unknown) => {
+    try {
+      vigiarConsultaGdl(event.sender);
+      authSessaoService.exigir(event.sender.id);
+      if (typeof origem !== 'string' || !origem || origem.length > 1024 || (consultaConfirmada !== null && typeof consultaConfirmada !== 'string')) throw new Error('Bloco inválido.');
+      const rep = await resolverRepDoLaudo(laudoId);
+      let consultaId = consultaConfirmada;
+      if (consultaId === null) {
+        const identificacao = await identificarRepGdl(event.sender.id, rep.numero, rep.ano);
+        if (identificacao.detalhes?.estado === 'aguardando_confirmacao') return { success: true, data: { operacaoId: '', mudancas: [], avisos: identificacao.avisos, consultaDetalhes: identificacao } };
+        consultaId = identificacao.consultaId;
+      } else {
+        await completarConsultaRepGdl(event.sender.id, consultaId, true);
+      }
+      const consulta = await obterConsultaRepConcluida(event.sender.id, consultaId);
+      if (consulta.numero !== rep.numero || consulta.ano !== rep.ano) throw new Error('A revisão não corresponde à REP local.');
+      const previa = await atualizacaoRepGdlService.prepararBloco(laudoId as string, origem, consulta.resultado);
+      await vincularRevisaoAtualizacaoGdl(event.sender.id, consultaId, previa.operacaoId);
+      return { success: true, data: { ...previa, avisos: [...new Set([...previa.avisos, ...consulta.avisos])] } };
+    } catch (erro: unknown) { return respostaFalhaGdl(erro, 'Falha ao consultar o GDL para o bloco.'); }
+  });
+
+  ipcMain.handle('gdl:aplicar-bloco-condicional', async (event, operacaoId: unknown) => {
+    try {
+      if (typeof operacaoId !== 'string' || !operacaoId) throw new Error('Dados de atualização inválidos.');
+      const revisao = revisoesAtualizacaoGdl.get(operacaoId);
+      if (!revisao || revisao.remetenteId !== event.sender.id || revisao.usuarioId !== authSessaoService.exigir(event.sender.id)
+        || revisao.expiraEm <= Date.now() || revisao.identidade !== await gdlService.obterIdentidadeMinhasReps()) throw new Error('A revisão expirou ou a sessão GDL mudou. Consulte novamente.');
+      await atualizacaoRepGdlService.aplicarBloco(operacaoId);
+      revisoesAtualizacaoGdl.delete(operacaoId);
+      return { success: true };
+    } catch (erro: unknown) { return respostaFalhaGdl(erro, 'Não foi possível atualizar a REP com os dados do bloco.'); }
+  });
+
   ipcMain.handle('gdl:testar-conexao', async (event, ambiente: string) => {
     try {
       const resultado = await observarConsultaGdl(event.sender.id, '', '', () => gdlService.testarConexao(ambiente || 'producao'));

@@ -10,6 +10,14 @@ export type ImportacaoAtualizacaoGdl = ResultadoImportacaoExame<DadosImportacaoB
 
 type CatalogoPeca = { campos: ReadonlyArray<{ id: string; label: string; opcoes?: ReadonlyArray<{ codigo: string; label: string }> }> }
 
+/** Alteração mínima recebida do GDL, aplicável isoladamente sobre as peças locais. */
+export interface MudancaPecaGdl {
+  rotulo: string
+  valorLocal: string
+  valorGdl: string
+  aplicar: (pecas: PecaBalistica[]) => PecaBalistica[]
+}
+
 export interface AdaptadorAtualizacaoGdl {
   codigo: 'B-601' | 'B-602'
   chaveDados: 'b601' | 'b602'
@@ -18,6 +26,7 @@ export interface AdaptadorAtualizacaoGdl {
   mapearCampos: (dados: Record<string, unknown>) => Record<string, string>
   obterPecas: (dados: Record<string, unknown>) => PecaBalistica[]
   compararPecas: (atuais: PecaBalistica[], recebidas: PecaBalistica[]) => DiferencaAtualizacaoRepGdl[]
+  listarMudancasPecas: (atuais: PecaBalistica[], recebidas: PecaBalistica[]) => MudancaPecaGdl[]
   aplicarCampos: (dadosAtuais: Record<string, unknown>, importacao: ImportacaoAtualizacaoGdl, selecionados: Set<string>) => Record<string, unknown>
 }
 
@@ -101,6 +110,48 @@ function compararPecas(atuais: PecaBalistica[], recebidas: PecaBalistica[], grup
   })
 }
 
+/** Campo vazio no GDL não é mudança: o valor preenchido localmente é preservado. */
+function listarMudancasPecas(atuais: PecaBalistica[], recebidas: PecaBalistica[], catalogo: Map<string, CatalogoPeca>): MudancaPecaGdl[] {
+  return recebidas.flatMap(recebida => {
+    const indice = recebida.codPecaGdl === undefined ? -1 : atuais.findIndex(peca => peca.codPecaGdl === recebida.codPecaGdl)
+    if (indice < 0) {
+      if (recebida.codPecaGdl === undefined) return []
+      return [{
+        rotulo: `Nova peça ${recebida.tipoPeca}`, valorLocal: 'Não cadastrada', valorGdl: 'Dados do GDL',
+        aplicar: (pecas: PecaBalistica[]) => [...pecas, recebida],
+      }]
+    }
+
+    const atual = atuais[indice]
+    const mudancas: MudancaPecaGdl[] = []
+    const adicionar = (campo: string, valorLocal: unknown, valorGdl: unknown, alterar: (peca: PecaBalistica) => PecaBalistica, apresentar = apresentarValor) => {
+      if (valorGdl === null || valorGdl === undefined || valorGdl === '' || serializarValor(valorLocal) === serializarValor(valorGdl)) return
+      mudancas.push({
+        rotulo: `Item ${indice + 1} (${atual.tipoPeca}) - ${campo}`, valorLocal: apresentar(valorLocal), valorGdl: apresentar(valorGdl),
+        aplicar: pecas => pecas.map(peca => peca.idLocal === atual.idLocal ? alterar(peca) : peca),
+      })
+    }
+
+    adicionar('Tipo da peça', atual.tipoPeca, recebida.tipoPeca, peca => ({ ...peca, tipoPeca: recebida.tipoPeca, tipoCodigo: recebida.tipoCodigo }))
+    for (const campo of CAMPOS_COMUNS_PECA) {
+      adicionar(ROTULOS_CAMPOS_COMUNS_PECA[campo], atual.comuns[campo], recebida.comuns[campo],
+        peca => ({ ...peca, comuns: { ...peca.comuns, [campo]: recebida.comuns[campo] } }))
+    }
+    const tipo = catalogo.get(recebida.tipoCodigo)
+    for (const [campoId, valor] of Object.entries(recebida.personalizados)) {
+      const campo = tipo?.campos.find(item => item.id === campoId)
+      adicionar(campo?.label ?? campoId, atual.personalizados[campoId], valor,
+        peca => ({ ...peca, personalizados: { ...peca.personalizados, [campoId]: valor } }),
+        item => apresentarValor(campo?.opcoes?.find(opcao => opcao.codigo === item || opcao.label === item)?.label ?? item))
+    }
+    for (const [campo, valor] of Object.entries(recebida.extrasGdl)) {
+      adicionar(`Dado adicional: ${campo}`, atual.extrasGdl[campo], valor,
+        peca => ({ ...peca, extrasGdl: { ...peca.extrasGdl, [campo]: valor } }))
+    }
+    return mudancas
+  })
+}
+
 function criarAdaptador(codigo: 'B-601' | 'B-602', prefixo: 'b601' | 'b602', grupoPecas: string, catalogo: Map<string, CatalogoPeca>): AdaptadorAtualizacaoGdl {
   return {
     codigo, chaveDados: prefixo, grupoCampos: `Dados ${codigo}`, grupoPecas,
@@ -120,6 +171,7 @@ function criarAdaptador(codigo: 'B-601' | 'B-602', prefixo: 'b601' | 'b602', gru
     },
     obterPecas: dados => Array.isArray(dados.pecas) ? dados.pecas as PecaBalistica[] : [],
     compararPecas: (atuais, recebidas) => compararPecas(atuais, recebidas, grupoPecas, catalogo),
+    listarMudancasPecas: (atuais, recebidas) => listarMudancasPecas(atuais, recebidas, catalogo),
     aplicarCampos: (dadosAtuais, importacao, selecionados) => {
       const dados = { ...dadosAtuais }
       const local = typeof dados.local === 'object' && dados.local !== null ? { ...(dados.local as Record<string, unknown>) } : {}

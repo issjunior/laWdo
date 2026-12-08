@@ -2,7 +2,7 @@ import { medirOperacaoEditorLaudo } from './desempenho-editor-laudo';
 import { limparConteudoInterativo } from './conteudo-interativo-limpeza';
 import type { Editor } from 'tinymce';
 import { toast } from 'sonner';
-import { obterAdaptadorConteudo, SELETOR_SELECAO_PONTUAL } from './adaptadores-conteudo-laudo';
+import { obterAdaptadorConteudo, SELETOR_SELECAO_PONTUAL, type PlanoRestauracao } from './adaptadores-conteudo-laudo';
 import { permiteEdicaoCampo, SELETOR_BLOCO_PROTEGIDO } from './politica-edicao-conteudo';
 import { registrarPreparacaoConteudo } from './preparacao-conteudo-editor';
 
@@ -32,6 +32,7 @@ export function registrarConteudoInterativo(editor: Editor, opcoes: {
   confirmar: (mensagem: string) => Promise<boolean>;
   aoAlterar: (html: string) => void;
   aoRestaurar: () => void;
+  aoAtualizarRep?: () => void;
 }) {
   instalarEstilos(editor);
   const edicaoDireta = Boolean(opcoes.laudoId);
@@ -125,16 +126,26 @@ export function registrarConteudoInterativo(editor: Editor, opcoes: {
     };
     const anterior = conteudo();
     processando = true;
+    let repAtualizada = false;
     try {
       sincronizar(alvo);
-      if (acao !== 'editar' && !await opcoes.confirmar(acao === 'excluir'
+      let plano: PlanoRestauracao | undefined;
+      if (acao === 'restaurar' && adaptador.planejarRestauracao && opcoes.laudoId) {
+        const aviso = toast.loading('Consultando o GDL...');
+        try {
+          const planejado = await adaptador.planejarRestauracao(alvo, opcoes.laudoId, opcoes.confirmar);
+          if (!planejado) return 'cancelada';
+          plano = planejado;
+        } finally { toast.dismiss(aviso); }
+        if (!valido() || conteudo() !== anterior) throw new Error('O conteúdo mudou durante a consulta. Nenhuma alteração foi aplicada.');
+      }
+      if (acao !== 'editar' && (!plano || plano.mensagem) && !await opcoes.confirmar(plano?.mensagem || (acao === 'excluir'
         ? 'Excluir este conteúdo do laudo? A ação pode ser desfeita durante a edição. Não há recuperação garantida após fechar e reabrir.'
-          : adaptador.categoria === 'condicional'
-            ? 'Restaurar o texto do modelo e os dados atuais da REP somente neste bloco? As edições locais deste bloco serão descartadas.'
           : adaptador.categoria === 'descricao'
           ? 'Restaurar os dados atuais da REP? Os preenchimentos e escolhas locais serão descartados. Fotos, legendas e complementos dos grupos descritivos serão preservados.'
-          : 'Restaurar os dados da REP nesta tabela? As edições locais desta tabela serão descartadas.')) return 'cancelada';
+          : 'Restaurar os dados da REP nesta tabela? As edições locais desta tabela serão descartadas.'))) return 'cancelada';
       if (!valido() || conteudo() !== anterior) throw new Error('O conteúdo selecionado mudou ou não está mais disponível. Tente novamente.');
+      if (plano?.efetivar) { await plano.efetivar(); repAtualizada = true; }
       const novoGrupo = acao === 'restaurar' ? await adaptador.prepararRestauracao?.(editor, alvo, opcoes.laudoId) : undefined;
       if (!valido() || conteudo() !== anterior) throw new Error('O conteúdo mudou durante a operação. Nenhuma alteração foi aplicada.');
       editor.undoManager.transact(() => {
@@ -148,10 +159,10 @@ export function registrarConteudoInterativo(editor: Editor, opcoes: {
         }
       });
       if (acao === 'editar') { sincronizar(alvo); editor.dispatch('ConteudoInterativoAlterado'); }
-      else { opcoes.aoAlterar(editor.getContent()); if (acao === 'restaurar') opcoes.aoRestaurar(); toast.success(acao === 'excluir' ? 'Conteúdo excluído do laudo.' : 'Dados da REP restaurados no rascunho.'); }
+      else { opcoes.aoAlterar(editor.getContent()); if (acao === 'restaurar') opcoes.aoRestaurar(); toast.success(acao === 'excluir' ? 'Conteúdo excluído do laudo.' : plano?.sucesso || 'Dados da REP restaurados no rascunho.'); }
       return 'aplicada';
     } catch (erro: unknown) { toast.error(erro instanceof Error ? erro.message : 'Não foi possível alterar o conteúdo.'); return 'falha'; }
-    finally { processando = false; sincronizar(alvo.isConnected ? alvo : editor.getBody()); }
+    finally { processando = false; sincronizar(alvo.isConnected ? alvo : editor.getBody()); if (repAtualizada) opcoes.aoAtualizarRep?.(); }
   };
   const clicar = (evento: MouseEvent) => {
     const alvoEvento = evento.target;

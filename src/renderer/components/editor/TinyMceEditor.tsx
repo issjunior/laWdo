@@ -205,6 +205,7 @@ interface TinyMceEditorProps {
   /** Reaplica a visualização de placeholders após restaurar uma tabela vinculada. */
   onTabelaPlaceholderRestaurada?: (editor: TinyMceEditorInstance) => void;
   onEstruturaTabelasAlterada?: () => void;
+  onDadosRepAtualizados?: () => void;
   onCampoReservadoDuploClique?: (campo: CampoReservadoSelecionado) => void;
 }
 
@@ -551,6 +552,7 @@ export const TinyMceEditor: React.FC<TinyMceEditorProps & Omit<React.HTMLAttribu
   onSolicitarExclusaoBlocoCondicional,
   onTabelaPlaceholderRestaurada,
   onEstruturaTabelasAlterada,
+  onDadosRepAtualizados,
   onCampoReservadoDuploClique,
   className,
   ...rest
@@ -576,6 +578,8 @@ export const TinyMceEditor: React.FC<TinyMceEditorProps & Omit<React.HTMLAttribu
   const onTabelaPlaceholderRestauradaRef = useRef(onTabelaPlaceholderRestaurada);
   const onEstruturaTabelasAlteradaRef = useRef(onEstruturaTabelasAlterada);
   const onCampoReservadoDuploCliqueRef = useRef(onCampoReservadoDuploClique);
+  const onDadosRepAtualizadosRef = useRef(onDadosRepAtualizados);
+  onDadosRepAtualizadosRef.current = onDadosRepAtualizados;
   const aoClicarFiguraRealRef = useRef(onFiguraRealClick);
   aoClicarFiguraRealRef.current = onFiguraRealClick;
   const aoClicarFiguraDummyRef = useRef(onDummyFigureClick);
@@ -1651,6 +1655,7 @@ export const TinyMceEditor: React.FC<TinyMceEditorProps & Omit<React.HTMLAttribu
                 confirmar: mensagem => confirmarRef.current(mensagem),
                 aoAlterar: html => { onChange(html, 'usuario'); onEstruturaTabelasAlteradaRef.current?.(); },
                 aoRestaurar: () => { onTabelaPlaceholderRestauradaRef.current?.(editor); onEstruturaTabelasAlteradaRef.current?.(); },
+                aoAtualizarRep: () => onDadosRepAtualizadosRef.current?.(),
               });
               let conferenciaPendente: ReturnType<typeof setTimeout> | null = null;
               const observarTabelas = new MutationObserver(mutacoes => {
