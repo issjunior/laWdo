@@ -119,6 +119,40 @@ async function confirmarPersistencia(pagina) {
   if (!(await corpo.innerText()).includes(marcador)) throw new Error('O conteúdo salvo não foi preservado após reiniciar o Electron.');
 }
 
+async function abrirLaudoExistente(pagina) {
+  await pagina.evaluate(() => { globalThis.location.hash = '/laudos'; });
+  await pagina.getByRole('button', { name: 'Editar laudo da REP 123456/2026', exact: true }).click();
+  return aguardarEditor(pagina);
+}
+
+async function sairDoLaudo(pagina) {
+  await pagina.getByRole('button', { name: 'Voltar', exact: true }).first().click();
+}
+
+async function confirmarSaidaSemEdicao(pagina) {
+  // O laudo já está aberto por confirmarPersistencia, sem edição: sair agora não pode exibir o aviso.
+  await sairDoLaudo(pagina);
+  await pagina.getByRole('button', { name: 'Editar laudo da REP 123456/2026', exact: true }).waitFor({ timeout: 30_000 });
+  // O aviso pode surgir pouco depois da navegação; confirma que segue ausente após a estabilização.
+  await pagina.waitForTimeout(1_500);
+  if (await pagina.getByRole('alertdialog', { name: 'Salvar alterações do laudo?' }).isVisible()) {
+    throw new Error('Falsa pendência: o aviso de alterações não salvas apareceu ao sair de um laudo sem edição.');
+  }
+
+  // Controle positivo: uma edição real precisa acionar o aviso.
+  const corpo = await abrirLaudoExistente(pagina);
+  await corpo.click();
+  await corpo.press('Control+End');
+  await corpo.pressSequentially(' EDICAO_SMOKE_SEM_SALVAR');
+  await sairDoLaudo(pagina);
+  const aviso = pagina.getByRole('alertdialog', { name: 'Salvar alterações do laudo?' });
+  await aviso.waitFor({ timeout: 30_000 }).catch(() => {
+    throw new Error('O aviso de alterações não salvas não apareceu após uma edição real.');
+  });
+  await aviso.getByRole('button', { name: 'Continuar editando', exact: true }).click();
+  await aviso.waitFor({ state: 'hidden', timeout: 10_000 });
+}
+
 async function executarTentativa(numeroTentativa) {
   const diretorio = await mkdtemp(path.join(raizIsolada, 'e2e-smoke-'));
   await writeFile(path.join(diretorio, 'isolamento.json'), JSON.stringify({ finalidade: 'teste-carga', versao: 1 }));
@@ -139,11 +173,12 @@ async function executarTentativa(numeroTentativa) {
     const segundaJanela = await aplicacao.firstWindow();
     await autenticar(segundaJanela);
     await confirmarPersistencia(segundaJanela);
+    await confirmarSaidaSemEdicao(segundaJanela);
     await aplicacao.context().tracing.stop();
     await aplicacao.close();
     aplicacao = undefined;
     await rm(diretorio, { recursive: true, force: true });
-    console.log(`Smoke E2E concluído na tentativa ${numeroTentativa}: criação e persistência de laudo confirmadas.`);
+    console.log(`Smoke E2E concluído na tentativa ${numeroTentativa}: criação, persistência e saída sem falsa pendência confirmadas.`);
   } catch (erro) {
     preservarEvidencias = true;
     const pagina = aplicacao ? await aplicacao.firstWindow().catch(() => undefined) : undefined;

@@ -1,6 +1,6 @@
 import { app, shell } from 'electron';
 import { spawn } from 'node:child_process';
-import { createHash, createPublicKey, verify } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { Readable, Transform } from 'node:stream';
@@ -21,13 +21,12 @@ import type {
 } from '../../shared/atualizacao/atualizacao.types.js';
 import { getLogger } from '../utils/logger.js';
 import { buscarRedeExterna, ErroAutenticacaoProxy, respostaPareceBloqueio } from '../utils/rede-externa.js';
+import { compararVersoes, normalizarManifesto, selecionarArtefato, textoObrigatorio, verificarAssinatura, type DispositivoAtualizacao } from './atualizacao-contrato.js';
 import { recuperacaoAtualizacaoService } from './recuperacao-atualizacao.service.js';
 
 const log = getLogger('atualizacao');
 const URL_FEED = 'https://issjunior.github.io/laWdo/stable';
 const UM_DIA_EM_MS = 24 * 60 * 60 * 1000;
-const HASH_SHA256 = /^[a-f0-9]{64}$/;
-const SEMVER = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/;
 const TIMEOUT_VERIFICACAO_MS = 20_000;
 const TEMPO_LIMITE_INATIVIDADE_DOWNLOAD_MS = 90_000;
 const TAMANHO_BLOCO_HASH = 1024 * 1024;
@@ -147,41 +146,6 @@ interface RegistroUltimaVerificacao {
 
 type RegistroPacotePronto = RegistroManifestoAssinado;
 
-function compararVersoes(primeira: string, segunda: string): number {
-  const primeiraPartes = primeira.match(SEMVER);
-  const segundaPartes = segunda.match(SEMVER);
-  if (!primeiraPartes || !segundaPartes) throw new Error('Versão SemVer inválida.');
-
-  for (let indice = 1; indice <= 3; indice += 1) {
-    const diferenca = Number(primeiraPartes[indice]) - Number(segundaPartes[indice]);
-    if (diferenca !== 0) return diferenca;
-  }
-
-  const prePrimeira = primeiraPartes[4];
-  const preSegunda = segundaPartes[4];
-  if (!prePrimeira && !preSegunda) return 0;
-  if (!prePrimeira) return 1;
-  if (!preSegunda) return -1;
-  return prePrimeira.localeCompare(preSegunda, 'en');
-}
-
-function serializarCanonico(valor: unknown): string {
-  if (Array.isArray(valor)) return `[${valor.map(serializarCanonico).join(',')}]`;
-  if (typeof valor === 'object' && valor !== null) {
-    const objeto = valor as Record<string, unknown>;
-    return `{${Object.keys(objeto).sort().map(chave => `${JSON.stringify(chave)}:${serializarCanonico(objeto[chave])}`).join(',')}}`;
-  }
-  if (typeof valor === 'undefined' || typeof valor === 'function' || typeof valor === 'symbol') {
-    throw new Error('Manifesto contém valor não serializável.');
-  }
-  return JSON.stringify(valor);
-}
-
-function textoObrigatorio(valor: unknown, campo: string): string {
-  if (typeof valor !== 'string' || valor.trim() === '') throw new Error(`${campo} inválido.`);
-  return valor.trim();
-}
-
 function plataformaAtual(): PlataformaAtualizacao {
   if (process.platform === 'win32') return 'windows';
   if (process.platform === 'linux') return 'linux';
@@ -189,46 +153,14 @@ function plataformaAtual(): PlataformaAtualizacao {
   throw new Error('Sistema operacional sem suporte a atualização.');
 }
 
-function normalizarManifesto(valor: unknown): ManifestoAtualizacao {
-  if (typeof valor !== 'object' || valor === null || Array.isArray(valor)) throw new Error('Manifesto inválido.');
-  const manifesto = valor as Record<string, unknown>;
-  const versao = textoObrigatorio(manifesto.versao, 'versao');
-  if (!SEMVER.test(versao)) throw new Error('Versão do manifesto inválida.');
-  const artefatosBrutos = manifesto.artefatos;
-  if (!Array.isArray(artefatosBrutos) || artefatosBrutos.length === 0) throw new Error('Manifesto sem artefatos.');
-  const artefatos = artefatosBrutos.map((valorArtefato): ArtefatoAtualizacao => {
-    if (typeof valorArtefato !== 'object' || valorArtefato === null || Array.isArray(valorArtefato)) throw new Error('Artefato inválido.');
-    const artefato = valorArtefato as Record<string, unknown>;
-    const plataforma = textoObrigatorio(artefato.plataforma, 'plataforma');
-    const arquitetura = textoObrigatorio(artefato.arquitetura, 'arquitetura');
-    const formato = textoObrigatorio(artefato.formato, 'formato');
-    const canal = textoObrigatorio(artefato.canal, 'canal');
-    const hashSha256 = textoObrigatorio(artefato.hashSha256, 'hashSha256').toLowerCase();
-    const url = textoObrigatorio(artefato.url, 'url');
-    if (!['windows', 'linux', 'macos'].includes(plataforma) || !['x64', 'arm64'].includes(arquitetura)
-      || !['nsis', 'AppImage', 'deb', 'dmg', 'zip'].includes(formato) || !['stable', 'experimental'].includes(canal)
-      || !HASH_SHA256.test(hashSha256) || !Number.isSafeInteger(artefato.tamanho) || (artefato.tamanho as number) < 0
-      || new URL(url).protocol !== 'https:') throw new Error('Artefato do manifesto inválido.');
-    const nome = textoObrigatorio(artefato.nome, 'nome');
-    if (path.basename(nome) !== nome) throw new Error('Nome do artefato inválido.');
-    return { plataforma: plataforma as ArtefatoAtualizacao['plataforma'], arquitetura: arquitetura as ArtefatoAtualizacao['arquitetura'], formato: formato as ArtefatoAtualizacao['formato'], canal: canal as ArtefatoAtualizacao['canal'], nome, tamanho: artefato.tamanho as number, hashSha256, url };
-  });
-  const canais = manifesto.canais;
-  if (!Array.isArray(canais) || !canais.every(canal => canal === 'stable' || canal === 'experimental')) throw new Error('Canais do manifesto inválidos.');
-  if (typeof manifesto.requerBackupCompletoImagens !== 'boolean' || !Number.isSafeInteger(manifesto.versaoSchema) || (manifesto.versaoSchema as number) < 0) throw new Error('Metadados do manifesto inválidos.');
-  const dataPublicacao = textoObrigatorio(manifesto.dataPublicacao, 'dataPublicacao');
-  if (Number.isNaN(Date.parse(dataPublicacao))) throw new Error('Data de publicação inválida.');
-  return { versaoManifesto: 1, versao, commit: textoObrigatorio(manifesto.commit, 'commit').toLowerCase(), dataPublicacao: new Date(dataPublicacao).toISOString(), canais: [...canais] as ManifestoAtualizacao['canais'], versaoSchema: manifesto.versaoSchema as number, requerBackupCompletoImagens: manifesto.requerBackupCompletoImagens, notas: textoObrigatorio(manifesto.notas, 'notas'), artefatos };
+function dispositivoAtual(): DispositivoAtualizacao {
+  return { plataforma: plataformaAtual(), arquitetura: process.arch === 'arm64' ? 'arm64' : 'x64', appImage: Boolean(process.env.APPIMAGE) };
 }
 
 function validarManifestoAssinado(valorManifesto: unknown, valorAssinatura: unknown): RegistroManifestoAssinado {
   const manifesto = normalizarManifesto(valorManifesto);
   const assinatura = textoObrigatorio(valorAssinatura, 'assinatura');
-  if (!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(assinatura)) {
-    throw new Error('Assinatura do manifesto inválida.');
-  }
-  const bytesAssinatura = Buffer.from(assinatura, 'base64');
-  if (bytesAssinatura.length !== 64 || !verify(null, Buffer.from(serializarCanonico(manifesto), 'utf8'), createPublicKey(chavePublicaRelease), bytesAssinatura)) {
+  if (!verificarAssinatura(manifesto, assinatura, chavePublicaRelease)) {
     throw new Error('Assinatura do manifesto inválida.');
   }
   return { manifesto, assinatura };
@@ -294,8 +226,8 @@ export class AtualizacaoService {
     this.definirProgresso(5, 'verificando', 'Consultando atualizações disponíveis.');
     const sinal = AbortSignal.timeout(TIMEOUT_VERIFICACAO_MS);
     try {
-      const plataforma = plataformaAtual();
-      const arquitetura = process.arch === 'arm64' ? 'arm64' : 'x64';
+      const dispositivo = dispositivoAtual();
+      const { plataforma, arquitetura } = dispositivo;
       const indiceUrl = `${URL_FEED}/${plataforma}-${arquitetura}.json`;
       const [manifestoResposta, assinaturaResposta] = await Promise.all([consultarIndice(indiceUrl, sinal), consultarIndice(`${indiceUrl}.sig`, sinal)]);
       this.definirProgresso(45, 'validando', 'Validando a atualização encontrada.');
@@ -303,7 +235,7 @@ export class AtualizacaoService {
       const assinatura = (await assinaturaResposta.text()).trim();
       const manifestoAssinado = validarManifestoAssinado(manifestoBruto, assinatura);
       const { manifesto } = manifestoAssinado;
-      const artefato = manifesto.artefatos.find(item => item.plataforma === plataforma && item.arquitetura === arquitetura);
+      const artefato = selecionarArtefato(manifesto, dispositivo);
       if (!artefato) throw new Error('Índice não possui artefato compatível com este dispositivo.');
       this.registrarUltimaVerificacao();
       if (compararVersoes(manifesto.versao, app.getVersion()) <= 0) {
@@ -458,9 +390,7 @@ export class AtualizacaoService {
     try {
       const bruto = JSON.parse(fs.readFileSync(this.caminhoPendencia, 'utf8')) as unknown;
       const pendencia = this.normalizarPendencia(bruto);
-      const plataforma = plataformaAtual();
-      const arquitetura = process.arch === 'arm64' ? 'arm64' : 'x64';
-      const artefato = pendencia.manifesto.artefatos.find(item => item.plataforma === plataforma && item.arquitetura === arquitetura && item.canal === 'stable');
+      const artefato = selecionarArtefato(pendencia.manifesto, dispositivoAtual());
       if (!artefato || compararVersoes(pendencia.manifesto.versao, app.getVersion()) <= 0) throw new Error('A pendência não corresponde a uma atualização compatível.');
       if (!this.suportaInstalacaoAutomatica(artefato)) throw new Error('A pendência possui formato sem instalação automática.');
       const caminhoDownload = path.join(this.diretorioAtualizacoes, artefato.nome);
@@ -600,9 +530,7 @@ export class AtualizacaoService {
       const registro = bruto as Record<string, unknown>;
       const manifestoAssinado = validarManifestoAssinado(registro.manifesto, registro.assinatura);
       const { manifesto } = manifestoAssinado;
-      const plataforma = plataformaAtual();
-      const arquitetura = process.arch === 'arm64' ? 'arm64' : 'x64';
-      const artefato = manifesto.artefatos.find(item => item.plataforma === plataforma && item.arquitetura === arquitetura && item.canal === 'stable');
+      const artefato = selecionarArtefato(manifesto, dispositivoAtual());
       if (!artefato || compararVersoes(manifesto.versao, app.getVersion()) <= 0) throw new Error('Pacote pronto incompatível com a versão instalada.');
       const caminhoDownload = path.join(this.diretorioAtualizacoes, artefato.nome);
       this.validarArquivoLocal(artefato, caminhoDownload);
