@@ -71,6 +71,15 @@ export function identificarNaturezaExame(textoOriginal: string): IdentificacaoNa
   };
 }
 
+export function separarNaturezaExame(texto: string): { codigo: string | null; descricao: string } {
+  const identificacao = identificarNaturezaExame(texto);
+  const candidata = identificacao.candidatos.find(item => item.codigo === identificacao.codigoSugerido);
+  const descricao = identificacao.codigoExplicito
+    ? texto.trim().replace(/^(?:[A-Z]\s*-?\s*\d{3}|\d{4})[\s-]*/i, '') || candidata?.descricao
+    : candidata?.descricao;
+  return { codigo: identificacao.codigoSugerido, descricao: descricao ?? texto };
+}
+
 export function apresentarNaturezaExame(texto: string): string {
   const identificacao = identificarNaturezaExame(texto);
   const candidata = identificacao.candidatos.find(item => item.codigo === identificacao.codigoSugerido);
