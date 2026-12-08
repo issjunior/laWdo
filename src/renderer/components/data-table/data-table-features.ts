@@ -4,6 +4,8 @@ import {
   type ColumnDef,
   type RowData,
   columnFilteringFeature,
+  columnOrderingFeature,
+  columnSizingFeature,
   columnVisibilityFeature,
   createFilteredRowModel,
   createPaginatedRowModel,
@@ -19,8 +21,15 @@ import {
 } from "@tanstack/react-table"
 import type { ReactTable } from "@tanstack/react-table"
 
+export interface MetaColunaTabela {
+  /** Nome exibido no painel de colunas quando o cabeçalho é um componente. */
+  titulo?: string
+}
+
 export const recursosTabela = tableFeatures({
   columnFilteringFeature,
+  columnOrderingFeature,
+  columnSizingFeature,
   globalFilteringFeature,
   columnVisibilityFeature,
   rowSortingFeature,
@@ -36,6 +45,7 @@ export const recursosTabela = tableFeatures({
   sortFns: {
     alfanumerico: sortFn_alphanumeric,
   },
+  columnMeta: {} as MetaColunaTabela,
 })
 
 type RecursosTabela = typeof recursosTabela
@@ -56,3 +66,8 @@ export type ColunaTabela<
 >
 
 export type TabelaDados<TData extends RowData> = ReactTable<RecursosTabela, TData>
+
+export function tituloColuna<TData extends RowData>(coluna: ColunaTabela<TData>): string {
+  const cabecalho = coluna.columnDef.header
+  return coluna.columnDef.meta?.titulo ?? (typeof cabecalho === "string" ? cabecalho : coluna.id)
+}
