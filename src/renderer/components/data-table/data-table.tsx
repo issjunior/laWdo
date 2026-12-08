@@ -330,7 +330,8 @@ export function DataTable<TData extends RowData>({
                 {headerGroup.headers.map((header, indice) => {
                   const ajustavel = colunasAjustaveis && indice < headerGroup.headers.length - 1
                   return (
-                    <TableHead key={header.id} className={colunasAjustaveis ? "relative" : undefined}>
+                    <TableHead key={header.id} className={colunasAjustaveis ? "relative" : undefined}
+                      aria-label={ajustavel ? tituloColuna(header.column) : undefined}>
                       {header.isPlaceholder
                         ? null
                         : flexRender(

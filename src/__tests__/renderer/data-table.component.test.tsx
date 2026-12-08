@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 
 import { DataTable } from '@/components/data-table/data-table'
@@ -65,12 +65,14 @@ describe('DataTable', () => {
     const linhas = within(screen.getByRole('table')).getAllByRole('row')
     expect(within(linhas[1]).getByText('Alfa')).toBeInTheDocument()
 
-    fireEvent.pointerDown(screen.getByRole('button', { name: 'Código' }), { button: 0, ctrlKey: false })
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'Ocultar' }))
+    // O menu de ordenação devolve o foco de forma assíncrona e fecharia o painel aberto antes disso.
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Nome' })).toHaveFocus())
+
+    fireEvent.click(screen.getByRole('button', { name: 'Colunas' }))
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'codigo' }))
     expect(screen.queryByRole('button', { name: 'Código' })).not.toBeInTheDocument()
 
-    fireEvent.pointerDown(screen.getByRole('button', { name: 'Colunas' }), { button: 0, ctrlKey: false })
-    fireEvent.click(await screen.findByRole('menuitemcheckbox', { name: 'codigo' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'codigo' }))
     expect(screen.getByRole('button', { name: 'Código' })).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Próxima página' }))
