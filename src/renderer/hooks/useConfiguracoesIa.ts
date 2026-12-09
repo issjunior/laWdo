@@ -82,6 +82,10 @@ export function useConfiguracoesIa(formulario: Pick<UseFormReturn<CamposProvedor
   const [privacidade, definirPrivacidade] = useState<ConfiguracaoPrivacidadeIa>(CONFIGURACAO_PRIVACIDADE_IA_PADRAO);
   const [configuracaoImagem, definirConfiguracaoImagem] = useState<ConfiguracaoImagemIa>(CONFIGURACAO_IMAGEM_IA_PADRAO);
   const [chavesConfiguradas, definirChavesConfiguradas] = useState({ groq: false, gemini: false });
+  const [chavesProtegidas, definirChavesProtegidas] = useState(false);
+  const atualizarChaveConfigurada = useCallback((provedor: 'groq' | 'gemini', configurada: boolean) => {
+    definirChavesConfiguradas(atuais => ({ ...atuais, [provedor]: configurada }));
+  }, []);
 
   const setPerfil: Dispatch<SetStateAction<PerfilRespostaIa>> = useCallback(valor => {
     editadoRef.current.perfil = true;
@@ -109,6 +113,7 @@ export function useConfiguracoesIa(formulario: Pick<UseFormReturn<CamposProvedor
         const resposta = await window.ipcAPI.ia.obterEstadoCredenciais();
         if (!resposta.success || !resposta.data) throw new Error('LEITURA_CONFIGURACAO_FALHOU');
         definirChavesConfiguradas({ groq: resposta.data.groqConfigurada, gemini: resposta.data.geminiConfigurada });
+        definirChavesProtegidas(resposta.data.protegida);
       } catch {
         setMotivosErro(atuais => ({ ...atuais, provedor: 'falha_leitura' }));
         setEstados(atuais => ({ ...atuais, provedor: 'erro' }));
@@ -164,5 +169,7 @@ export function useConfiguracoesIa(formulario: Pick<UseFormReturn<CamposProvedor
     configuracaoImagem,
     setConfiguracaoImagem,
     chavesConfiguradas,
+    chavesProtegidas,
+    atualizarChaveConfigurada,
   };
 }

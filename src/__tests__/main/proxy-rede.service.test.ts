@@ -14,6 +14,10 @@ vi.mock('electron', () => ({
   BrowserWindow: { getAllWindows: () => mocks.janelas },
 }));
 
+vi.mock('../../main/services/safe-storage.service', () => ({
+  safeStorageService: { isSecurelyAvailable: () => true },
+}));
+
 vi.mock('../../main/utils/logger', () => ({
   getLogger: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }),
 }));
@@ -105,6 +109,8 @@ describe('proxyRedeService', () => {
       await expect(proxyRedeService.obterEstado()).resolves.toEqual({
         credenciaisConfiguradas: true,
         credenciaisRecusadas: true,
+        usuario: 'valor',
+        protegida: true,
         ultimoDesafio: DESAFIO,
       });
     });
@@ -115,6 +121,8 @@ describe('proxyRedeService', () => {
       await expect(proxyRedeService.obterEstado()).resolves.toEqual({
         credenciaisConfiguradas: false,
         credenciaisRecusadas: false,
+        usuario: undefined,
+        protegida: true,
         ultimoDesafio: undefined,
       });
     });

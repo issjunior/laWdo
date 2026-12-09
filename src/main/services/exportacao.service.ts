@@ -4,7 +4,6 @@ import fs from 'fs';
 import sharp from 'sharp';
 import { randomUUID } from 'node:crypto';
 import type { DocumentoExportacao, MargensExportacao } from '../../shared/types/exportacao.types.js';
-import { normalizarQuebrasPaginaHtml } from '../../shared/utils/quebra-pagina.js';
 import { obterNomeArquivoLaudo } from '../../shared/utils/nomes-documentos-rep.js';
 import type {
   ParagraphChild,
@@ -13,7 +12,7 @@ import { getLogger } from '../utils/logger.js';
 import { ErroGeracaoPdf, gerarPdfPreparado } from './pdf-prontidao.service.js';
 import { criarOpcoesPdf } from './pdf-layout.js';
 import { ESTILOS_TABELAS_PLACEHOLDER_PDF } from './pdf-tabelas.js';
-import { ESTILOS_SECOES_PDF, removerEspacadoresEntreSecoes } from './pdf-secoes.js';
+import { ESTILOS_PAGINACAO_PDF, prepararHtmlParaPdf } from './pdf-paginacao.js';
 import type { FalhaPdf } from '../../shared/types/pdf.types.js';
 import type { FiguraExportacao } from '../../shared/types/exportacao.types.js';
 import { ajusteVisualParFigurasValido, alturaParFigurasValida, enquadramentoParFigurasValido, proporcaoPorAlturaParFiguras, PROPORCOES_ENQUADRAMENTO_PAR } from '../../shared/figura/enquadramento.js';
@@ -92,7 +91,7 @@ async function gerarPDF(html: string, margens?: ExportarParams['margens'], heade
   h1 { font-size: 20px; margin-bottom: 12px; }
   h2 { font-size: 16px; margin-top: 28px; margin-bottom: 10px; border-bottom: 1px solid #ccc; padding-bottom: 4px; }
   h3 { font-size: 14px; margin-top: 20px; margin-bottom: 8px; }
-  ${ESTILOS_SECOES_PDF}
+  ${ESTILOS_PAGINACAO_PDF}
   p { margin-bottom: 8px; }
   p:not(table p):not(figure p) { text-align: justify; }
   table { border-collapse: collapse; width: 100% !important; max-width: 100% !important; margin: 12px 0; }
@@ -100,19 +99,17 @@ async function gerarPDF(html: string, margens?: ExportarParams['margens'], heade
   table th { background: #f5f5f5; font-weight: 600; }
   ${ESTILOS_TABELAS_PLACEHOLDER_PDF}
   thead { display: table-header-group; }
-  tr { break-inside: avoid; page-break-inside: avoid; }
   ul, ol { margin: 8px 0; padding-left: 24px; }
   li { margin-bottom: 4px; }
   img { max-width: 100%; height: auto; display: block; margin: 10px auto; }
   img[data-quadro-figura] { margin: 0; }
-  .laudo-figure { text-align: center; margin: 12px auto; page-break-inside: avoid; }
+  .laudo-figure { text-align: center; margin: 12px auto; }
   table[data-layout-pares-figuras="true"] tr[data-altura-par-figuras] > :is(td, th) { padding: 2px; }
   tr[data-altura-par-figuras] > :is(td, th) > .laudo-figure[data-altura-par-figuras] { margin: 0; }
   figcaption { font-size: 12px; color: #444; font-weight: bold; margin-top: 4px; }
-  [data-quebra-pagina="true"] { break-after: page; page-break-after: always; height: 0; }
 </style>
 </head>
-<body>${removerEspacadoresEntreSecoes(normalizarQuebrasPaginaHtml(html))}</body>
+<body>${prepararHtmlParaPdf(html)}</body>
 </html>`;
 
     const printOptions = criarOpcoesPdf(margens, headerTemplate);

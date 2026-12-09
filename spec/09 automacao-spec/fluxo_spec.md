@@ -71,13 +71,16 @@ O modelo real e informado com `--modelo` ou `CODEX_MODEL_NAME`; sem ambos o scri
 
 ### Sugestão de novo spec
 ...
+
+### Documentos de raiz (recomendação)
+- `PRD.md` — afirmação que ficou falsa e o que deveria passar a dizer
 ```
 
 Quando nada precisar mudar, o relatorio cabe em uma linha. A escrita aguarda a aprovacao do usuario, salvo quando o pedido ja a autorizou.
 
 ## Versionamento
 
-O `.gitignore` exclui `scripts/spec/` e `.claude/`: os scripts e a skill existem apenas na instalacao local. Esta spec e o manifesto sao versionados.
+A skill (`.claude/skills/spec/`), os scripts (`scripts/spec/`), esta spec e o manifesto sao versionados. O `.gitignore` mantem locais o restante de `.claude/` e os artefatos operacionais em `.codex/`.
 
 ## Validacao proporcional
 
@@ -118,3 +121,12 @@ A skill continua com a responsabilidade de conversa:
 5. rodar `spec:registrar`
 
 Ela nao deve escrever markdown temporario fora de `spec/`, nem pular a verificacao de `HEAD`.
+
+## Documentos de raiz
+
+`README.md`, `PRD.md`, `AGENTS.md` e `SECURITY.md` ficam fora da auditoria por globs e do registro, que continua recusando caminhos fora de `spec/`. A skill avalia se a mudanca tornou falsa alguma afirmacao deles e, somente quando houver algo relevante, acrescenta ao relatorio a secao opcional "Documentos de raiz (recomendação)":
+
+- `README.md` e `PRD.md`: funcionalidade ou integracao visivel ao usuario que surgiu ou saiu, mudanca de stack ou de formato de exportacao, ou item tratado como evolucao futura que passou a existir. Refatoracoes, correcoes e ajustes internos nao contam; a secao de evolucao futura do PRD e decisao do usuario.
+- `AGENTS.md` e `SECURITY.md`: comando, modulo central, documento vinculado ou subdiretorio de spec citado que mudou ou deixou de existir. Por serem regras, a skill aponta a divergencia e sugere o texto, sem reescreve-las por iniciativa propria.
+
+Com aprovacao explicita do usuario, esses documentos sao editados diretamente, fora do registrador.

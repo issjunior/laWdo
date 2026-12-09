@@ -6,9 +6,9 @@ import { CredenciaisProxyForm } from '@/components/rede/CredenciaisProxyForm';
 const { toast } = vi.hoisted(() => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 vi.mock('sonner', () => ({ toast }));
 
-const SEM_CREDENCIAIS = { credenciaisConfiguradas: false, credenciaisRecusadas: false };
-const COM_CREDENCIAIS = { credenciaisConfiguradas: true, credenciaisRecusadas: false };
-const RECUSADAS = { credenciaisConfiguradas: true, credenciaisRecusadas: true, ultimoDesafio: { esquema: 'ntlm', host: 'proxy.local', porta: 8080, realm: 'corp', registradoEm: '2024-01-01T00:00:00.000Z' } };
+const SEM_CREDENCIAIS = { credenciaisConfiguradas: false, credenciaisRecusadas: false, protegida: true };
+const COM_CREDENCIAIS = { credenciaisConfiguradas: true, credenciaisRecusadas: false, usuario: 'ana', protegida: true };
+const RECUSADAS = { credenciaisConfiguradas: true, credenciaisRecusadas: true, protegida: true, ultimoDesafio: { esquema: 'ntlm', host: 'proxy.local', porta: 8080, realm: 'corp', registradoEm: '2024-01-01T00:00:00.000Z' } };
 
 const rede = {
   estadoProxy: vi.fn(),
@@ -47,7 +47,9 @@ describe('CredenciaisProxyForm', () => {
     await carregarCom(COM_CREDENCIAIS);
 
     expect(screen.getByRole('button', { name: /Remover credenciais/ })).toBeEnabled();
-    expect(screen.getByPlaceholderText('Informe a senha para substituir')).toBeInTheDocument();
+    expect(campo('Usuário do proxy').value).toBe('ana');
+    expect(campo('Senha do proxy').value).toBe('');
+    expect(screen.getByText(/Preenchida e guardada com segurança/)).toBeInTheDocument();
   });
 
   it('exibe alerta quando o proxy recusou as credenciais e descreve o último desafio', async () => {
@@ -109,6 +111,7 @@ describe('CredenciaisProxyForm', () => {
     await carregarCom(SEM_CREDENCIAIS);
     const senha = campo('Senha do proxy');
     expect(senha.type).toBe('password');
+    fireEvent.change(senha, { target: { value: 'segredo' } });
 
     fireEvent.click(screen.getByRole('button', { name: 'Mostrar senha' }));
     expect(senha.type).toBe('text');

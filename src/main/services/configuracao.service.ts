@@ -31,13 +31,25 @@ interface ConfiguracaoRow {
 }
 
 class ConfiguracaoService {
-  async obterEstadoCredenciaisGdl(ambiente: AmbienteGdl): Promise<{ configuradas: boolean; cpfValido: boolean }> {
+  async obterEstadoCredenciaisGdl(ambiente: AmbienteGdl): Promise<{ configuradas: boolean; cpfValido: boolean; login: string; cpfUsuario: string }> {
     const [login, senha, cpfUsuario] = await Promise.all([
       this.obter(`gdl_login_${ambiente}`),
       this.obter(`gdl_senha_${ambiente}`),
       this.obter(`gdl_cpf_usuario_${ambiente}`),
     ]);
-    return { configuradas: Boolean(login && senha), cpfValido: Boolean(cpfUsuario && validarCpf(cpfUsuario)) };
+    return {
+      configuradas: Boolean(login && senha),
+      cpfValido: Boolean(cpfUsuario && validarCpf(cpfUsuario)),
+      login: login ?? '',
+      cpfUsuario: cpfUsuario ?? '',
+    };
+  }
+
+  // Senha vazia reaproveita a guardada, desde que o login seja o mesmo.
+  async resolverSenhaGdl(ambiente: AmbienteGdl, login: string, senhaInformada: string): Promise<string> {
+    if (senhaInformada) return senhaInformada;
+    const salvas = await this.obterCredenciaisGdl(ambiente);
+    return salvas?.login === login ? salvas.senha : '';
   }
 
   async obterCredenciaisGdl(ambiente: AmbienteGdl): Promise<{ login: string; senha: string; cpfUsuario: string } | null> {

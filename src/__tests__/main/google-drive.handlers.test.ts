@@ -9,7 +9,7 @@ import { googleDriveService } from '../../main/services/google-drive.service';
 vi.mock('electron', () => ({ app: { getPath: vi.fn(() => process.cwd()) }, ipcMain: { handle: vi.fn() } }));
 vi.mock('../../main/services/auth-sessao.service', () => ({ authSessaoService: { exigir: vi.fn(() => 'usuario-1') } }));
 vi.mock('../../main/services/google-drive.service', () => ({ ErroGoogleDrive: class ErroGoogleDrive extends Error {}, googleDriveService: {
-  estadoRapido: vi.fn(), estado: vi.fn(), resumo: vi.fn(), conectar: vi.fn(), desconectar: vi.fn(), abrirPasta: vi.fn(), definirEnvioAutomatico: vi.fn(), listarCopias: vi.fn(), listarLaudosConcluidos: vi.fn(), enviarLaudo: vi.fn(), verificar: vi.fn(), conferirCopiaAtual: vi.fn(), lerPacoteCopia: vi.fn(), registrarVerificacaoConcluida: vi.fn(), moverParaLixeira: vi.fn(),
+  estadoRapido: vi.fn(), estado: vi.fn(), resumo: vi.fn(), conectar: vi.fn(), desconectar: vi.fn(), abrirPasta: vi.fn(), abrirPastaDaCopia: vi.fn(), definirEnvioAutomatico: vi.fn(), listarCopias: vi.fn(), listarLaudosConcluidos: vi.fn(), enviarLaudo: vi.fn(), verificar: vi.fn(), conferirCopiaAtual: vi.fn(), lerPacoteCopia: vi.fn(), registrarVerificacaoConcluida: vi.fn(), moverParaLixeira: vi.fn(),
 } }));
 vi.mock('../../main/services/laudo-bkp.service', () => ({ analisarConflitosBkp: vi.fn(), importarBkpLaudo: vi.fn() }));
 
@@ -46,6 +46,19 @@ describe('fronteira IPC do Google Drive', () => {
 
     expect(resposta).toEqual({ success: true });
     expect(googleDriveService.abrirPasta).toHaveBeenCalledWith('usuario-1');
+  });
+
+  it('abre a pasta da cópia somente com identificador e revisão textuais', async () => {
+    const evento = { sender: { id: 0, isDestroyed: () => false, once: vi.fn(), send: vi.fn() } };
+    vi.mocked(googleDriveService.abrirPastaDaCopia).mockResolvedValue(undefined);
+
+    await expect(obterTratador('google-drive:abrir-pasta-copia')(evento, 'copia-1', 'r1')).resolves.toEqual({ success: true });
+    expect(googleDriveService.abrirPastaDaCopia).toHaveBeenCalledWith('usuario-1', 'copia-1', 'r1');
+
+    vi.mocked(googleDriveService.abrirPastaDaCopia).mockClear();
+    await expect(obterTratador('google-drive:abrir-pasta-copia')(evento, { id: 'copia-1' }, 'r1')).resolves.toMatchObject({ success: false });
+    await expect(obterTratador('google-drive:abrir-pasta-copia')(evento, 'copia-1', 1)).resolves.toMatchObject({ success: false });
+    expect(googleDriveService.abrirPastaDaCopia).not.toHaveBeenCalled();
   });
 
   it('marca a cópia como íntegra depois de preparar uma visualização válida', async () => {

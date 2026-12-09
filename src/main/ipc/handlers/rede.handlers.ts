@@ -14,7 +14,7 @@ function normalizarCredenciaisProxy(entrada: unknown): EntradaCredenciaisProxyRe
   if (typeof usuario !== 'string' || typeof senha !== 'string') return null;
   const usuarioNormalizado = usuario.trim();
   if (!usuarioNormalizado || usuarioNormalizado.length > TAMANHO_MAXIMO_USUARIO) return null;
-  if (!senha || senha.length > TAMANHO_MAXIMO_SENHA) return null;
+  if (senha.length > TAMANHO_MAXIMO_SENHA) return null;
   return { usuario: usuarioNormalizado, senha };
 }
 

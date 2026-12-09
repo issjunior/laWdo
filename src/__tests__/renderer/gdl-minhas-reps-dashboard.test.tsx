@@ -185,11 +185,11 @@ describe('REPs do GDL no dashboard', () => {
     expect(screen.getByText(/Última atualização/).parentElement?.textContent).toMatch(/\d{2}:\d{2}$/);
     expect(screen.getByText('Aberta e Distribuída')).toHaveClass('bg-red-100');
     expect(screen.getByRole('button', { name: /123\/2026/ })).toBeEnabled();
-    expect(screen.getByRole('button', { name: 'Colunas' }).parentElement).toBe(
-      screen.getByRole('button', { name: 'Atualizar' }).parentElement
+    expect(screen.getByRole('button', { name: 'Colunas' }).parentElement?.parentElement).toContainElement(
+      screen.getByRole('textbox', { name: 'Pesquisar REP' })
     );
-    fireEvent.pointerDown(screen.getByRole('button', { name: 'Colunas' }), { button: 0, ctrlKey: false });
-    expect(await screen.findByRole('menuitemcheckbox', { name: 'fotos' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Colunas' }));
+    expect(await screen.findByRole('checkbox', { name: 'Fotos' })).toBeInTheDocument();
   });
 
   it('mostra o cache, permite atualizar e abre a REP selecionada no importador', async () => {
@@ -304,7 +304,7 @@ describe('REPs do GDL no dashboard', () => {
     if (!celula) throw new Error('Célula da REP não encontrada');
     expect(within(celula).getByText('REITERANDO')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '20/2026' }).closest('td')).not.toHaveTextContent('REITERANDO');
-    expect(screen.getAllByRole('columnheader')).toHaveLength(5);
+    expect(screen.getAllByRole('columnheader')).toHaveLength(7);
     expect(screen.queryByRole('columnheader', { name: /Avisos/ })).not.toBeInTheDocument();
     fireEvent.pointerDown(screen.getByRole('button', { name: 'Nº REP' }), { button: 0, ctrlKey: false });
     expect(screen.queryByRole('menuitem', { name: 'Ocultar' })).not.toBeInTheDocument();
@@ -312,9 +312,9 @@ describe('REPs do GDL no dashboard', () => {
     expect(screen.getAllByRole('button', { name: /^\d[\d.]*\/2026$/ }).map(botao => botao.textContent)).toEqual([
       '20/2026', '11/2026', '3/2026',
     ]);
-    fireEvent.pointerDown(screen.getByRole('button', { name: 'Colunas' }), { button: 0, ctrlKey: false });
-    await screen.findByRole('menuitemcheckbox', { name: 'fotos' });
-    expect(screen.queryByRole('menuitemcheckbox', { name: /numeroRep|prioridadeReiterando/ })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Colunas' }));
+    expect(await screen.findByRole('checkbox', { name: 'Nº REP' })).toBeDisabled();
+    expect(screen.getByRole('checkbox', { name: 'Fotos' })).toBeEnabled();
   });
 
   it('memoriza ordenação e colunas visíveis ao reabrir o dashboard', async () => {
@@ -331,8 +331,8 @@ describe('REPs do GDL no dashboard', () => {
     await screen.findByText('2 REPs');
     fireEvent.pointerDown(screen.getByRole('button', { name: 'Nº REP' }), { button: 0, ctrlKey: false });
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Crescente' }));
-    fireEvent.pointerDown(screen.getByRole('button', { name: 'Colunas' }), { button: 0, ctrlKey: false });
-    fireEvent.click(await screen.findByRole('menuitemcheckbox', { name: 'fotos' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Colunas' }));
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Fotos' }));
     unmount();
     render(<MemoryRouter><GdlMinhasRepsDashboard /></MemoryRouter>);
     await screen.findByText('2 REPs');
@@ -369,7 +369,7 @@ describe('REPs do GDL no dashboard', () => {
     await screen.findByRole('button', { name: '109.026/2026' });
     expect(screen.getByRole('button', { name: '93.462/2026' })).toBeInTheDocument();
     expect(screen.getAllByRole('columnheader').map(cabecalho => cabecalho.textContent)).toEqual([
-      'Nº REP', 'Natureza do Exame', 'Data de designação', 'Fotos', 'Status',
+      '', 'Nº REP', 'Código', 'Natureza do Exame', 'Data de designação', 'Fotos', 'Status',
     ]);
     expect(screen.getAllByText('01/10/2026 • 10:00')).toHaveLength(2);
     fireEvent.click(screen.getByRole('button', { name: '109.026/2026' }));

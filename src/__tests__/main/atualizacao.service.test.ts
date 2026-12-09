@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -108,7 +108,13 @@ function respostaTravada(sinal: AbortSignal, parte: string): Response {
   }));
 }
 
+// No Linux o artefato escolhido depende do formato da instalação.
+beforeEach(() => {
+  vi.stubEnv('APPIMAGE', '/opt/laWdo.AppImage');
+});
+
 afterEach(() => {
+  vi.unstubAllEnvs();
   mocks.buscar.mockReset();
   mocks.verificarAssinatura.mockReset();
   mocks.verificarAssinatura.mockReturnValue(true);
@@ -391,7 +397,8 @@ describe('AtualizacaoService', () => {
   it('preserva o pacote já baixado ao verificar novamente a mesma versão', async () => {
     const { diretorio, service, atualizacao } = prepararInstalacaoWindows();
     const plataforma = obterPlataformaAtualizacaoTeste();
-    const { manifesto, assinatura } = criarManifestoAssinado({ ...atualizacao, artefato: { ...atualizacao.artefato, plataforma } });
+    const formato = plataforma === 'windows' ? 'nsis' : plataforma === 'macos' ? 'dmg' : 'AppImage';
+    const { manifesto, assinatura } = criarManifestoAssinado({ ...atualizacao, artefato: { ...atualizacao.artefato, plataforma, formato } });
     mocks.buscar.mockImplementation(async (url: string) => new Response(url.endsWith('.sig') ? assinatura : JSON.stringify(manifesto)));
 
     const estado = await service.verificar(true);

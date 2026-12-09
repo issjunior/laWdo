@@ -9,7 +9,7 @@ O **laWdo** é uma aplicação desktop nativa em **Electron** para Peritos Crimi
 - **Edição Avançada:** Oferecer um editor Rich Text (TinyMCE) modular e segmentado por seções.
 - **Gestão de Mídias:** Otimizar o manuseio de imagens locais, garantindo organização e numeração automática de figuras.
 - **Automação Inteligente:** Integrar modelos de linguagem (LLMs) para revisão de texto e descrição técnica de evidências fotográficas.
-- **Portabilidade de Dados:** Manter a base de dados em SQLite e imagens apartadas para backup local. Integrações de sincronização em nuvem permanecem como evolução futura.
+- **Portabilidade de Dados:** Manter a base de dados em SQLite e imagens apartadas, com backup local cifrado, transporte individual de laudos e cópias cifradas de laudos no Google Drive.
 - **Evolução Segura:** Distribuir versões assinadas e verificáveis, com atualização guiada, preservação das alterações pendentes e backup prévio quando necessário.
 
 ## 3. Público-Alvo
@@ -33,17 +33,18 @@ O **laWdo** é uma aplicação desktop nativa em **Electron** para Peritos Crimi
 ### FR3: Gestão de REPs (Requisição de Exame Pericial)
 
 - **Registro de REP:** Captura de dados de acionamento, envolvidos, lacres de entrada/saída, localização com inputs personalizados a depender do tipo de exame (campos dinâmicos por categoria de exame, reutilização de formulários de Solicitante e Tipo Exame via quick-create dialogs).
-- **Consulta GDL:** Consulta configurável à GDL para preencher dados da REP, normalizar campos B-602, revisar peças e importar imagens selecionadas sem persistir miniaturas temporárias como evidência final.
+- **Consulta GDL:** Consulta somente leitura à GDL, na rede institucional, para preencher dados da REP com normalização por natureza de exame (B-601, B-602, I-801 e balística), revisar peças e importar imagens selecionadas sem persistir miniaturas temporárias como evidência final.
+- **Minhas REPs:** Listagem opcional das REPs do perito na GDL, desativada por padrão. Ao ativá-la, a consulta de detalhes pode marcar REPs como “Laudo em Execução”, exceção temporária até haver endpoint de listagem sem esse efeito.
 - **Indicadores:** Dashboard com indicadores de REPs pendentes, em andamento e concluídas e outros indicadores de produtividade.
 - **Timeline Dual-Track:** Linha do tempo de trilha dupla (REP azul + Laudo violeta) com eixo cronológico compartilhado, conexões direcionais entre eventos, trilha fantasma para períodos sem laudo e acesso via ícone em tabelas de REPs, Laudos e aba dedicada na página de Logs.
 - **Ciclo de Vida:** Rastreamento completo do ciclo de vida da REP (Pendente → Em Andamento → Concluído) e Laudo (Em andamento → Concluído → Entregue) com ícones visuais de status nas tabelas.
 
 ### FR4: Editor de Laudos (O Coração do Sistema)
 
-- **Estrutura Modular:** Edição do laudo dividida por seções independentes baseadas no template ou visualização do laudo sob um unico editor de texto (padrão).
+- **Estrutura Modular:** Edição do laudo em documento único (padrão) ou por seções independentes baseadas no template.
 - **Rich Text Editor:** Suporte a formatação avançada, tabelas e listas via TinyMCE.
-- **Snapshots:** Histórico das últimas 3 versões salvas para recuperação de desastres.
 - **Área de Trabalho:** Trilho permanente à direita com docks redimensionáveis e mutuamente exclusivos para Assistente IA e Ilustrações, sem sobrepor ou desmontar o editor. O conteúdo do laudo acompanha a rolagem da página; docks permanecem visíveis e se recolhem quando a largura não preserva o editor.
+- **Ferramentas Auxiliares:** Identificação de projéteis por medidas, com catálogo distribuído e cadastros locais, disponível pelo menu lateral e, nos laudos da família B, em modal no trilho do editor, sem alterar o laudo.
 
 ### FR5: Gestão de Ilustrações
 
@@ -77,8 +78,9 @@ O **laWdo** é uma aplicação desktop nativa em **Electron** para Peritos Crimi
 - **Múltiplos Formatos:** Geração de PDF, DOCX (Word) e ODT (LibreOffice).
 - **Configuração de PDF:** Personalização de cabeçalho institucional (texto, imagem, alinhamento) e margens da página via páginas dedicadas (CabecalhoPage, MargensPage).
 - **Log de Auditoria:** Registro de login, exclusões, backup/restauração e transições de status de REPs e Laudos com snapshot antes/depois na tabela `logs_auditoria`. Logs de sistema em JSON estruturado com filtro por módulo e viewer com abas Sistema/Auditoria.
-- **Backup/Restauração:** Ferramenta para exportar e importar o banco de dados e as imagens em um pacote ZIP, com exclusão automática da auditoria e chaves de IA dos backups. Agendamento de backup automático com periodicidade configurável pelo usuário.
-- **Sincronização com Google Drive:** Evolução futura para envio automático de backups; não há integração implementada no estado atual.
+- **Backup/Restauração:** Arquivo `.lawdo-backup` cifrado por senha, nas modalidades Completo (banco e imagens utilizadas) e Configuração (estruturas de trabalho, preferências e perfil), com prévia e restauração autenticadas. Login, e-mail e senha local não são transportados; chaves de IA e credenciais GDL viajam cifradas no arquivo.
+- **Transporte de Laudo:** Exportação e importação individual de um laudo com sua REP, estrutura incorporada e imagens necessárias, com prévia e confirmação.
+- **Cópias no Google Drive:** Cópias cifradas de laudos em conta institucional, com envio manual ou automático na conclusão, uma cópia por REP entre computadores, prévia, restauração e acesso à pasta no Drive.
 
 ### FR9: Wizard de Peças e Laudo Assistido
 
@@ -102,7 +104,9 @@ O **laWdo** é uma aplicação desktop nativa em **Electron** para Peritos Crimi
 
 ## 5. Requisitos Não Funcionais (NFR)
 
-- **Offline-first:** O sistema deve ser totalmente funcional sem internet, exceto pelas funções de IA.
+- **Offline-first:** O sistema deve ser totalmente funcional sem internet, exceto pelas funções de IA, Google Drive e atualização; a consulta GDL depende da rede institucional.
+- **Rede:** Acesso externo centralizado, com suporte a proxy corporativo autenticado.
+- **Plataformas:** Windows como plataforma principal; Linux (AppImage e DEB) e macOS (DMG, experimental) conforme o release.
 - **Interface Premium:** Design moderno utilizando Shadcn/ui com suporte a Dark Mode.
 - **Performance de Banco:** Queries otimizadas no SQLite para suportar milhares de registros sem lentidão.
 - **Segurança:** Criptografia de dados sensíveis, sanitização de entradas, isolamento do renderer Electron e validação de dados externos nas fronteiras IPC, JSON, banco e provedores de IA.
@@ -131,15 +135,18 @@ O **laWdo** é uma aplicação desktop nativa em **Electron** para Peritos Crimi
 - **Autenticação e Perfil:** Login local com senha criptografada, setup de primeiro acesso (Nome, Matrícula, Lotação), gerenciamento de perfil com avatar.
 - **Cadastros Estruturais:** CRUD completo de Solicitantes, Tipos de Exame e Templates de Laudo com formulários reutilizáveis em quick-create dialogs na tela de REPs.
 - **Placeholders:** Layout 2-painéis com árvore hierárquica de categorias (parent_id, drag-and-drop, cores e ícones) e DataTable de placeholders. Placeholders de sistema fixos no cabeçalho do laudo. Para IA, valores resolvidos são enviados apenas como contexto textual no modo integral, sem modificar o HTML de origem.
-- **Editor de Laudos:** TinyMCE independente por seção com menu de contexto para inserção de placeholders. Upload de imagens locais com protocolo `laudo-img://` e numeração automática de figuras. Substituição de figuras dummy por imagens reais com atualização correta de `data-mce-src` via API do TinyMCE. Snapshot das últimas 3 versões salvas.
+- **Editor de Laudos:** TinyMCE em documento único (padrão) ou por seção, com menu de contexto para inserção de placeholders. Upload de imagens locais com protocolo `laudo-img://` e numeração automática de figuras. Substituição de figuras dummy por imagens reais com atualização correta de `data-mce-src` via API do TinyMCE.
+- **Consulta GDL:** Importação somente leitura com normalizadores B-601, B-602, I-801 e balística, e listagem opcional de Minhas REPs.
+- **Identificação de Projéteis:** Ferramenta com catálogo distribuído e cadastros locais, acessível pelo menu e pelo trilho dos laudos da família B.
 - **Painel de Ilustrações:** Dock direito redimensionável e janela destacada, com dimensões persistidas, sincronização por IPC, reordenação, edição de legendas, substituição de figuras e rolagem da seleção restrita à lista interna.
 - **Wizard de Peças:** Modo alternativo de criação de laudos via árvore de perguntas em cascata. Editor visual de wizard (WizardEditorPage), banco de peças com categorias hierárquicas (PecasPage, CategoriasPecasPage), motor de regras condicionais, WizardLaudoPage com stepper e preview em tempo real.
 - **Assistente IA:** Painel único em dock ou janela destacada, com ações de transformação e inserção, seleção explícita de escopo, comparação editável apenas no texto, aplicação atômica com undo, lotes sequenciais, confirmação, cancelamento e retomada temporária. Groq e Gemini usam catálogo compartilhado; imagens persistidas são descritas por ID e ficam disponíveis apenas para cópia. Perfil e privacidade são configurados na ModelosIAPage, e chaves nunca são expostas ao renderer.
 - **Timeline Dual-Track:** Linha do tempo de trilha dupla (REP + Laudo) com eixo cronológico, conexões direcionais, trilha fantasma e acesso via tabelas de REPs/Laudos e aba dedicada nos Logs.
 - **Logs e Auditoria:** Sistema modular com JSON estruturado, viewer com abas Sistema/Auditoria/Timeline, filtro por módulo, registro de transições de status com snapshot antes/depois, exclusão autenticada por senha.
-- **Backup/Restauração:** Exportação/importação ZIP com banco + imagens, exclusão automática de auditoria e chaves de IA dos backups, agendamento de backup automático com periodicidade configurável.
+- **Backup/Restauração:** Arquivo `.lawdo-backup` cifrado nas modalidades Completo e Configuração, transporte individual de laudos e cópias cifradas de laudos no Google Drive.
+- **Rede:** Proxy corporativo autenticado para atualização, IA e Google Drive.
 - **Configuração de Impressão:** Páginas de Cabeçalho PDF (texto, imagem brasão/logo, alinhamento) e Margens (superior, inferior, esquerda, direita).
 - **Exportação:** PDF gerado pelo Electron, DOCX e ODT; a exportação ODT é habilitada somente quando o LibreOffice está disponível.
 - **Dashboard:** Indicadores de REPs pendentes/em andamento/concluídas, produtividade e tabelas com colunas fixas (sticky) para referência.
 - **Atualização Segura:** Feed oficial de releases com manifesto assinado, verificação de compatibilidade e integridade, fechamento seguro e backup pré-instalação conforme a política do pacote.
-- **Evolução futura:** sincronização de backups com Google Drive.
+- **Evolução futura:** histórico de versões salvas do laudo para recuperação; agendamento de backup automático.

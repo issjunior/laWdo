@@ -104,7 +104,7 @@ describe('configurações de IA', () => {
     expect(screen.getByRole('button', { name: 'Salvar Configurações' })).toBeDisabled();
     expect(salvar).not.toHaveBeenCalled();
 
-    obterEstadoCredenciais.mockResolvedValue({ success: true, data: { groqConfigurada: false, geminiConfigurada: false } });
+    obterEstadoCredenciais.mockResolvedValue({ success: true, data: { groqConfigurada: false, geminiConfigurada: false, protegida: true } });
     fireEvent.click(screen.getByRole('button', { name: 'Tentar novamente' }));
 
     await waitFor(() => expect(screen.getByRole('button', { name: 'Salvar Configurações' })).toBeEnabled());

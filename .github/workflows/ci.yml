@@ -1,6 +1,16 @@
 name: CI
 
 on:
+  workflow_call:
+    inputs:
+      ref:
+        description: Commit imutável a validar
+        required: true
+        type: string
+      ref_cobertura:
+        description: Commit usado na cobertura, quando diferente de ref
+        required: false
+        type: string
   workflow_dispatch:
   pull_request:
     branches:
@@ -12,20 +22,25 @@ on:
 permissions:
   contents: read
 
+# Somente PR cancela a revisão anterior. Chamadas por outro workflow recebem grupo próprio:
+# a serialização delas é responsabilidade do chamador.
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  group: ${{ inputs.ref && format('ci-chamada-{0}', github.run_id) || format('ci-{0}-{1}', github.event_name, github.event.pull_request.number || github.ref) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   validar:
     name: Validar
     runs-on: windows-latest
+    timeout-minutes: 20
     steps:
       - name: Obter código
-        uses: actions/checkout@v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v6.0.2
+        with:
+          ref: ${{ inputs.ref }}
 
       - name: Configurar Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: 24.21.0
           cache: npm
@@ -56,3 +71,25 @@ jobs:
 
       - name: Executar smoke de schema
         run: npm run smoke:schema
+
+  cobertura:
+    name: Cobertura
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Obter código
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v6.0.2
+        with:
+          ref: ${{ inputs.ref_cobertura || inputs.ref }}
+
+      - name: Configurar Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24.21.0
+          cache: npm
+
+      - name: Instalar dependências
+        run: npm ci --strict-allow-scripts
+
+      - name: Executar testes com cobertura
+        run: npm run test:coverage

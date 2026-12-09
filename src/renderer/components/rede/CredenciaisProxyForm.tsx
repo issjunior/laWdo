@@ -6,14 +6,14 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { CampoSegredo } from '@/components/ui/campo-segredo';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Separator } from '@/components/ui/separator';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/forms/form';
-import { AlertTriangle, CheckCircle2, CircleDashed, Eye, EyeOff, Info, KeyRound, Loader2, Lock, Save, ShieldCheck, Trash2, User } from 'lucide-react';
-import { credenciaisProxySchema, type CredenciaisProxyFormValues } from '@/lib/validators/rede.schema';
+import { AlertTriangle, CheckCircle2, CircleDashed, Info, KeyRound, Loader2, Lock, Save, ShieldCheck, Trash2, User } from 'lucide-react';
+import { criarCredenciaisProxySchema, type CredenciaisProxyFormValues } from '@/lib/validators/rede.schema';
 import type { DesafioProxyRede, EstadoProxyRede } from '@shared/types/rede.types';
 
 const VAZIO: CredenciaisProxyFormValues = { usuario: '', senha: '' };
@@ -27,7 +27,8 @@ function ehDesafio(valor: unknown): valor is DesafioProxyRede {
 function ehEstadoProxy(valor: unknown): valor is EstadoProxyRede {
   if (typeof valor !== 'object' || valor === null) return false;
   const estado = valor as Record<string, unknown>;
-  if (typeof estado.credenciaisConfiguradas !== 'boolean' || typeof estado.credenciaisRecusadas !== 'boolean') return false;
+  if (typeof estado.credenciaisConfiguradas !== 'boolean' || typeof estado.credenciaisRecusadas !== 'boolean' || typeof estado.protegida !== 'boolean') return false;
+  if (estado.usuario !== undefined && typeof estado.usuario !== 'string') return false;
   return estado.ultimoDesafio === undefined || ehDesafio(estado.ultimoDesafio);
 }
 
@@ -42,26 +43,31 @@ export function CredenciaisProxyForm() {
   const [carregando, setCarregando] = useState(true);
   const [salvando, setSalvando] = useState(false);
   const [removendo, setRemovendo] = useState(false);
-  const [mostrarSenha, setMostrarSenha] = useState(false);
   const [confirmarRemocao, setConfirmarRemocao] = useState(false);
   const form = useForm<CredenciaisProxyFormValues>({
-    resolver: zodResolver(credenciaisProxySchema),
+    resolver: zodResolver(criarCredenciaisProxySchema(estado?.usuario)),
     defaultValues: VAZIO,
   });
   const ocupado = carregando || salvando || removendo;
+  const usuarioDigitado = form.watch('usuario').trim();
+  const senhaSalva = Boolean(estado?.credenciaisConfiguradas) && usuarioDigitado === estado?.usuario;
 
   const carregar = useCallback(async () => {
     setCarregando(true);
     try {
       const resposta = await window.ipcAPI.rede.estadoProxy();
-      if (resposta.success && ehEstadoProxy(resposta.data)) setEstado(resposta.data);
-      else toast.error(resposta.error ?? 'Não foi possível consultar as credenciais do proxy.');
+      if (resposta.success && ehEstadoProxy(resposta.data)) {
+        setEstado(resposta.data);
+        form.reset({ usuario: resposta.data.usuario ?? '', senha: '' });
+      } else {
+        toast.error(resposta.error ?? 'Não foi possível consultar as credenciais do proxy.');
+      }
     } catch (erro) {
       toast.error(erro instanceof Error ? erro.message : 'Erro inesperado ao consultar o proxy.');
     } finally {
       setCarregando(false);
     }
-  }, []);
+  }, [form]);
 
   useEffect(() => {
     void carregar();
@@ -77,7 +83,6 @@ export function CredenciaisProxyForm() {
       }
       setEstado(resposta.data);
       form.reset({ usuario: valores.usuario, senha: '' });
-      setMostrarSenha(false);
       toast.success('Credenciais do proxy salvas. A verificação de atualizações passa a usá-las.');
     } catch (erro) {
       toast.error(erro instanceof Error ? erro.message : 'Erro inesperado ao salvar as credenciais.');
@@ -96,7 +101,6 @@ export function CredenciaisProxyForm() {
       }
       setEstado(resposta.data);
       form.reset(VAZIO);
-      setMostrarSenha(false);
       toast.success('Credenciais do proxy removidas.');
     } catch (erro) {
       toast.error(erro instanceof Error ? erro.message : 'Erro inesperado ao remover as credenciais.');
@@ -104,8 +108,6 @@ export function CredenciaisProxyForm() {
       setRemovendo(false);
     }
   };
-
-  const rotuloVisibilidade = mostrarSenha ? 'Ocultar senha' : 'Mostrar senha';
 
   return (
     <Card>
@@ -169,22 +171,17 @@ export function CredenciaisProxyForm() {
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel>Senha do proxy</FormLabel>
-                    <div className="relative">
-                      <Lock className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-                      <FormControl>
-                        <Input {...field} className="px-9" type={mostrarSenha ? 'text' : 'password'} autoComplete="new-password" disabled={ocupado} placeholder={estado?.credenciaisConfiguradas ? 'Informe a senha para substituir' : 'Digite a senha'} />
-                      </FormControl>
-                      <TooltipProvider>
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <Button type="button" variant="ghost" size="icon" className="absolute right-1 top-1/2 h-7 w-7 -translate-y-1/2 text-muted-foreground" disabled={ocupado} aria-label={rotuloVisibilidade} aria-pressed={mostrarSenha} onClick={() => setMostrarSenha(visivel => !visivel)}>
-                              {mostrarSenha ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                            </Button>
-                          </TooltipTrigger>
-                          <TooltipContent>{rotuloVisibilidade}</TooltipContent>
-                        </Tooltip>
-                      </TooltipProvider>
-                    </div>
+                    <FormControl>
+                      <CampoSegredo
+                        {...field}
+                        salva={senhaSalva}
+                        protegida={estado?.protegida ?? false}
+                        icone={<Lock className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />}
+                        className="pl-9"
+                        disabled={ocupado}
+                        placeholder="Digite a senha"
+                      />
+                    </FormControl>
                     <FormMessage />
                   </FormItem>
                 )}

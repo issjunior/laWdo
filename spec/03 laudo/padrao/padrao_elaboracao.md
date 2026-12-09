@@ -55,7 +55,7 @@ Na página Laudos, `laudoId` ativa a edição direta no TinyMCE: tabelas de dado
 |---|---|---|---|
 | Tabela resolvida da REP | Digitação elegível materializa cópia local quando o conteúdo realmente muda | Disponível após personalização | Remove tabela e âncora vinculada |
 | Tabela personalizada | Células elegíveis continuam editáveis | Retorna à tabela resolvida da REP | Remove tabela e vínculo correspondente |
-| Bloco condicional | Texto elegível diretamente editável | Recompõe pelo modelo e REP locais somente com vínculo `data-cond-origem` | Suprime com `data-cond-suprimido`; conserva o wrapper |
+| Bloco condicional | Texto elegível diretamente editável | Somente com vínculo `data-cond-origem`: atualiza pelo GDL os dados da REP usados no bloco e o recompõe pelo modelo local, sem confirmação; se o GDL falhar, pergunta antes de usar os dados locais ([detalhes](../bloco_condicional.md#origem-determinística-e-restauração)) | Suprime com `data-cond-suprimido`; conserva o wrapper |
 | Grupo descritivo B-601 | Texto direto e seletores por campo/unidade | Recria pela REP local, preservando complementos reconhecidos | Indisponível |
 | Placeholder textual | Personalização da ocorrência pelo diálogo próprio | Restaurar valor da REP pelo fluxo próprio | Sem superfície genérica de exclusão |
 | Campo reservado XXX | Preenchimento pelo diálogo próprio | Segue o contrato do campo reservado | Sem superfície genérica de exclusão |
@@ -134,4 +134,4 @@ Os três modelos ativos compartilham editor, confirmação, preparação, limpez
 
 O corretor é ferramenta do trilho e atua no editor principal e no diálogo de personalização. Abertura, configuração e consulta do dicionário não alteram o documento; aplicar uma sugestão válida é edição local com undo. O contrato específico está em [Editor](../editor_texto.md#corretor-ortográfico-local).
 
-As regras de figuras isoladas, correção do wrapper legado Local com Necropsia e anotações sobre imagens estão em [Ilustrações](../fluxo_ilustracao.md). O espaçamento de seções do PDF pertence a `pdf-secoes.ts`, compartilhado por prévia e exportação; não deve ser compensado com parágrafos vazios nos modelos.
+As regras de figuras isoladas, correção do wrapper legado Local com Necropsia e anotações sobre imagens estão em [Ilustrações](../fluxo_ilustracao.md). O espaçamento de seções do PDF pertence a `pdf-paginacao.ts`, compartilhado por prévia e exportação; não deve ser compensado com parágrafos vazios nos modelos.

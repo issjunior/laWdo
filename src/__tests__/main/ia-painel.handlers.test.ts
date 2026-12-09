@@ -53,6 +53,10 @@ vi.mock('../../main/services/configuracao.service.js', () => ({
   configuracaoService: { obter: mocks.configuracaoObter, salvar: mocks.configuracaoSalvar },
 }));
 
+vi.mock('../../main/services/safe-storage.service.js', () => ({
+  safeStorageService: { isSecurelyAvailable: () => true },
+}));
+
 vi.mock('../../main/services/auth-sessao.service.js', () => ({
   authSessaoService: {
     exigir: mocks.exigirSessao,

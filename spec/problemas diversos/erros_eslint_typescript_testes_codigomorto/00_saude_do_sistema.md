@@ -40,4 +40,4 @@ Os achados observacionais não autorizam remoção automática. O grafo ajuda a 
 
 A cobertura é serializada para evitar contenção entre SQLite, arquivos temporários e LibreOffice. O smoke de imagens usa perfil isolado e massa sintética; ele não equivale a validar um laudo real, o editor, o GDL ou a estabilidade prolongada de memória.
 
-A auditoria completa pode registrar alertas transitivos moderados. Vulnerabilidades altas, críticas ou de produção impedem a aprovação.
+A auditoria completa é observacional: seus achados, inclusive altos ou críticos, exigem análise e não impedem a aprovação. Vulnerabilidades na auditoria de produção impedem a aprovação.

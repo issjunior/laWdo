@@ -14,7 +14,7 @@ const observar = vi.fn();
 const excluirCredenciais = vi.fn();
 const obterEstadoCredenciais = vi.fn();
 const salvarCredenciais = vi.fn();
-const obterCredenciais = vi.fn();
+const resolverSenha = vi.fn();
 let notificar: () => void;
 let estado: EstadoConexaoGdl;
 beforeAll(async () => {
@@ -25,7 +25,8 @@ beforeAll(async () => {
     if (modulo === 'electron') return { ipcMain: { handle: (canal: string, handler: Tratador) => handlers.set(canal, handler) } };
     if (modulo.endsWith('/auth-sessao.service.js')) return { authSessaoService: { exigir } };
     if (modulo.endsWith('/gdl-conexao.service.js')) return { conexaoGdlService: { obterEstado: obter, verificar, observar } };
-    if (modulo.endsWith('/configuracao.service.js')) return { configuracaoService: { excluirCredenciaisGdl: excluirCredenciais, obterEstadoCredenciaisGdl: obterEstadoCredenciais, obterCredenciaisGdl: obterCredenciais, salvarCredenciaisGdl: salvarCredenciais } };
+    if (modulo.endsWith('/configuracao.service.js')) return { configuracaoService: { excluirCredenciaisGdl: excluirCredenciais, obterEstadoCredenciaisGdl: obterEstadoCredenciais, resolverSenhaGdl: resolverSenha, salvarCredenciaisGdl: salvarCredenciais } };
+    if (modulo.endsWith('/safe-storage.service.js')) return { safeStorageService: { isSecurelyAvailable: () => true } };
     if (modulo.endsWith('/security/index.js')) return { sanitizeInput: (valor: string) => valor.trim() };
     if (modulo.endsWith('/conexao.js')) return { esquemaEstadoConexaoGdl };
     return {};
@@ -39,7 +40,7 @@ beforeEach(() => {
   excluirCredenciais.mockReset().mockResolvedValue(undefined);
   obterEstadoCredenciais.mockReset().mockResolvedValue({ configuradas: false, cpfValido: false });
   salvarCredenciais.mockReset().mockResolvedValue(undefined);
-  obterCredenciais.mockReset().mockResolvedValue(null);
+  resolverSenha.mockReset().mockImplementation(async (_ambiente: string, _login: string, senha: string) => senha);
   exigir.mockReset().mockReturnValue('usuario-a');
   obter.mockReset().mockImplementation(async () => estado);
   verificar.mockReset().mockImplementation(async () => estado);
@@ -90,31 +91,14 @@ it('exige sessão e ambiente válido para excluir as credenciais locais', async 
 
 it('expõe somente o estado das credenciais e exige sessão ativa', async () => {
   const evento = { sender: remetente() };
-  obterEstadoCredenciais.mockResolvedValueOnce({ configuradas: true, cpfValido: true, senha: 'segredo' });
+  obterEstadoCredenciais.mockResolvedValueOnce({ configuradas: true, cpfValido: true, login: 'perito', cpfUsuario: '52998224725', senha: 'segredo' });
 
   expect(await handlers.get('gdl:obter-estado-credenciais')?.(evento, 'producao')).toEqual({
-    success: true, data: { configuradas: true, cpfValido: true },
+    success: true, data: { configuradas: true, cpfValido: true, login: 'perito', cpfUsuario: '52998224725', protegida: true },
   });
   exigir.mockImplementationOnce(() => { throw new Error('Sessão ausente'); });
   expect(await handlers.get('gdl:obter-estado-credenciais')?.(evento, 'homologacao')).toMatchObject({ success: false });
   expect(obterEstadoCredenciais).toHaveBeenCalledTimes(1);
-});
-
-it('devolve as credenciais salvas somente com sessão ativa e ambiente válido', async () => {
-  const evento = { sender: remetente() };
-  obterCredenciais.mockResolvedValueOnce({ login: 'perito', senha: 'segredo', cpfUsuario: '52998224725' });
-
-  expect(await handlers.get('gdl:obter-credenciais')?.(evento, 'producao')).toEqual({
-    success: true, data: { login: 'perito', senha: 'segredo', cpfUsuario: '52998224725' },
-  });
-  expect(await handlers.get('gdl:obter-credenciais')?.(evento, 'outro')).toEqual({ success: false, error: 'Ambiente GDL inválido.' });
-  exigir.mockImplementationOnce(() => { throw new Error('Sessão ausente'); });
-  expect(await handlers.get('gdl:obter-credenciais')?.(evento, 'producao')).toMatchObject({ success: false });
-  obterCredenciais.mockRejectedValueOnce(new Error('falha interna'));
-  expect(await handlers.get('gdl:obter-credenciais')?.(evento, 'homologacao')).toEqual({
-    success: false, error: 'Não foi possível ler as credenciais salvas. Informe-as novamente e salve.',
-  });
-  expect(obterCredenciais).toHaveBeenCalledTimes(2);
 });
 
 it('salva credenciais GDL apenas com entrada válida e sessão ativa', async () => {

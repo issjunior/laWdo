@@ -59,6 +59,7 @@ import { esquemaRepsMesmoCasoGdl, type RepsMesmoCasoGdl } from '../../../shared/
 import { esquemaEstadoConexaoGdl } from '../../../shared/gdl/conexao.js';
 import { conexaoGdlService } from '../../services/gdl-conexao.service.js';
 import { configuracaoService } from '../../services/configuracao.service.js';
+import { safeStorageService } from '../../services/safe-storage.service.js';
 
 const remetentesConsultaGdl = new WeakSet<object>();
 const remetentesConexaoGdl = new Map<number, WebContents>();
@@ -125,19 +126,18 @@ export const registerGdlHandlers = (): void => {
       authSessaoService.exigir(event.sender.id);
       if (ambiente !== 'producao' && ambiente !== 'homologacao') throw new Error('Ambiente GDL inválido.');
       const estado = await configuracaoService.obterEstadoCredenciaisGdl(ambiente);
-      return { success: true, data: { configuradas: estado.configuradas === true, cpfValido: estado.cpfValido === true } };
+      return {
+        success: true,
+        data: {
+          configuradas: estado.configuradas === true,
+          cpfValido: estado.cpfValido === true,
+          login: estado.login,
+          cpfUsuario: estado.cpfUsuario,
+          protegida: safeStorageService.isSecurelyAvailable(),
+        },
+      };
     } catch (erro: unknown) {
       return { success: false, error: erro instanceof Error ? erro.message : 'Não foi possível consultar o estado das credenciais.' };
-    }
-  });
-  ipcMain.handle('gdl:obter-credenciais', async (event, ambiente: unknown) => {
-    try {
-      authSessaoService.exigir(event.sender.id);
-      if (ambiente !== 'producao' && ambiente !== 'homologacao') throw new Error('Ambiente GDL inválido.');
-      const credenciais = await configuracaoService.obterCredenciaisGdl(ambiente);
-      return { success: true, data: credenciais ? { login: credenciais.login, senha: credenciais.senha, cpfUsuario: credenciais.cpfUsuario } : null };
-    } catch (erro: unknown) {
-      return { success: false, error: erro instanceof Error && erro.message === 'Ambiente GDL inválido.' ? erro.message : 'Não foi possível ler as credenciais salvas. Informe-as novamente e salve.' };
     }
   });
   ipcMain.handle('gdl:salvar-credenciais', async (event, ambiente: unknown, credenciais: unknown) => {
@@ -147,9 +147,10 @@ export const registerGdlHandlers = (): void => {
       const entrada = credenciais as Record<string, unknown>;
       if (typeof entrada.login !== 'string' || typeof entrada.senha !== 'string' || typeof entrada.cpfUsuario !== 'string') throw new Error('Credenciais GDL inválidas.');
       const login = sanitizeInput(entrada.login).trim();
-      const senha = entrada.senha.trim();
       const cpfUsuario = entrada.cpfUsuario.replace(/\D/g, '');
-      if (!login || !senha || !validarCpf(cpfUsuario)) throw new Error('Credenciais GDL inválidas.');
+      if (!login || !validarCpf(cpfUsuario)) throw new Error('Credenciais GDL inválidas.');
+      const senha = await configuracaoService.resolverSenhaGdl(ambiente, login, entrada.senha.trim());
+      if (!senha) throw new Error('Informe a senha do GDL.');
       await configuracaoService.salvarCredenciaisGdl(ambiente, { login, senha, cpfUsuario });
       return { success: true };
     } catch (erro: unknown) {
@@ -349,6 +350,40 @@ export const registerGdlHandlers = (): void => {
     }
   });
 
+  ipcMain.handle('gdl:preparar-bloco-condicional', async (event, laudoId: unknown, origem: unknown, consultaConfirmada: unknown) => {
+    try {
+      vigiarConsultaGdl(event.sender);
+      authSessaoService.exigir(event.sender.id);
+      if (typeof origem !== 'string' || !origem || origem.length > 1024 || (consultaConfirmada !== null && typeof consultaConfirmada !== 'string')) throw new Error('Bloco inválido.');
+      const rep = await resolverRepDoLaudo(laudoId);
+      let consultaId = consultaConfirmada;
+      if (consultaId === null) {
+        const identificacao = await identificarRepGdl(event.sender.id, rep.numero, rep.ano);
+        if (identificacao.detalhes?.estado === 'aguardando_confirmacao') return { success: true, data: { operacaoId: '', mudancas: [], avisos: identificacao.avisos, consultaDetalhes: identificacao } };
+        consultaId = identificacao.consultaId;
+      } else {
+        await completarConsultaRepGdl(event.sender.id, consultaId, true);
+      }
+      const consulta = await obterConsultaRepConcluida(event.sender.id, consultaId);
+      if (consulta.numero !== rep.numero || consulta.ano !== rep.ano) throw new Error('A revisão não corresponde à REP local.');
+      const previa = await atualizacaoRepGdlService.prepararBloco(laudoId as string, origem, consulta.resultado);
+      await vincularRevisaoAtualizacaoGdl(event.sender.id, consultaId, previa.operacaoId);
+      return { success: true, data: { ...previa, avisos: [...new Set([...previa.avisos, ...consulta.avisos])] } };
+    } catch (erro: unknown) { return respostaFalhaGdl(erro, 'Falha ao consultar o GDL para o bloco.'); }
+  });
+
+  ipcMain.handle('gdl:aplicar-bloco-condicional', async (event, operacaoId: unknown) => {
+    try {
+      if (typeof operacaoId !== 'string' || !operacaoId) throw new Error('Dados de atualização inválidos.');
+      const revisao = revisoesAtualizacaoGdl.get(operacaoId);
+      if (!revisao || revisao.remetenteId !== event.sender.id || revisao.usuarioId !== authSessaoService.exigir(event.sender.id)
+        || revisao.expiraEm <= Date.now() || revisao.identidade !== await gdlService.obterIdentidadeMinhasReps()) throw new Error('A revisão expirou ou a sessão GDL mudou. Consulte novamente.');
+      await atualizacaoRepGdlService.aplicarBloco(operacaoId);
+      revisoesAtualizacaoGdl.delete(operacaoId);
+      return { success: true };
+    } catch (erro: unknown) { return respostaFalhaGdl(erro, 'Não foi possível atualizar a REP com os dados do bloco.'); }
+  });
+
   ipcMain.handle('gdl:testar-conexao', async (event, ambiente: string) => {
     try {
       const resultado = await observarConsultaGdl(event.sender.id, '', '', () => gdlService.testarConexao(ambiente || 'producao'));
@@ -383,11 +418,19 @@ export const registerGdlHandlers = (): void => {
         return { success: false, error: 'Número e ano da REP são obrigatórios.' };
       }
 
+      authSessaoService.exigir(event.sender.id);
+      const ambienteValidado = ambiente || 'producao';
+      if (ambienteValidado !== 'producao' && ambienteValidado !== 'homologacao') {
+        return { success: false, error: 'Ambiente GDL inválido.' };
+      }
+      const login = sanitizeInput(credenciais?.login || '').trim();
+      const senha = await configuracaoService.resolverSenhaGdl(ambienteValidado, login, credenciais?.senha || '');
+
       const resultado = await observarConsultaGdl(event.sender.id, sanitizeInput(numero), sanitizeInput(ano), () => gdlService.validarCredenciais(
-        ambiente || 'producao',
+        ambienteValidado,
         {
-          login: sanitizeInput(credenciais?.login || ''),
-          senha: credenciais?.senha || '',
+          login,
+          senha,
           cpfUsuario: sanitizeInput(credenciais?.cpfUsuario || ''),
         },
         sanitizeInput(numero),

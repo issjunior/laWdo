@@ -80,6 +80,7 @@ export interface ApiGoogleDrive {
   cancelarConexao: () => Promise<RespostaGoogleDrive>;
   desconectar: () => Promise<RespostaGoogleDrive<{ revogacaoRemota: boolean }>>;
   abrirPasta: () => Promise<RespostaGoogleDrive>;
+  abrirPastaCopia: (copiaId: string, revisao: string) => Promise<RespostaGoogleDrive>;
   definirEnvioAutomatico: (ativo: boolean) => Promise<RespostaGoogleDrive<EstadoGoogleDrive>>;
   listarCopias: () => Promise<RespostaGoogleDrive<CopiaGoogleDrive[]>>;
   listarLaudosConcluidos: () => Promise<RespostaGoogleDrive<LaudoElegivelGoogleDrive[]>>;

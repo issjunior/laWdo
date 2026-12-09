@@ -1,0 +1,31 @@
+{
+  "versaoManifesto": 1,
+  "camposManifesto": [
+    "artefatos",
+    "canais",
+    "commit",
+    "dataPublicacao",
+    "notas",
+    "requerBackupCompletoImagens",
+    "versao",
+    "versaoManifesto",
+    "versaoSchema"
+  ],
+  "camposArtefato": [
+    "arquitetura",
+    "canal",
+    "formato",
+    "hashSha256",
+    "nome",
+    "plataforma",
+    "tamanho",
+    "url"
+  ],
+  "canais": ["experimental", "stable"],
+  "arquiteturas": ["arm64", "x64"],
+  "formatosPorPlataforma": {
+    "linux": ["AppImage", "deb"],
+    "macos": ["dmg", "zip"],
+    "windows": ["nsis"]
+  }
+}

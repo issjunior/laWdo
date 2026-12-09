@@ -58,7 +58,7 @@ import type {
 } from '../types/dashboard.js';
 import type { ResultadoImportacaoGdl } from '../shared/types/gdl-importacao.types.js';
 import type { SnapshotMinhasRepsGdl } from '../shared/types/gdl-minhas-reps.types.js';
-import type { AplicarAtualizacaoRepGdlEntrada, PreviaAtualizacaoRepGdl, ResultadoAtualizacaoRepGdl } from '../shared/types/atualizacao-rep-gdl.types.js';
+import type { AplicarAtualizacaoRepGdlEntrada, PreviaAtualizacaoRepGdl, PreviaBlocoGdl, ResultadoAtualizacaoRepGdl } from '../shared/types/atualizacao-rep-gdl.types.js';
 import type { ListaImagensRepGdl, MiniaturaArquivoRepGdl, ProgressoListaFotosGdl, ResultadoCapturaImagensLaudoGdl } from '../shared/types/gdl-arquivos.types.js';
 import type {
   AtualizarOrdemImagemLaudoEntrada,
@@ -284,8 +284,7 @@ export interface IpcAPI {
 
   // GDL
   gdl: ApiCredenciaisGdl & {
-    obterEstadoCredenciais: (ambiente: 'producao' | 'homologacao') => Promise<RespostaGdl<{ configuradas: boolean; cpfValido: boolean }>>;
-    obterCredenciais: (ambiente: 'producao' | 'homologacao') => Promise<RespostaGdl<{ login: string; senha: string; cpfUsuario: string } | null>>;
+    obterEstadoCredenciais: (ambiente: 'producao' | 'homologacao') => Promise<RespostaGdl<{ configuradas: boolean; cpfValido: boolean; login: string; cpfUsuario: string; protegida: boolean }>>;
     salvarCredenciais: (ambiente: 'producao' | 'homologacao', credenciais: { login: string; senha: string; cpfUsuario: string }) => Promise<RespostaGdl>;
     obterEstadoConexao: () => Promise<RespostaGdl<EstadoConexaoGdl>>;
     verificarConexao: () => Promise<RespostaGdl<EstadoConexaoGdl>>;
@@ -310,6 +309,8 @@ export interface IpcAPI {
     completarAtualizacaoRep: (repId: string, consultaId: string, abrirDetalhes: boolean) => Promise<RespostaGdl<PreviaAtualizacaoRepGdl>>;
     prepararAtualizacaoRep: (repId: string) => Promise<RespostaGdl<PreviaAtualizacaoRepGdl>>;
     aplicarAtualizacaoRep: (entrada: AplicarAtualizacaoRepGdlEntrada) => Promise<RespostaGdl<ResultadoAtualizacaoRepGdl>>;
+    prepararBlocoCondicional: (laudoId: string, origem: string, consultaConfirmada: string | null) => Promise<RespostaGdl<PreviaBlocoGdl>>;
+    aplicarBlocoCondicional: (operacaoId: string) => Promise<RespostaGdl<void>>;
     listarImagensLaudo: (laudoId: string) => Promise<RespostaGdl<ListaImagensRepGdl>>;
     obterMiniaturasImagensLaudo: (laudoId: string, sessaoId: string, idsSelecao: string[]) => Promise<RespostaGdl<MiniaturaArquivoRepGdl[]>>;
     onProgressoImagensLaudo: (callback: (progresso: ProgressoListaFotosGdl) => void) => () => void;
@@ -380,7 +381,7 @@ export interface IpcAPI {
     sincronizarSecoes: (laudoId: string) => Promise<UserResponse>;
   };
 
-  googleDrive: Pick<ApiGoogleDrive, 'estadoRapido' | 'estado' | 'resumoCache' | 'resumo' | 'conectar' | 'cancelarConexao' | 'desconectar' | 'abrirPasta' | 'definirEnvioAutomatico' | 'listarCopias' | 'listarLaudosConcluidos' | 'enviarLaudo' | 'verificar' | 'cancelarVerificacao' | 'onProgressoVerificacao' | 'prepararVisualizacao' | 'analisarRestauracao' | 'confirmarRestauracao' | 'cancelarRestauracao' | 'moverParaLixeira'>;
+  googleDrive: Pick<ApiGoogleDrive, 'estadoRapido' | 'estado' | 'resumoCache' | 'resumo' | 'conectar' | 'cancelarConexao' | 'desconectar' | 'abrirPasta' | 'abrirPastaCopia' | 'definirEnvioAutomatico' | 'listarCopias' | 'listarLaudosConcluidos' | 'enviarLaudo' | 'verificar' | 'cancelarVerificacao' | 'onProgressoVerificacao' | 'prepararVisualizacao' | 'analisarRestauracao' | 'confirmarRestauracao' | 'cancelarRestauracao' | 'moverParaLixeira'>;
 
   // Wizard
   wizard: {
@@ -423,7 +424,7 @@ export interface IpcAPI {
 
   // IA / Integração Groq
   ia: {
-    obterEstadoCredenciais: () => Promise<UserResponse<{ groqConfigurada: boolean; geminiConfigurada: boolean }>>;
+    obterEstadoCredenciais: () => Promise<UserResponse<{ groqConfigurada: boolean; geminiConfigurada: boolean; protegida: boolean }>>;
     salvarCredenciais: (credenciais: { groq?: string; gemini?: string }) => Promise<UserResponse>;
     revisarOrtografia: (textoHtml: string) => Promise<UserResponse>;
     adequarEscrita: (textoHtml: string) => Promise<UserResponse>;
@@ -651,7 +652,6 @@ const ALLOWED_CHANNELS = new Set([
   // GDL
   'gdl:excluir-credenciais',
   'gdl:obter-estado-credenciais',
-  'gdl:obter-credenciais',
   'gdl:salvar-credenciais',
   'gdl:obter-preferencia-listagem',
   'gdl:obter-estado-conexao',
@@ -675,6 +675,8 @@ const ALLOWED_CHANNELS = new Set([
   'gdl:preparar-atualizacao-rep',
   'gdl:completar-atualizacao-rep',
   'gdl:aplicar-atualizacao-rep',
+  'gdl:preparar-bloco-condicional',
+  'gdl:aplicar-bloco-condicional',
   'gdl:listar-imagens-laudo',
   'gdl:obter-miniaturas-imagens-laudo',
   'gdl:progresso-imagens-laudo',
@@ -1676,7 +1678,6 @@ contextBridge.exposeInMainWorld('ipcAPI', {
 
   gdl: {
     obterEstadoCredenciais: (ambiente: 'producao' | 'homologacao') => invocarComDiagnostico('gdl:obter-estado-credenciais', ambiente),
-    obterCredenciais: (ambiente: 'producao' | 'homologacao') => invocarComDiagnostico('gdl:obter-credenciais', ambiente),
     salvarCredenciais: (ambiente: 'producao' | 'homologacao', credenciais: { login: string; senha: string; cpfUsuario: string }) => invocarComDiagnostico('gdl:salvar-credenciais', ambiente, credenciais),
     excluirCredenciais: (ambiente: 'producao' | 'homologacao'): Promise<UserResponse> => invocarComDiagnostico('gdl:excluir-credenciais', ambiente),
     obterEstadoConexao: (): Promise<UserResponse<EstadoConexaoGdl>> => invocarComDiagnostico('gdl:obter-estado-conexao'),
@@ -1745,6 +1746,8 @@ contextBridge.exposeInMainWorld('ipcAPI', {
       if (!entrada || typeof entrada.operacaoId !== 'string' || !Array.isArray(entrada.diferencasSelecionadas)) throw new Error('Dados de atualização inválidos');
       return invocarComDiagnostico('gdl:aplicar-atualizacao-rep', entrada);
     },
+    prepararBlocoCondicional: (laudoId: string, origem: string, consultaConfirmada: string | null): Promise<UserResponse<PreviaBlocoGdl>> => invocarComDiagnostico('gdl:preparar-bloco-condicional', laudoId, origem, consultaConfirmada),
+    aplicarBlocoCondicional: (operacaoId: string): Promise<UserResponse<void>> => invocarComDiagnostico('gdl:aplicar-bloco-condicional', operacaoId),
     listarImagensLaudo: (laudoId: string) => {
       if (typeof laudoId !== 'string' || !laudoId.trim()) throw new Error('Laudo inválido');
       return invocarComDiagnostico('gdl:listar-imagens-laudo', laudoId);
@@ -1864,6 +1867,7 @@ contextBridge.exposeInMainWorld('ipcAPI', {
     cancelarConexao: () => invocarComDiagnostico('google-drive:cancelar-conexao'),
     desconectar: () => invocarComDiagnostico('google-drive:desconectar'),
     abrirPasta: () => invocarComDiagnostico('google-drive:abrir-pasta'),
+    abrirPastaCopia: (copiaId: string, revisao: string) => invocarComDiagnostico('google-drive:abrir-pasta-copia', copiaId, revisao),
     definirEnvioAutomatico: (ativo: boolean) => invocarComDiagnostico('google-drive:definir-envio-automatico', ativo),
     listarCopias: () => invocarComDiagnostico('google-drive:listar-copias'),
       listarLaudosConcluidos: () => invocarComDiagnostico('google-drive:listar-laudos-concluidos'),

@@ -9,6 +9,8 @@ export interface DesafioProxyRede {
 export interface EstadoProxyRede {
   credenciaisConfiguradas: boolean;
   credenciaisRecusadas: boolean;
+  usuario?: string;
+  protegida: boolean;
   ultimoDesafio?: DesafioProxyRede;
 }
 

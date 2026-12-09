@@ -42,6 +42,20 @@ export interface AplicarAtualizacaoRepGdlEntrada {
   reabrirLaudo: boolean
 }
 
+export interface MudancaBlocoGdl {
+  rotulo: string
+  valorLocal: string
+  valorGdl: string
+}
+
+export interface PreviaBlocoGdl {
+  /** Presente quando o GDL exige confirmação antes de abrir os detalhes. */
+  consultaDetalhes?: ConsultaIdentificacaoRepGdl
+  operacaoId: string
+  mudancas: MudancaBlocoGdl[]
+  avisos: string[]
+}
+
 export interface ResultadoAtualizacaoRepGdl {
   camposAtualizados: number
   pecasAtualizadas: number

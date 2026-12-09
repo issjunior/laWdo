@@ -506,13 +506,18 @@ class LaudoService extends BaseService<LaudoRow> {
     if (!rep) throw new Error('REP local não encontrada.');
     const dados: unknown = rep.campos_especificos ? JSON.parse(rep.campos_especificos) : {};
     if (!dados || typeof dados !== 'object' || Array.isArray(dados)) throw new Error('Dados da REP inválidos.');
-    const especificos = dados as Record<string, unknown>;
+    const bloco = await this.montarBlocoCondicional(laudo, origem, dados as Record<string, unknown>);
+    if (bloco === null) throw new Error('Não foi possível identificar um único bloco no modelo atual.');
+    return bloco;
+  }
+
+  /** Bloco do modelo montado com os dados informados; null quando não há um único correspondente. */
+  async montarBlocoCondicional(laudo: LaudoRow, origem: string, especificos: Record<string, unknown>): Promise<string | null> {
     const secoes = filtrarSecoesAtivas(await obterSecoesDoLaudo(laudo), especificos);
     const expansoes = expandirSecoesRepetiveis(secoes, especificos);
     const base = parseDocument(buildHtml(secoes, expansoes, especificos, true));
     const blocos = DomUtils.findAll(no => no.name === 'div' && no.attribs['data-cond-origem'] === origem, base.children);
-    if (blocos.length !== 1) throw new Error('Não foi possível identificar um único bloco no modelo atual.');
-    return DomUtils.getOuterHTML(blocos[0]);
+    return blocos.length === 1 ? DomUtils.getOuterHTML(blocos[0]) : null;
   }
 
   async sincronizarSecoesCondicionais(

@@ -21,6 +21,8 @@ A atualização de REP já persistida usa `atualizacao-rep-gdl.service.ts`, sem 
 
 Laudo concluído ou entregue exige confirmação de reabertura; a atualização, auditoria e sincronização de seções ocorrem na mesma transação local. Nenhum dado é enviado ao GDL. Ao concluir, o diálogo fecha e a página recarrega.
 
+Há também a atualização parcial pelo botão **Restaurar dados da REP** de um bloco condicional do laudo: grava somente os dados que alteram o bloco, sem revisão por campo, sem reabrir o laudo nem reconciliar o HTML salvo, e recusa laudo concluído ou entregue. Ver [Blocos condicionais](../03%20laudo/bloco_condicional.md#origem-determinística-e-restauração).
+
 ## Verificação e limites
 
 Os testes de B-602 cobrem serialização, persistência e peças manuais. `rep-b602-persistencia.integration.test.ts` cobre CRUD com SQLite temporário e laudo mockado. `atualizacao-rep-gdl.service.test.ts` protege atualização seletiva, correlação e reabertura; `atualizar-rep-gdl-dialog.component.test.tsx` protege revisão visual e fechamento. A reconciliação de laudo com SQLite e HTML reais permanece sem teste de integração dedicado.

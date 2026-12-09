@@ -306,7 +306,9 @@
         "src/main/services/rep.service.ts",
         "src/renderer/lib/filtros-listas-laudos-reps.ts",
         "src/__tests__/renderer/filtros-listas-laudos-reps.test.ts",
-        "src/__tests__/main/status-rep-laudo.integration.test.ts"
+        "src/__tests__/main/status-rep-laudo.integration.test.ts",
+        "src/main/services/atualizacao-bloco-gdl.service.ts",
+        "src/main/services/atualizacao-rep-gdl.service.ts"
       ]
     },
     {
@@ -329,7 +331,6 @@
       "globsCodigo": [
         "src/renderer/components/rep/exam-fields/b602.tsx",
         "src/renderer/components/rep/exam-fields/index.ts",
-        "src/renderer/components/rep/exam-fields/placeholders.ts",
         "src/renderer/pages/REPsPage.tsx",
         "src/main/services/placeholder.service.ts",
         "src/renderer/components/rep/exam-fields/pecas-b602.tsx",
@@ -414,6 +415,8 @@
         "src/main/services/pdf-tabelas.ts",
         "src/main/services/pdf-layout.ts",
         "src/main/services/pdf-prontidao.service.ts",
+        "src/main/services/pdf-paginacao.ts",
+        "src/__tests__/main/pdf-paginacao.test.ts",
         "src/shared/utils/tabelas-balistica-layout.ts",
         "src/renderer/lib/tabelas-balistica-layout.ts",
         "src/__tests__/main/templates-figuras-padrao.test.ts",
@@ -466,7 +469,10 @@
       "globsCodigo": [
         "src/main/services/secao-builder.service.ts",
         "src/main/services/laudo.service.ts",
-        "src/renderer/pages/TemplatesPage.tsx"
+        "src/renderer/pages/TemplatesPage.tsx",
+        "src/main/services/atualizacao-bloco-gdl.service.ts",
+        "src/main/services/atualizacao-rep-gdl.service.ts",
+        "src/renderer/lib/adaptadores-conteudo-laudo.ts"
       ]
     },
     {
@@ -492,7 +498,8 @@
         "src/renderer/lib/filtros-listas-laudos-reps.ts",
         "src/__tests__/main/status-rep-laudo.integration.test.ts",
         "src/renderer/lib/pendencias-conclusao-laudo.ts",
-        "src/__tests__/renderer/pendencias-conclusao-laudo.test.ts"
+        "src/__tests__/renderer/pendencias-conclusao-laudo.test.ts",
+        "src/main/services/atualizacao-rep-gdl.service.ts"
       ]
     },
     {
@@ -534,9 +541,13 @@
         "src/main/services/pdf-tabelas.ts",
         "src/main/services/pdf-layout.ts",
         "src/main/services/pdf-prontidao.service.ts",
+        "src/main/services/pdf-paginacao.ts",
+        "src/__tests__/main/pdf-paginacao.test.ts",
         "src/shared/utils/tabelas-balistica-layout.ts",
         "src/renderer/lib/tabelas-balistica-layout.ts",
-        "src/__tests__/main/templates-figuras-padrao.test.ts"
+        "src/__tests__/main/templates-figuras-padrao.test.ts",
+        "src/renderer/lib/pdf-header.ts",
+        "src/renderer/lib/apresentacao-laudo.ts"
       ]
     },
     {
@@ -602,10 +613,10 @@
         "src/renderer/pages/TemplatesPage.tsx",
         "src/shared/utils/campo-reservado.ts",
         "src/renderer/lib/apresentacao-placeholders.ts",
-        "src/renderer/lib/placeholder-pendente.ts",
         "src/renderer/lib/exportacao-placeholders.ts",
         "src/shared/utils/b601-descricao-agrupada.ts",
-        "src/renderer/lib/b601-campos-projetil.ts"
+        "src/renderer/lib/b601-campos-projetil.ts",
+        "src/shared/placeholders/pendente.ts"
       ]
     },
     {
@@ -741,7 +752,9 @@
         "src/__tests__/main/gdl-reps-mesmo-caso*.test.ts",
         "src/__tests__/main/gdl.service.test.ts",
         "src/__tests__/renderer/gdl-imagens-rep-modal.component.test.tsx",
-        "src/renderer/components/rep/AtualizarRepGdlDialog.tsx"
+        "src/renderer/components/rep/AtualizarRepGdlDialog.tsx",
+        "src/main/services/atualizacao-bloco-gdl.service.ts",
+        "src/main/services/atualizacao-rep-gdl.service.ts"
       ]
     },
     {
@@ -836,7 +849,9 @@
         ".github/workflows/promover-release.yml",
         "scripts/release/manifesto.mjs",
         "scripts/release/gerar-feed.mjs",
-        "build/installer.nsh"
+        "build/installer.nsh",
+        "src/renderer/components/atualizacao/**",
+        "src/shared/contato.ts"
       ]
     },
     {
@@ -1208,7 +1223,8 @@
         "src/main/services/proxy-rede.service.ts",
         "src/renderer/components/rede/**",
         "src/renderer/pages/ProxyRedePage.tsx",
-        "src/shared/types/rede.types.ts"
+        "src/shared/types/rede.types.ts",
+        "src/main/ipc/handlers/rede.handlers.ts"
       ]
     },
     {

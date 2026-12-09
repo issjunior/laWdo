@@ -1,6 +1,7 @@
 import { BrowserWindow, ClipboardItem, clipboard, ipcMain } from 'electron';
 import { logDebug, logError } from '../../utils/logger.js';
 import { configuracaoService } from '../../services/configuracao.service.js';
+import { safeStorageService } from '../../services/safe-storage.service.js';
 import { authSessaoService } from '../../services/auth-sessao.service.js';
 import { ErroExecucaoIa, iaExecucaoService } from '../../services/ia-execucao.service.js';
 import { carregarDimensoesJanela, observarDimensoesJanela } from '../../utils/dimensoes-janela.js';
@@ -178,7 +179,10 @@ export const registerIAHandlers = (opcoes: IaHandlerOptions): void => {
         configuracaoService.obter('api_key_groq'),
         configuracaoService.obter('api_key_gemini'),
       ]);
-      return { success: true, data: { groqConfigurada: Boolean(groq), geminiConfigurada: Boolean(gemini) } };
+      return {
+        success: true,
+        data: { groqConfigurada: Boolean(groq), geminiConfigurada: Boolean(gemini), protegida: safeStorageService.isSecurelyAvailable() },
+      };
     } catch (erro: unknown) {
       return { success: false, error: erro instanceof Error ? erro.message : 'Não foi possível consultar o estado das chaves de IA.' };
     }
@@ -483,6 +487,7 @@ export const registerIAHandlers = (opcoes: IaHandlerOptions): void => {
 
   ipcMain.handle('ia:testar-conexao', async (event, solicitacao: unknown) => {
     try {
+      authSessaoService.exigir(event.sender.id);
       if (!solicitacaoTesteConexaoIaValida(solicitacao)) return { success: false, error: 'ENTRADA_INVALIDA' };
       if (!registrarOperacao(event, solicitacao.operationId)) return { success: false, error: 'OPERACAO_EM_ANDAMENTO' };
       try {

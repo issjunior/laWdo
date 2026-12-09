@@ -58,7 +58,11 @@ src/__tests__/main/backup-arquivo.service.test.ts cobre sigilo do payload, senha
 
 ## Preferências GDL e projéteis personalizados
 
-O backup de Configuração inclui `gdl_homologacao_habilitada` na lista explícita de chaves portáteis. Não inclui `gdl_listagem_reps_habilitada` nem a tabela `projeteis_personalizados`; importar apenas configurações não ativa a listagem e não transfere cadastros de projéteis. O backup Completo incorpora essas informações pelo snapshot do banco, sujeito à exigência de schema exatamente igual na prévia e restauração. A migration v39 recria a tabela de projéteis vazia; a restauração exige igualdade com `CURRENT_SCHEMA_VERSION` do aplicativo de destino (atualmente 48), não apenas compatibilidade com a tabela de projéteis. Backups completos de schema anterior, inclusive 43/44, não passam diretamente pela prévia no aplicativo de schema 48; a existência de migrations na inicialização normal não torna a restauração permissiva.
+O backup de Configuração inclui `gdl_homologacao_habilitada` na lista explícita de chaves portáteis. Não inclui `gdl_listagem_reps_habilitada` nem a tabela `projeteis_personalizados`; importar apenas configurações não ativa a listagem e não transfere cadastros de projéteis. O backup Completo incorpora essas informações pelo snapshot do banco, sujeito à exigência de schema exatamente igual na prévia e restauração. A migration v39 recria a tabela de projéteis vazia; a restauração exige igualdade com `CURRENT_SCHEMA_VERSION` do aplicativo de destino (atualmente 53), não apenas compatibilidade com a tabela de projéteis. Backups completos de schema anterior não passam diretamente pela prévia; a existência de migrations na inicialização normal não torna a restauração permissiva.
+
+## Placeholders na restauração de Configuração
+
+`restaurarConfig()` executa `normalizarPersistenciaPlaceholders()` na mesma transação, porque backups antigos trazem cópias de placeholders de sistema que o banco não guarda. As regras estão em [Registro central de placeholders](../05%20placeholder/registro_central.md).
 
 ## Compatibilidade da seleção de imagens
 
