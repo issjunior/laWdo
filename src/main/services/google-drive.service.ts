@@ -1484,6 +1484,34 @@ class GoogleDriveService {
     const pacote = await lerBkpLaudo(arquivo, path.join(diretorio, 'conteudo'));
     return { pacote, hashCifrado, revisao: copia.revisao };
   }
+
+  async abrirPastaDaCopia(usuarioId: string, copiaId: string, revisaoEsperada: string): Promise<void> {
+    if (!/^[\w-]+$/.test(copiaId)) throw new ErroGoogleDrive('verificar_pacote', 'Cópia inválida.', 'copia_invalida');
+    const raizId = await this.obterRaiz(usuarioId);
+    const copia = await this.obterArquivoDrive(usuarioId, copiaId);
+    if (!copia || copia.appProperties?.lawdoBackup !== '1' || copia.appProperties.lawdoRaizId !== raizId) {
+      throw new ErroGoogleDrive('verificar_pacote', 'A cópia não pertence mais à pasta do laWdo.', 'copia_fora_da_raiz');
+    }
+    if ((copia.appProperties.lawdoHash ?? copia.version ?? '') !== revisaoEsperada) {
+      throw new ErroGoogleDrive('verificar_pacote', 'A cópia foi alterada desde a última consulta. Atualize a lista antes de continuar.', 'revisao_alterada');
+    }
+    const pastaInvalida = () => new ErroGoogleDrive('verificar_pacote', 'A pasta exclusiva desta cópia não pôde ser confirmada.', 'pasta_copia_invalida');
+    const obterPasta = async (filho: ArquivoDrive): Promise<ArquivoDrive> => {
+      if (filho.parents?.length !== 1) throw pastaInvalida();
+      const pasta = await this.obterArquivoDrive(usuarioId, filho.parents[0]!);
+      if (pasta?.mimeType !== MIME_PASTA || pasta.appProperties?.lawdoPasta !== '1' || pasta.appProperties.lawdoRaizId !== raizId) throw pastaInvalida();
+      return pasta;
+    };
+    const pastaRep = await obterPasta(copia);
+    const pastaMes = await obterPasta(pastaRep);
+    const pastaAno = await obterPasta(pastaMes);
+    if (pastaAno.parents?.length !== 1 || pastaAno.parents[0] !== raizId) throw pastaInvalida();
+    try {
+      await shell.openExternal(`https://drive.google.com/drive/u/0/folders/${encodeURIComponent(pastaRep.id)}`);
+    } catch {
+      throw new ErroGoogleDrive('localizar_raiz_drive', 'Não foi possível abrir a pasta do laudo no navegador.', 'abrir_navegador');
+    }
+  }
 }
 
 export const googleDriveService = new GoogleDriveService();

@@ -381,7 +381,7 @@ export interface IpcAPI {
     sincronizarSecoes: (laudoId: string) => Promise<UserResponse>;
   };
 
-  googleDrive: Pick<ApiGoogleDrive, 'estadoRapido' | 'estado' | 'resumoCache' | 'resumo' | 'conectar' | 'cancelarConexao' | 'desconectar' | 'abrirPasta' | 'definirEnvioAutomatico' | 'listarCopias' | 'listarLaudosConcluidos' | 'enviarLaudo' | 'verificar' | 'cancelarVerificacao' | 'onProgressoVerificacao' | 'prepararVisualizacao' | 'analisarRestauracao' | 'confirmarRestauracao' | 'cancelarRestauracao' | 'moverParaLixeira'>;
+  googleDrive: Pick<ApiGoogleDrive, 'estadoRapido' | 'estado' | 'resumoCache' | 'resumo' | 'conectar' | 'cancelarConexao' | 'desconectar' | 'abrirPasta' | 'abrirPastaCopia' | 'definirEnvioAutomatico' | 'listarCopias' | 'listarLaudosConcluidos' | 'enviarLaudo' | 'verificar' | 'cancelarVerificacao' | 'onProgressoVerificacao' | 'prepararVisualizacao' | 'analisarRestauracao' | 'confirmarRestauracao' | 'cancelarRestauracao' | 'moverParaLixeira'>;
 
   // Wizard
   wizard: {
@@ -1867,6 +1867,7 @@ contextBridge.exposeInMainWorld('ipcAPI', {
     cancelarConexao: () => invocarComDiagnostico('google-drive:cancelar-conexao'),
     desconectar: () => invocarComDiagnostico('google-drive:desconectar'),
     abrirPasta: () => invocarComDiagnostico('google-drive:abrir-pasta'),
+    abrirPastaCopia: (copiaId: string, revisao: string) => invocarComDiagnostico('google-drive:abrir-pasta-copia', copiaId, revisao),
     definirEnvioAutomatico: (ativo: boolean) => invocarComDiagnostico('google-drive:definir-envio-automatico', ativo),
     listarCopias: () => invocarComDiagnostico('google-drive:listar-copias'),
       listarLaudosConcluidos: () => invocarComDiagnostico('google-drive:listar-laudos-concluidos'),

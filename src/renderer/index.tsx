@@ -146,7 +146,7 @@ interface IpcAPIRendererLegada {
     removerCredenciaisProxy: () => Promise<{ success: boolean; data?: unknown; error?: string }>;
     onAutenticacaoNecessaria: (callback: (aviso: import('../shared/types/rede.types.js').AvisoProxyRede) => void) => () => void;
   };
-    googleDrive: Pick<import('../shared/types/google-drive.types.js').ApiGoogleDrive, 'estadoRapido' | 'estado' | 'resumoCache' | 'resumo' | 'conectar' | 'cancelarConexao' | 'desconectar' | 'abrirPasta' | 'definirEnvioAutomatico' | 'listarCopias' | 'listarLaudosConcluidos' | 'enviarLaudo' | 'verificar' | 'cancelarVerificacao' | 'onProgressoVerificacao' | 'prepararVisualizacao' | 'analisarRestauracao' | 'confirmarRestauracao' | 'cancelarRestauracao' | 'moverParaLixeira'>;
+    googleDrive: Pick<import('../shared/types/google-drive.types.js').ApiGoogleDrive, 'estadoRapido' | 'estado' | 'resumoCache' | 'resumo' | 'conectar' | 'cancelarConexao' | 'desconectar' | 'abrirPasta' | 'abrirPastaCopia' | 'definirEnvioAutomatico' | 'listarCopias' | 'listarLaudosConcluidos' | 'enviarLaudo' | 'verificar' | 'cancelarVerificacao' | 'onProgressoVerificacao' | 'prepararVisualizacao' | 'analisarRestauracao' | 'confirmarRestauracao' | 'cancelarRestauracao' | 'moverParaLixeira'>;
   gdl: IpcGrupoLegado & ApiCredenciaisGdl & {
     prepararBlocoCondicional: (laudoId: string, origem: string, consultaConfirmada: string | null) => Promise<{ success: boolean; data?: import('@shared/types/atualizacao-rep-gdl.types').PreviaBlocoGdl; error?: string }>;
     aplicarBlocoCondicional: (operacaoId: string) => Promise<{ success: boolean; error?: string }>;
