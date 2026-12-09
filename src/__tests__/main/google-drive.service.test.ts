@@ -168,6 +168,45 @@ describe('GoogleDriveService', () => {
     expect(shell.openExternal).toHaveBeenCalledWith('https://drive.google.com/drive/u/0/folders/pasta%20do%20laWdo');
   });
 
+  describe('abrirPastaDaCopia', () => {
+    const pasta = (id: string, pai: string, extras: Partial<ArquivoDrive> = {}): ArquivoDrive => ({ id, name: id, mimeType: 'application/vnd.google-apps.folder', parents: [pai], appProperties: { lawdoPasta: '1', lawdoRaizId: 'raiz' }, ...extras });
+    const copia: ArquivoDrive = { id: 'copia', name: '109.026-26.laWdo', version: 'v1', parents: ['rep'], appProperties: { lawdoBackup: '1', lawdoRaizId: 'raiz', lawdoHash: 'hash' } };
+    const preparar = (arquivos: Record<string, ArquivoDrive | null>) => Object.assign(servico, {
+      obterRaiz: vi.fn(async () => 'raiz'),
+      obterArquivoDrive: vi.fn(async (_usuarioId: string, arquivoId: string) => arquivos[arquivoId] ?? null),
+    });
+    const hierarquia = { copia, rep: pasta('rep', 'mes'), mes: pasta('mes', 'ano'), ano: pasta('ano', 'raiz') };
+
+    it('abre no navegador a pasta exclusiva da REP da cópia', async () => {
+      preparar(hierarquia);
+
+      await googleDriveService.abrirPastaDaCopia('usuario-1', 'copia', 'hash');
+
+      expect(shell.openExternal).toHaveBeenCalledWith('https://drive.google.com/drive/u/0/folders/rep');
+    });
+
+    it('recusa a abertura quando a revisão mudou desde a consulta', async () => {
+      preparar(hierarquia);
+
+      await expect(googleDriveService.abrirPastaDaCopia('usuario-1', 'copia', 'outra')).rejects.toMatchObject({ codigo: 'revisao_alterada' } satisfies Partial<ErroGoogleDrive>);
+      expect(shell.openExternal).not.toHaveBeenCalled();
+    });
+
+    it('recusa a abertura de cópia que não pertence à raiz do laWdo', async () => {
+      preparar({ ...hierarquia, copia: { ...copia, appProperties: { lawdoBackup: '1', lawdoRaizId: 'outra-raiz', lawdoHash: 'hash' } } });
+
+      await expect(googleDriveService.abrirPastaDaCopia('usuario-1', 'copia', 'hash')).rejects.toMatchObject({ codigo: 'copia_fora_da_raiz' } satisfies Partial<ErroGoogleDrive>);
+      expect(shell.openExternal).not.toHaveBeenCalled();
+    });
+
+    it('recusa a abertura quando a hierarquia de pastas foi alterada', async () => {
+      preparar({ ...hierarquia, ano: pasta('ano', 'outro-lugar') });
+
+      await expect(googleDriveService.abrirPastaDaCopia('usuario-1', 'copia', 'hash')).rejects.toMatchObject({ codigo: 'pasta_copia_invalida' } satisfies Partial<ErroGoogleDrive>);
+      expect(shell.openExternal).not.toHaveBeenCalled();
+    });
+  });
+
   it('retorna o resumo em cache mesmo vencido para a tela exibir antes da atualização remota', async () => {
     Object.assign(servico, {
       estadoRapido: vi.fn(async () => ({ conectado: true, email: 'perito@policiacientifica.pr.gov.br', envioAutomatico: false, pendencias: 0 })),

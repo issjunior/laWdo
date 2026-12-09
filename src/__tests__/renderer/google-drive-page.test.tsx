@@ -11,6 +11,7 @@ const listarLaudosConcluidos = vi.fn();
 const analisarRestauracao = vi.fn();
 const confirmarRestauracao = vi.fn();
 const conectar = vi.fn();
+const abrirPastaCopia = vi.fn();
 const cancelarConexao = vi.fn();
 const onProgressoVerificacao = vi.fn(() => () => undefined);
 const ipcApiOriginal = window.ipcAPI;
@@ -28,6 +29,7 @@ beforeEach(() => {
   analisarRestauracao.mockReset();
   confirmarRestauracao.mockReset();
   conectar.mockReset().mockImplementation(() => new Promise(() => undefined));
+  abrirPastaCopia.mockReset().mockResolvedValue({ success: true });
   cancelarConexao.mockReset().mockResolvedValue({ success: true });
   onProgressoVerificacao.mockClear();
   window.ipcAPI = {
@@ -42,6 +44,7 @@ beforeEach(() => {
       confirmarRestauracao,
       onProgressoVerificacao,
       conectar,
+      abrirPastaCopia,
       cancelarConexao,
     },
   };
@@ -113,6 +116,32 @@ describe('GoogleDrivePage', () => {
     expect(screen.getAllByText('1,5 MB')).toHaveLength(2);
     expect(screen.getByRole('button', { name: 'Ver lista do status' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Abrir no editor' })).toBeInTheDocument();
+  });
+
+  it('abre a pasta da cópia no Drive com o identificador e a revisão da linha', async () => {
+    const copia = { id: 'copia-1', laudoId: 'laudo-1', numeroRep: '123', nome: 'copia.laWdo', tamanho: 1, modificadaEm: '2026-11-24T12:00:00.000Z', revisao: 'r1' };
+    estadoRapido.mockResolvedValue({ success: true, data: estadoConectado });
+    resumo.mockResolvedValue({ success: true, data: { estado: estadoConectado, copias: [copia], origem: 'drive' } });
+    render(<MemoryRouter><TooltipProvider><GoogleDrivePage /></TooltipProvider></MemoryRouter>);
+
+    const botao = await screen.findByRole('button', { name: 'Abrir no Drive' });
+    await act(async () => { fireEvent.click(botao); });
+
+    expect(abrirPastaCopia).toHaveBeenCalledWith('copia-1', 'r1');
+  });
+
+  it('informa a falha ao abrir a pasta da cópia sem interromper a página', async () => {
+    const copia = { id: 'copia-1', laudoId: 'laudo-1', numeroRep: '123', nome: 'copia.laWdo', tamanho: 1, modificadaEm: '2026-11-24T12:00:00.000Z', revisao: 'r1' };
+    estadoRapido.mockResolvedValue({ success: true, data: estadoConectado });
+    resumo.mockResolvedValue({ success: true, data: { estado: estadoConectado, copias: [copia], origem: 'drive' } });
+    abrirPastaCopia.mockResolvedValue({ success: false, error: 'A cópia foi alterada desde a última consulta.' });
+    render(<MemoryRouter><TooltipProvider><GoogleDrivePage /></TooltipProvider></MemoryRouter>);
+
+    const botao = await screen.findByRole('button', { name: 'Abrir no Drive' });
+    await act(async () => { fireEvent.click(botao); });
+
+    expect(abrirPastaCopia).toHaveBeenCalledOnce();
+    expect(screen.getByText('copia.laWdo')).toBeInTheDocument();
   });
 
   it('permite cancelar a autorização e ignora a resposta da tentativa cancelada', async () => {
