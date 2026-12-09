@@ -2,7 +2,7 @@
 
 Ferramenta de desenvolvimento para reproduzir gargalos no Electron real. A carga gráfica não integra o CI nem aprova ou bloqueia releases. Somente os testes unitários rápidos da ferramenta integram o CI, por `npm run test:carga:unitarios`; os comandos usuais de desenvolvimento e build não iniciam a suíte. Requer Windows, Node/npm nas versões do projeto e uma sessão gráfica disponível.
 
-O smoke E2E automatizado não é teste de carga: `npm run test:e2e:smoke` prepara um perfil temporário, abre o Electron compilado, autentica um perito fictício, cria uma REP e um laudo a partir de template, salva conteúdo marcado e confirma a persistência após reabrir o fluxo. Ele roda no Windows no workflow manual `e2e-smoke.yml` e como gate da preparação de release. Não mede latência, throughput, CPU ou memória e não substitui os cenários desta spec.
+O smoke E2E automatizado não é teste de carga: `npm run test:e2e:smoke` prepara um perfil temporário, abre o Electron compilado, autentica um perito fictício, cria uma REP e um laudo a partir de template, salva conteúdo marcado e confirma a persistência após reabrir o fluxo. Confirma ainda que sair de um laudo sem edição não exibe o aviso de alterações não salvas e que uma edição real o exibe; essa edição é então descartada por **Sair sem salvar**, pois o app não fecha com alteração pendente. Ele roda no Windows no workflow manual `e2e-smoke.yml` e como gate da preparação de release. Não mede latência, throughput, CPU ou memória e não substitui os cenários desta spec.
 
 O laWdo é de uso individual: a suíte simula um único usuário, em uma instância de teste por vez, com ações sequenciais. A carga vem do tamanho dos documentos, das edições repetidas e dos processamentos internos encadeados. Os vários processos do Electron pertencem à mesma instância.
 
@@ -43,7 +43,7 @@ O cenário de células faz três edições consecutivas na mesma célula, posici
 
 Cada execução usa `tmp/teste-carga/execucao-*/`, com marcador de isolamento, banco, caches, imagens e configurações próprios. A inicialização recusa caminhos externos, marcadores inválidos e aplicativo empacotado quando o modo de carga é solicitado. Cada repetição começa com uma cópia nova da massa base. Os dados fictícios e evidências são preservados para investigação; a suíte não remove bancos do usuário.
 
-O smoke E2E usa outro diretório isolado, `tmp/teste-carga/e2e-smoke-*/`, e não compartilha banco, sessão ou evidências com uma execução de carga. Em falha, preserva relatório e diagnóstico no diretório; os workflows o enviam como artefato. O perfil é criado por `scripts/e2e/preparar-smoke.mjs`, e `scripts/e2e/executar-smoke.mjs` inicia apenas os processos Electron que criou e os encerra no `finally`.
+O smoke E2E usa outro diretório isolado, `tmp/teste-carga/e2e-smoke-*/`, e não compartilha banco, sessão ou evidências com uma execução de carga. Em falha, preserva relatório e diagnóstico no diretório; os workflows o enviam como artefato. O perfil é criado por `scripts/e2e/preparar-smoke.mjs`, e `scripts/e2e/executar-smoke.mjs` inicia apenas os processos Electron que criou e os encerra no `finally`. Cada encerramento tem limite de 30 s: se o app não fechar, o processo é forçado a terminar e a tentativa falha.
 
 Na raiz da execução:
 
