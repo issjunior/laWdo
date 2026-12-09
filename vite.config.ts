@@ -24,6 +24,14 @@ export default defineConfig({
           if (/node_modules\/(react|react-dom|react-router-dom)\//.test(id)) {
             return 'vendor-react';
           }
+
+          if (/node_modules\/(zod|@hookform|react-hook-form)\//.test(id)) {
+            return 'vendor-formularios';
+          }
+
+          if (id.includes('node_modules/fabric')) {
+            return 'vendor-fabric';
+          }
         },
       },
     },
