@@ -20,6 +20,18 @@
 - [ ] Auditoria `/spec` executada, com specs aprovadas e registradas
 - [ ] Não se aplica. Justificativa:
 
+## Notas de release
+
+<!-- Texto para o usuário final; alimenta as notas automáticas do release. Remova o que não se aplica. -->
+
+Alterações:
+-
+
+Correções:
+-
+
+<!-- Sem mudança visível ao usuário: apague os itens acima e escreva "Sem impacto para o usuário". -->
+
 ## Pontos de atenção
 
 <!-- Marque somente o que se aplica; remova o restante. -->

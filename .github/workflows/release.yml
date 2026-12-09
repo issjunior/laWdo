@@ -4,11 +4,11 @@ on:
   workflow_dispatch:
     inputs:
       notas_atualizacao:
-        description: "Notas finais em linha única: use \\n para quebrar linhas, '- ' para itens e 'Correções:' para separar as correções. Deixe vazio se usar o Gist."
+        description: "Opcional. Vazio (e sem Gist): notas geradas dos PRs integrados desde a última release. Preenchido, substitui o automático: linha única, \\n para quebrar linhas, '- ' para itens e 'Correções:' para separar as correções."
         required: false
         type: string
       url_notas_gist:
-        description: Link do Gist com as notas em markdown (alternativa ao campo de texto; o Gist é apagado após a release)
+        description: Opcional. Link do Gist com as notas em markdown; substitui o texto automático (alternativa ao campo de texto; o Gist é apagado após a release)
         required: false
         type: string
       incluir_windows:

@@ -104,7 +104,7 @@ As atualizações de versão de npm e GitHub Actions pertencem ao mesmo PR mensa
 
 ### Entrada e gate inicial
 
-O workflow é manual e compartilha o grupo de concorrência `release-producao` com a promoção, sem cancelar uma execução em andamento. As entradas são resumo final da atualização, seleção de Windows/Linux/macOS, confirmação de omissões e modo `criar` ou `retomar`. A versão não é informada manualmente: o workflow a planeja a partir da última release pública e dos metadados locais.
+O workflow é manual e compartilha o grupo de concorrência `release-producao` com a promoção, sem cancelar uma execução em andamento. As entradas são as notas da atualização (opcionais, por campo de texto ou link de Gist), seleção de Windows/Linux/macOS, confirmação de omissões e modo `criar` ou `retomar`. A versão não é informada manualmente: o workflow a planeja a partir da última release pública e dos metadados locais.
 
 O gate inicial combina `validar-solicitacao.mjs`, a leitura coordenada dos metadados e `planejar-versao.mjs`. A execução é bloqueada quando:
 
@@ -112,11 +112,25 @@ O gate inicial combina `validar-solicitacao.mjs`, a leitura coordenada dos metad
 - `package.json`, `package-lock.json.version` e `package-lock.json.packages[""].version` não contêm a mesma versão SemVer estável;
 - a versão local não é igual à última publicada nem ao próximo patch esperado;
 - o modo não é reconhecido;
-- o resumo tem menos de 10 caracteres ou contém placeholder;
+- o campo de texto e o link do Gist são preenchidos juntos;
+- as notas, de qualquer origem, têm menos de 10 caracteres, contêm placeholder, não têm itens em `Alterações` ou têm seções além de `Alterações` e `Correções`;
+- as notas são automáticas e nenhum PR do intervalo rende itens;
 - nenhuma plataforma foi selecionada;
 - uma plataforma foi omitida sem `CONFIRMO`.
 
 No modo `criar`, tag e release da versão devem estar ausentes. No modo `retomar`, a tag existente define o commit; antes da agregação, a release correspondente deve ser um rascunho sem assets.
+
+### Origem das notas
+
+`obter-notas.mjs` roda no job inicial e grava o texto validado, usado depois pelo manifesto e pelo corpo da release. A prévia aparece no resumo da execução.
+
+- campo `notas_atualizacao` preenchido: linha única, com `\n` para quebras e `Correções:` separando as seções;
+- `url_notas_gist` preenchido: um único arquivo `.md` de até 20 KB, em Gist do dono do repositório, apagado após a criação do rascunho quando o token permite;
+- ambos vazios: `notas-automaticas.mjs` gera as notas dos PRs integrados à `main` depois do commit da tag da última release pública (sem a tag local, depois da data de publicação), até 200 PRs, por ordem de integração e sem itens repetidos.
+
+Nas notas automáticas, cada PR contribui com os itens de `Alterações:` e `Correções:` da seção `## Notas de release` da sua descrição. Seção com `Sem impacto para o usuário` e sem itens não contribui. PR sem a seção preenchida entra em Alterações pelo título, e o resumo da execução o sinaliza. PRs de versão automática (branch `codex/release-v*` ou título `update_versao_para_*`) são ignorados, assim como PRs do Dependabot sem a seção.
+
+No modo `retomar`, o intervalo é recalculado e pode incluir PRs integrados depois da primeira tentativa; para repetir o mesmo texto, informe o campo ou o Gist.
 
 ### Planejamento e integração automática da versão
 
@@ -229,6 +243,7 @@ A geração está limitada às 100 releases retornadas por `gh release list --li
 - preservação da versão mais recente por plataforma no feed;
 - exclusão de release suspensa com preservação da versão anterior;
 - bloqueio de notas incompletas;
+- escolha da origem das notas, leitura do Gist e geração automática pelos PRs (extração da seção, filtros, fallback por título e intervalo sem itens);
 - aceitação da URL temporária do GitHub no rascunho;
 - planejamento idempotente do próximo patch e bloqueio de divergências entre `package.json` e lockfile;
 - geração das notas sem título duplicado e com tabela de instaladores por plataforma;
@@ -247,6 +262,7 @@ A própria CI executa esses testes, e o workflow de preparação dispara e conso
 | manifesto ou assinatura | scripts de release, chave pública do aplicativo, serviço de atualização e testes |
 | versão do projeto | `package.json`, os dois campos de versão do `package-lock.json`, `planejar-versao.mjs`, workflow de preparação e testes |
 | notas ou assets obrigatórios | gerador de notas, preparação, `validar-promocao.mjs` e testes de promoção |
+| origem das notas | `release.yml`, `obter-notas.mjs`, `notas-automaticas.mjs`, `.github/pull_request_template.md` e testes |
 | canal, suspensão ou seleção da versão | `promover-release.yml`, `gerar-feed.mjs`, consumidor do feed e testes |
 | retenção de instaladores | `promover-release.yml`, `reter-instaladores.mjs`, `gerar-notas-release.mjs`/`notas-release.mjs`, índices do feed e testes |
 | publicação do feed | jobs de promoção, environments `release` e `github-pages` e URL-base consumida pelo aplicativo |
