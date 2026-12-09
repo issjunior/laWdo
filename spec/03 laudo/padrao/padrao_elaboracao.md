@@ -134,4 +134,4 @@ Os três modelos ativos compartilham editor, confirmação, preparação, limpez
 
 O corretor é ferramenta do trilho e atua no editor principal e no diálogo de personalização. Abertura, configuração e consulta do dicionário não alteram o documento; aplicar uma sugestão válida é edição local com undo. O contrato específico está em [Editor](../editor_texto.md#corretor-ortográfico-local).
 
-As regras de figuras isoladas, correção do wrapper legado Local com Necropsia e anotações sobre imagens estão em [Ilustrações](../fluxo_ilustracao.md). O espaçamento de seções do PDF pertence a `pdf-secoes.ts`, compartilhado por prévia e exportação; não deve ser compensado com parágrafos vazios nos modelos.
+As regras de figuras isoladas, correção do wrapper legado Local com Necropsia e anotações sobre imagens estão em [Ilustrações](../fluxo_ilustracao.md). O espaçamento de seções do PDF pertence a `pdf-paginacao.ts`, compartilhado por prévia e exportação; não deve ser compensado com parágrafos vazios nos modelos.
