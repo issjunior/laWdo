@@ -70,8 +70,9 @@ function mensagemFalhaRede(mensagem: string, codigo: string): string {
 }
 
 interface Tokens { access_token: string; refresh_token?: string; expires_at: number; escopos?: string[] }
-interface ArquivoDrive { id: string; name: string; mimeType?: string; modifiedTime?: string; size?: string; version?: string; appProperties?: Record<string, string>; parents?: string[] }
-interface CopiaGoogleDriveLocalizada extends CopiaGoogleDrive { versaoDrive: string }
+interface ArquivoDrive { id: string; name: string; mimeType?: string; createdTime?: string; modifiedTime?: string; size?: string; version?: string; appProperties?: Record<string, string>; parents?: string[] }
+interface CopiaGoogleDriveLocalizada extends CopiaGoogleDrive { versaoDrive: string; criadaEm: string }
+interface IdentidadeLaudoDrive { laudoId: string; numeroRep: string; numeroChave: string }
 interface ControleGoogleDrive { formato: 1; chave: string }
 interface ItemFilaGoogleDrive {
   laudoId: string;
@@ -81,7 +82,7 @@ interface ItemFilaGoogleDrive {
   ultimoErro?: string;
   estado?: 'pendente' | 'aguardando_correcao';
   versaoValidacao?: number;
-  motivoEspera?: 'conteudo' | 'cota';
+  motivoEspera?: 'conteudo' | 'cota' | 'pasta';
 }
 interface RevisoesGoogleDrive { [laudoId: string]: string }
 interface VerificacoesGoogleDrive { [revisao: string]: string }
@@ -296,7 +297,7 @@ class GoogleDriveService {
           && typeof fila.tentativas === 'number' && (fila.ultimoErro === undefined || typeof fila.ultimoErro === 'string')
           && (fila.estado === undefined || fila.estado === 'pendente' || fila.estado === 'aguardando_correcao')
           && (fila.versaoValidacao === undefined || (typeof fila.versaoValidacao === 'number' && Number.isInteger(fila.versaoValidacao) && fila.versaoValidacao > 0))
-          && (fila.motivoEspera === undefined || fila.motivoEspera === 'conteudo' || fila.motivoEspera === 'cota');
+          && (fila.motivoEspera === undefined || fila.motivoEspera === 'conteudo' || fila.motivoEspera === 'cota' || fila.motivoEspera === 'pasta');
       });
     } catch {
       return [];
@@ -372,6 +373,25 @@ class GoogleDriveService {
       if (!bruto || typeof bruto !== 'object' || Array.isArray(bruto)) return {};
       return Object.fromEntries(Object.entries(bruto).filter(([, revisao]) => typeof revisao === 'string'));
     } catch { return {}; }
+  }
+
+  private async obterVersoesCopias(usuarioId: string): Promise<Record<string, string>> {
+    const valor = await configuracaoService.obter(chave('versoes_copias', usuarioId));
+    if (!valor) return {};
+    try {
+      const bruto: unknown = JSON.parse(valor);
+      if (!bruto || typeof bruto !== 'object' || Array.isArray(bruto)) return {};
+      return Object.fromEntries(Object.entries(bruto).filter(([, versao]) => typeof versao === 'string'));
+    } catch { return {}; }
+  }
+
+  // A versão do Drive muda quando o arquivo é substituído ou editado fora do laWdo; o hash em appProperties não muda.
+  private async registrarVersaoCopia(usuarioId: string, copiaId: string, versao: string): Promise<void> {
+    if (!versao) return;
+    const versoes = await this.obterVersoesCopias(usuarioId);
+    if (versoes[copiaId] === versao) return;
+    versoes[copiaId] = versao;
+    await configuracaoService.salvar(chave('versoes_copias', usuarioId), JSON.stringify(versoes), 'json', 'Versões conhecidas das cópias no Google Drive');
   }
 
   private async registrarRevisao(usuarioId: string, laudoId: string, revisao: string): Promise<void> {
@@ -742,14 +762,16 @@ class GoogleDriveService {
     return bruto as ArquivoDrive;
   }
 
-  private async listarCopiasDoLaudo(usuarioId: string, raizId: string, laudoId: string, sinal?: AbortSignal): Promise<CopiaGoogleDriveLocalizada[]> {
+  // A identidade é o número da REP: outro computador tem outro laudoId para o mesmo caso e não pode gerar uma segunda cópia.
+  private async listarCopiasDoLaudo(usuarioId: string, raizId: string, identidade: IdentidadeLaudoDrive, sinal?: AbortSignal): Promise<CopiaGoogleDriveLocalizada[]> {
+    const { laudoId, numeroRep, numeroChave } = identidade;
     const consulta = [
       'trashed = false',
       "appProperties has { key='lawdoBackup' and value='1' }",
       `appProperties has { key='lawdoRaizId' and value='${escaparConsultaDrive(raizId)}' }`,
-      `appProperties has { key='lawdoLaudoId' and value='${escaparConsultaDrive(laudoId)}' }`,
+      `(appProperties has { key='lawdoLaudoId' and value='${escaparConsultaDrive(laudoId)}' } or appProperties has { key='lawdoNumeroChave' and value='${escaparConsultaDrive(numeroChave)}' } or appProperties has { key='lawdoNumeroRep' and value='${escaparConsultaDrive(numeroRep)}' })`,
     ].join(' and ');
-    const arquivos = await this.listar(usuarioId, consulta, 'id,name,mimeType,size,modifiedTime,version,appProperties,parents', sinal);
+    const arquivos = await this.listar(usuarioId, consulta, 'id,name,mimeType,size,createdTime,modifiedTime,version,appProperties,parents', sinal);
     const cache = new Map<string, ArquivoDrive>();
     for (const arquivo of arquivos) cache.set(arquivo.id, arquivo);
     const obterPai = async (filho: ArquivoDrive): Promise<ArquivoDrive | null> => {
@@ -770,23 +792,43 @@ class GoogleDriveService {
       const pastaMes = pastaRep ? await obterPai(pastaRep) : null;
       const pastaAno = pastaMes ? await obterPai(pastaMes) : null;
       const pertenceARaiz = pastaAno?.parents?.length === 1 && pastaAno.parents[0] === raizId;
+      const mesmaIdentidade = arquivo.appProperties?.lawdoLaudoId === laudoId
+        || arquivo.appProperties?.lawdoNumeroChave === numeroChave || arquivo.appProperties?.lawdoNumeroRep === numeroRep;
       if (arquivo.appProperties?.lawdoBackup !== '1' || arquivo.appProperties.lawdoRaizId !== raizId
-        || arquivo.appProperties.lawdoLaudoId !== laudoId || !ehPastaLaWdo(pastaRep)
+        || !mesmaIdentidade || !ehPastaLaWdo(pastaRep)
         || !ehPastaLaWdo(pastaMes) || !ehPastaLaWdo(pastaAno) || !pertenceARaiz) {
-        throw new ErroGoogleDrive('verificar_pacote', 'A pasta exclusiva de uma cópia encontrada não pôde ser confirmada. Nenhuma cópia foi substituída.', 'pasta_copia_invalida');
+        throw new ErroGoogleDrive('verificar_pacote', 'Uma cópia deste laudo foi movida ou teve suas pastas alteradas no Google Drive. Nenhuma cópia foi substituída. Devolva o arquivo para laWdo/ano/mês/REP ou envie-o para a Lixeira do Drive e tente novamente.', 'pasta_copia_invalida');
       }
       copias.push({
         id: arquivo.id,
-        laudoId,
+        laudoId: arquivo.appProperties.lawdoLaudoId ?? laudoId,
         numeroRep: arquivo.appProperties.lawdoNumeroRep ?? '',
         nome: arquivo.name,
         tamanho: Number(arquivo.size ?? 0),
         modificadaEm: arquivo.modifiedTime ?? '',
         revisao: arquivo.appProperties.lawdoHash ?? arquivo.version ?? '',
         versaoDrive: arquivo.version ?? '',
+        criadaEm: arquivo.createdTime ?? '',
       });
     }
     return copias;
+  }
+
+  // Todas as instalações elegem a mesma cópia (a criada por último; empate pelo menor id), então a limpeza converge sem lock entre computadores.
+  private escolherCopiaVigente(copias: CopiaGoogleDriveLocalizada[]): CopiaGoogleDriveLocalizada {
+    return [...copias].sort((a, b) => b.criadaEm.localeCompare(a.criadaEm) || a.id.localeCompare(b.id))[0]!;
+  }
+
+  private async removerCopiasExcedentes(usuarioId: string, copias: CopiaGoogleDriveLocalizada[], manterId: string): Promise<void> {
+    for (const copia of copias) {
+      if (copia.id === manterId) continue;
+      try {
+        const resposta = await this.requisitar(usuarioId, `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(copia.id)}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ trashed: true }) });
+        if (!resposta.ok && resposta.status !== 404) log.warn('Cópia excedente do Google Drive não removida; nova tentativa no próximo envio.', { copiaId: copia.id, codigo: `http_${resposta.status}` });
+      } catch (erro) {
+        log.warn('Cópia excedente do Google Drive não removida; nova tentativa no próximo envio.', { copiaId: copia.id, detalhe: erro instanceof Error ? erro.message : 'erro_inesperado' });
+      }
+    }
   }
 
   private async obterPastaExclusivaDaCopia(usuarioId: string, copiaId: string): Promise<ArquivoDrive> {
@@ -1281,7 +1323,7 @@ class GoogleDriveService {
           restante.push(item);
           continue;
         }
-        if (item.estado === 'aguardando_correcao' && item.motivoEspera !== 'cota' && item.versaoValidacao === VERSAO_VALIDACAO_FILA) {
+        if (item.estado === 'aguardando_correcao' && item.motivoEspera !== 'cota' && item.motivoEspera !== 'pasta' && item.versaoValidacao === VERSAO_VALIDACAO_FILA) {
           restante.push(item);
           continue;
         }
@@ -1296,7 +1338,8 @@ class GoogleDriveService {
           }
           const requerCorrecao = erroDrive?.codigo === 'conteudo_imagem_externa';
           const requerEspaco = erroDrive?.codigo === 'cota_backups_excedida' || erroDrive?.codigo === 'cota_conta_excedida';
-          houveFalha ||= !requerCorrecao && !requerEspaco;
+          const requerPasta = erroDrive?.codigo === 'pasta_copia_invalida';
+          houveFalha ||= !requerCorrecao && !requerEspaco && !requerPasta;
           log.warn('Falha no envio automático do backup Google Drive.', {
             laudoId: item.laudoId,
             tentativa: item.tentativas + 1,
@@ -1314,9 +1357,9 @@ class GoogleDriveService {
             ...item,
             tentativas: item.tentativas + 1,
             ultimoErro: erro instanceof Error ? erro.message : 'Não foi possível enviar a cópia automaticamente.',
-            estado: requerCorrecao || requerEspaco ? 'aguardando_correcao' : 'pendente',
+            estado: requerCorrecao || requerEspaco || requerPasta ? 'aguardando_correcao' : 'pendente',
             versaoValidacao: requerCorrecao ? VERSAO_VALIDACAO_FILA : undefined,
-            motivoEspera: requerCorrecao ? 'conteudo' : requerEspaco ? 'cota' : undefined,
+            motivoEspera: requerCorrecao ? 'conteudo' : requerEspaco ? 'cota' : requerPasta ? 'pasta' : undefined,
           });
         }
       }
@@ -1368,13 +1411,9 @@ class GoogleDriveService {
     const conclusao = new Date(dataReferencia);
     if (Number.isNaN(conclusao.getTime())) throw new ErroGoogleDrive('criar_pacote', 'A data de referência do laudo é inválida.', 'data_referencia_invalida');
     const raizId = await this.obterRaiz(usuarioId);
-    const copiasAtuais = await this.listarCopiasDoLaudo(usuarioId, raizId, laudo.id);
-    const revisoes = await this.obterRevisoes(usuarioId);
-    const revisaoConhecida = revisoes[laudo.id];
-    const revisaoRemotaConhecida = Boolean(revisaoConhecida) && copiasAtuais.every(copia => copia.revisao === revisaoConhecida);
-    if (automatico && copiasAtuais.length && !revisaoRemotaConhecida) {
-      throw new ErroGoogleDrive('enviar_pacote', 'A cópia remota foi alterada por outra instalação. Faça um envio manual para decidir a substituição.', 'divergencia_remota');
-    }
+    const { numeroFormatado } = obterIdentificacaoBkpLaudo(laudo.numero);
+    const identidade: IdentidadeLaudoDrive = { laudoId: laudo.id, numeroRep: laudo.numero, numeroChave: numeroFormatado };
+    const copiasAtuais = await this.listarCopiasDoLaudo(usuarioId, raizId, identidade);
     if (!automatico && copiasAtuais.length && !confirmarSubstituicao) throw new ErroGoogleDrive('enviar_pacote', 'Já existe uma cópia vigente deste laudo. Confirme a substituição para continuar.', 'substituicao_nao_confirmada');
     const temporario = await mkdtemp(path.join(app.getPath('userData'), 'google-drive-laudo-'));
     let etapa: 'criar_pacote' | 'enviar_pacote' = 'criar_pacote';
@@ -1383,8 +1422,12 @@ class GoogleDriveService {
       const cifrado = path.join(temporario, 'backup.lawdo');
       await exportarBkpLaudo(laudo.id, pacote, { incluirApresentacao: true });
       const hash = await hashArquivo(pacote);
-      const existenteIgual = copiasAtuais.find(copia => copia.revisao === hash);
+      const versoesConhecidas = await this.obterVersoesCopias(usuarioId);
+      const existenteIgual = copiasAtuais.find(copia => copia.revisao === hash
+        && (versoesConhecidas[copia.id] === undefined || versoesConhecidas[copia.id] === copia.versaoDrive));
       if (existenteIgual) {
+        await this.registrarVersaoCopia(usuarioId, existenteIgual.id, existenteIgual.versaoDrive);
+        await this.removerCopiasExcedentes(usuarioId, copiasAtuais, existenteIgual.id);
         await this.registrarRevisao(usuarioId, laudo.id, existenteIgual.revisao);
         await this.invalidarCacheResumo(usuarioId);
         return existenteIgual;
@@ -1395,33 +1438,27 @@ class GoogleDriveService {
       await this.conferirCotaAntesDoEnvio(usuarioId, raizId, (await stat(cifrado)).size);
       const ano = String(conclusao.getUTCFullYear());
       const mes = String(conclusao.getUTCMonth() + 1).padStart(2, '0');
-      const { numeroFormatado } = obterIdentificacaoBkpLaudo(laudo.numero);
       const nomeArquivoDrive = `${numeroFormatado}.laWdo`;
       const pastaAno = await this.criarPasta(usuarioId, ano, raizId, raizId);
       const pastaMes = await this.criarPasta(usuarioId, mes, pastaAno, raizId);
       const pastaLaudo = await this.criarPasta(usuarioId, nomePastaLaudo(numeroFormatado), pastaMes, raizId);
       const enviada = await this.enviarArquivo(usuarioId, cifrado, {
         name: nomeArquivoDrive, parents: [pastaLaudo], mimeType: 'application/octet-stream',
-        appProperties: { lawdoBackup: '1', lawdoRaizId: raizId, lawdoLaudoId: laudo.id, lawdoNumeroRep: laudo.numero, lawdoHash: hash, lawdoVersao: String(laudo.versao) },
+        appProperties: { lawdoBackup: '1', lawdoRaizId: raizId, lawdoLaudoId: laudo.id, lawdoNumeroRep: laudo.numero, lawdoNumeroChave: numeroFormatado, lawdoHash: hash, lawdoVersao: String(laudo.versao) },
       });
       const validacao = path.join(temporario, 'validacao.lawdo');
       const conteudo = path.join(temporario, 'conteudo');
       await this.baixarArquivo(usuarioId, enviada.id, validacao);
       await decifrarPacoteGoogleDrive(validacao, path.join(temporario, 'validacao.bkp'), chavePacote);
       await lerBkpLaudo(path.join(temporario, 'validacao.bkp'), conteudo);
-      const copiasAntesDaSubstituicao = await this.listarCopiasDoLaudo(usuarioId, raizId, laudo.id);
-      const anterioresAtuais = copiasAntesDaSubstituicao.filter(copia => copia.id !== enviada.id);
-      const mesmasCopias = anterioresAtuais.length === copiasAtuais.length
-        && anterioresAtuais.every(copia => copiasAtuais.some(anterior => anterior.id === copia.id && anterior.versaoDrive === copia.versaoDrive));
-      if (!mesmasCopias) {
-        throw new ErroGoogleDrive('enviar_pacote', 'Uma cópia remota foi alterada durante o envio. A cópia anterior foi preservada.', 'divergencia_remota');
-      }
-      for (const copia of copiasAtuais) {
-        const resposta = await this.requisitar(usuarioId, `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(copia.id)}`, { method: 'DELETE' });
-        if (!resposta.ok && resposta.status !== 404) throw new ErroGoogleDrive('enviar_pacote', 'A nova cópia foi validada, mas não foi possível remover a cópia anterior.', `http_${resposta.status}`);
-      }
-      const copia = { id: enviada.id, laudoId: laudo.id, numeroRep: laudo.numero, nome: nomeArquivoDrive, tamanho: Number(enviada.size ?? 0), modificadaEm: enviada.modifiedTime ?? new Date().toISOString(), revisao: hash };
-      await this.registrarRevisao(usuarioId, laudo.id, hash);
+      const copiasAposEnvio = await this.listarCopiasDoLaudo(usuarioId, raizId, identidade);
+      const enviadaListada = copiasAposEnvio.find(item => item.id === enviada.id);
+      const todas = enviadaListada ? copiasAposEnvio : [...copiasAposEnvio, { id: enviada.id, laudoId: laudo.id, numeroRep: laudo.numero, nome: nomeArquivoDrive, tamanho: Number(enviada.size ?? 0), modificadaEm: enviada.modifiedTime ?? '', revisao: hash, versaoDrive: enviada.version ?? '', criadaEm: enviada.createdTime ?? new Date().toISOString() }];
+      const vigente = this.escolherCopiaVigente(todas);
+      await this.removerCopiasExcedentes(usuarioId, todas, vigente.id);
+      const copia = { id: vigente.id, laudoId: vigente.laudoId, numeroRep: vigente.numeroRep, nome: vigente.nome, tamanho: vigente.tamanho, modificadaEm: vigente.modificadaEm || new Date().toISOString(), revisao: vigente.revisao };
+      await this.registrarVersaoCopia(usuarioId, vigente.id, vigente.versaoDrive);
+      await this.registrarRevisao(usuarioId, laudo.id, vigente.revisao);
       await configuracaoService.salvar(chave('ultimo_envio', usuarioId), new Date().toISOString(), 'texto', 'Último envio ao Google Drive');
       await this.invalidarCacheResumo(usuarioId);
       return copia;
@@ -1470,21 +1507,6 @@ class GoogleDriveService {
     await this.invalidarCacheResumo(usuarioId);
   }
 
-  async lerPacoteCopia(usuarioId: string, copiaId: string, diretorio: string, sinal?: AbortSignal, aoProgresso?: (recebidos: number, total?: number) => void): Promise<{ pacote: PacoteLaudo; hashCifrado: string; revisao: string }> {
-    if (!/^[\w-]+$/.test(copiaId)) throw new ErroGoogleDrive('verificar_pacote', 'Cópia inválida.', 'copia_invalida');
-    const copia = (await this.listarCopias(usuarioId, sinal)).find(item => item.id === copiaId);
-    if (!copia) throw new ErroGoogleDrive('verificar_pacote', 'A cópia não pertence à pasta do laWdo.', 'copia_fora_da_raiz');
-    const raizId = await this.obterRaiz(usuarioId, sinal);
-    const chave = await this.obterChavePacote(usuarioId, raizId);
-    const cifrado = path.join(diretorio, 'backup.lawdo');
-    const arquivo = path.join(diretorio, 'backup.bkp');
-    await this.baixarArquivo(usuarioId, copia.id, cifrado, sinal, aoProgresso);
-    const hashCifrado = await hashArquivo(cifrado);
-    await decifrarPacoteGoogleDrive(cifrado, arquivo, chave);
-    const pacote = await lerBkpLaudo(arquivo, path.join(diretorio, 'conteudo'));
-    return { pacote, hashCifrado, revisao: copia.revisao };
-  }
-
   async abrirPastaDaCopia(usuarioId: string, copiaId: string, revisaoEsperada: string): Promise<void> {
     if (!/^[\w-]+$/.test(copiaId)) throw new ErroGoogleDrive('verificar_pacote', 'Cópia inválida.', 'copia_invalida');
     const raizId = await this.obterRaiz(usuarioId);
@@ -1511,6 +1533,21 @@ class GoogleDriveService {
     } catch {
       throw new ErroGoogleDrive('localizar_raiz_drive', 'Não foi possível abrir a pasta do laudo no navegador.', 'abrir_navegador');
     }
+  }
+
+  async lerPacoteCopia(usuarioId: string, copiaId: string, diretorio: string, sinal?: AbortSignal, aoProgresso?: (recebidos: number, total?: number) => void): Promise<{ pacote: PacoteLaudo; hashCifrado: string; revisao: string }> {
+    if (!/^[\w-]+$/.test(copiaId)) throw new ErroGoogleDrive('verificar_pacote', 'Cópia inválida.', 'copia_invalida');
+    const copia = (await this.listarCopias(usuarioId, sinal)).find(item => item.id === copiaId);
+    if (!copia) throw new ErroGoogleDrive('verificar_pacote', 'A cópia não pertence à pasta do laWdo.', 'copia_fora_da_raiz');
+    const raizId = await this.obterRaiz(usuarioId, sinal);
+    const chave = await this.obterChavePacote(usuarioId, raizId);
+    const cifrado = path.join(diretorio, 'backup.lawdo');
+    const arquivo = path.join(diretorio, 'backup.bkp');
+    await this.baixarArquivo(usuarioId, copia.id, cifrado, sinal, aoProgresso);
+    const hashCifrado = await hashArquivo(cifrado);
+    await decifrarPacoteGoogleDrive(cifrado, arquivo, chave);
+    const pacote = await lerBkpLaudo(arquivo, path.join(diretorio, 'conteudo'));
+    return { pacote, hashCifrado, revisao: copia.revisao };
   }
 }
 

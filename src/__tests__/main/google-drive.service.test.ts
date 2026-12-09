@@ -56,8 +56,14 @@ type ServicoInterno = {
   salvarConexao: (usuarioId: string, tokens: { access_token: string; refresh_token?: string; expires_at: number; escopos?: string[] }, identidade: { email: string; sub: string }) => Promise<void>;
   listar: (usuarioId: string, consulta: string, campos: string, sinal?: AbortSignal) => Promise<ArquivoDrive[]>;
   obterArquivoDrive: (usuarioId: string, arquivoId: string, sinal?: AbortSignal) => Promise<ArquivoDrive | null>;
-  listarCopiasDoLaudo: (usuarioId: string, raizId: string, laudoId: string, sinal?: AbortSignal) => Promise<CopiaLocalizada[]>;
+  listarCopiasDoLaudo: (usuarioId: string, raizId: string, identidade: { laudoId: string; numeroRep: string; numeroChave: string }, sinal?: AbortSignal) => Promise<CopiaLocalizada[]>;
   tokenValido: (usuarioId: string) => Promise<string>;
+  obterVersoesCopias: (usuarioId: string) => Promise<Record<string, string>>;
+  registrarVersaoCopia: (usuarioId: string, copiaId: string, versao: string) => Promise<void>;
+  obterFila: (usuarioId: string) => Promise<unknown[]>;
+  salvarFila: (usuarioId: string, fila: unknown[]) => Promise<void>;
+  enviarLaudo: (usuarioId: string, laudoId: string, confirmar: boolean, automatico?: boolean) => Promise<unknown>;
+  processarFila: (usuarioId: string) => Promise<void>;
 };
 
 const servico = googleDriveService as unknown as ServicoInterno;
@@ -201,16 +207,30 @@ describe('GoogleDriveService', () => {
       listarDescendentes: vi.fn(),
     });
 
-    await expect(servico.listarCopiasDoLaudo('usuario-1', 'raiz', 'laudo-1')).resolves.toEqual([expect.objectContaining({ id: 'backup', versaoDrive: 'v1' })]);
+    const identidade = { laudoId: 'laudo-1', numeroRep: '2026/00109026', numeroChave: '109.026-26' };
+    await expect(servico.listarCopiasDoLaudo('usuario-1', 'raiz', identidade)).resolves.toEqual([expect.objectContaining({ id: 'backup', versaoDrive: 'v1' })]);
     expect(listar).toHaveBeenCalledWith('usuario-1', expect.stringContaining("key='lawdoLaudoId' and value='laudo-1'"), expect.any(String), undefined);
+    expect(listar).toHaveBeenCalledWith('usuario-1', expect.stringContaining("key='lawdoNumeroChave' and value='109.026-26'"), expect.any(String), undefined);
     expect(servico.listarDescendentes).not.toHaveBeenCalled();
+  });
+
+  it('reconhece como a mesma cópia o arquivo de outro computador com o mesmo número de REP', async () => {
+    const backup = { id: 'outro-pc', name: '109.026-26.laWdo', size: '12', version: 'v1', parents: ['rep'], appProperties: { lawdoBackup: '1', lawdoRaizId: 'raiz', lawdoLaudoId: 'laudo-do-outro-pc', lawdoNumeroRep: '2026/00109026', lawdoHash: 'hash' } };
+    const pastas = new Map<string, ArquivoDrive>([
+      ['rep', { id: 'rep', name: '109.026-26', mimeType: 'application/vnd.google-apps.folder', parents: ['mes'], appProperties: { lawdoPasta: '1', lawdoRaizId: 'raiz' } }],
+      ['mes', { id: 'mes', name: '02', mimeType: 'application/vnd.google-apps.folder', parents: ['ano'], appProperties: { lawdoPasta: '1', lawdoRaizId: 'raiz' } }],
+      ['ano', { id: 'ano', name: '2026', mimeType: 'application/vnd.google-apps.folder', parents: ['raiz'], appProperties: { lawdoPasta: '1', lawdoRaizId: 'raiz' } }],
+    ]);
+    Object.assign(servico, { listar: vi.fn(async () => [backup]), obterArquivoDrive: vi.fn(async (_usuarioId: string, arquivoId: string) => pastas.get(arquivoId) ?? null) });
+
+    await expect(servico.listarCopiasDoLaudo('usuario-1', 'raiz', { laudoId: 'laudo-1', numeroRep: '2026/00109026', numeroChave: '109.026-26' })).resolves.toEqual([expect.objectContaining({ id: 'outro-pc', laudoId: 'laudo-do-outro-pc' })]);
   });
 
   it('não envia novamente uma cópia idêntica e preserva o arquivo remoto já validado', async () => {
     const revisao = createHash('sha256').update('pacote válido').digest('hex');
     const enviarArquivo = vi.fn();
     Object.assign(servico, {
-      obterRaiz: vi.fn(async () => 'raiz'), listarCopiasDoLaudo: vi.fn(async () => [{ id: 'existente', laudoId: 'laudo-1', numeroRep: '2026/00109026', nome: '109.026-26.laWdo', tamanho: 1, modificadaEm: '', revisao, versaoDrive: 'v1' }]),
+      obterRaiz: vi.fn(async () => 'raiz'), listarCopiasDoLaudo: vi.fn(async () => [{ id: 'existente', laudoId: 'laudo-1', numeroRep: '2026/00109026', nome: '109.026-26.laWdo', tamanho: 1, modificadaEm: '', criadaEm: '', revisao, versaoDrive: 'v1' }]),
       obterRevisoes: vi.fn(async () => ({})), enviarArquivo, registrarRevisao: vi.fn(async () => undefined), invalidarCacheResumo: vi.fn(async () => undefined),
     });
 
@@ -222,28 +242,27 @@ describe('GoogleDriveService', () => {
     mocks.consultarBanco.mockResolvedValue([{ id: 'laudo-1', status: 'Em andamento', data_conclusao: null, updated_at: '2026-02-03T12:00:00.000Z', versao: 2, numero: '2026/00109026' }]);
     const revisao = createHash('sha256').update('pacote válido').digest('hex');
     Object.assign(servico, {
-      obterRaiz: vi.fn(async () => 'raiz'), listarCopiasDoLaudo: vi.fn(async () => [{ id: 'existente', laudoId: 'laudo-1', numeroRep: '2026/00109026', nome: '109.026-26.laWdo', tamanho: 1, modificadaEm: '', revisao, versaoDrive: 'v1' }]),
+      obterRaiz: vi.fn(async () => 'raiz'), listarCopiasDoLaudo: vi.fn(async () => [{ id: 'existente', laudoId: 'laudo-1', numeroRep: '2026/00109026', nome: '109.026-26.laWdo', tamanho: 1, modificadaEm: '', criadaEm: '', revisao, versaoDrive: 'v1' }]),
       obterRevisoes: vi.fn(async () => ({})), enviarArquivo: vi.fn(), registrarRevisao: vi.fn(async () => undefined), invalidarCacheResumo: vi.fn(async () => undefined),
     });
 
     await expect(googleDriveService.enviarLaudo('usuario-1', 'laudo-1', true)).resolves.toMatchObject({ id: 'existente' });
   });
 
-  it('protege o envio automático quando a cópia remota divergiu e exige confirmação no envio manual', async () => {
-    const copias = [{ id: 'existente', laudoId: 'laudo-1', numeroRep: '2026/00109026', nome: '109.026-26.laWdo', tamanho: 1, modificadaEm: '', revisao: 'remota', versaoDrive: 'v1' }];
-    Object.assign(servico, { obterRaiz: vi.fn(async () => 'raiz'), listarCopiasDoLaudo: vi.fn(async () => copias), obterRevisoes: vi.fn(async () => ({ 'laudo-1': 'local' })) });
+  it('exige confirmação da substituição no envio manual quando já existe cópia', async () => {
+    const copias = [{ id: 'existente', laudoId: 'laudo-1', numeroRep: '2026/00109026', nome: '109.026-26.laWdo', tamanho: 1, modificadaEm: '', criadaEm: '', revisao: 'remota', versaoDrive: 'v1' }];
+    Object.assign(servico, { obterRaiz: vi.fn(async () => 'raiz'), listarCopiasDoLaudo: vi.fn(async () => copias) });
 
-    await expect(googleDriveService.enviarLaudo('usuario-1', 'laudo-1', false, true)).rejects.toMatchObject({ codigo: 'divergencia_remota' } satisfies Partial<ErroGoogleDrive>);
     await expect(googleDriveService.enviarLaudo('usuario-1', 'laudo-1', false)).rejects.toMatchObject({ codigo: 'substituicao_nao_confirmada' } satisfies Partial<ErroGoogleDrive>);
   });
 
   it('envia o arquivo com o nome amigável da REP e mantém a troca de cópia anterior', async () => {
     const enviarArquivo = vi.fn(async (_usuarioId: string, _caminho: string, metadados: Record<string, unknown>) => ({ id: 'nova-copia', name: String(metadados.name), size: '17', modifiedTime: '2026-02-03T12:00:00.000Z' }));
     const requisitar = vi.fn(async () => new Response(null, { status: 204 }));
-    const anterior = { id: 'anterior', laudoId: 'laudo-1', numeroRep: '2026/00109026', nome: 'antigo.laWdo', tamanho: 1, modificadaEm: '', revisao: 'antiga', versaoDrive: 'v1' };
+    const anterior = { id: 'anterior', laudoId: 'laudo-1', numeroRep: '2026/00109026', nome: 'antigo.laWdo', tamanho: 1, modificadaEm: '', criadaEm: '2026-01-01T12:00:00.000Z', revisao: 'antiga', versaoDrive: 'v1' };
     const listarCopiasDoLaudo = vi.fn()
       .mockResolvedValueOnce([anterior])
-      .mockResolvedValueOnce([anterior, { id: 'nova-copia', laudoId: 'laudo-1', numeroRep: '2026/00109026', nome: '109.026-26.laWdo', tamanho: 17, modificadaEm: '', revisao: 'nova', versaoDrive: 'v2' }]);
+      .mockResolvedValueOnce([anterior, { id: 'nova-copia', laudoId: 'laudo-1', numeroRep: '2026/00109026', nome: '109.026-26.laWdo', tamanho: 17, modificadaEm: '', criadaEm: '2026-02-03T12:00:00.000Z', revisao: 'nova', versaoDrive: 'v2' }]);
     Object.assign(servico, {
       obterRaiz: vi.fn(async () => 'raiz'), listarCopiasDoLaudo,
       obterRevisoes: vi.fn(async () => ({ 'laudo-1': 'antiga' })), obterChavePacote: vi.fn(async () => Buffer.alloc(32, 1)), conferirCotaAntesDoEnvio: vi.fn(async () => undefined),
@@ -255,25 +274,95 @@ describe('GoogleDriveService', () => {
 
     expect(enviarArquivo).toHaveBeenCalledWith('usuario-1', expect.any(String), expect.objectContaining({ name: '109.026-26.laWdo', parents: ['pasta-109.026-26'] }));
     expect(copia.nome).toBe('109.026-26.laWdo');
-    expect(requisitar).toHaveBeenCalledWith('usuario-1', expect.stringContaining('/anterior'), { method: 'DELETE' });
+    expect(requisitar).toHaveBeenCalledWith('usuario-1', expect.stringContaining('/anterior'), expect.objectContaining({ method: 'PATCH', body: JSON.stringify({ trashed: true }) }));
   });
 
-  it('preserva as cópias anteriores quando a revisão remota muda durante o envio', async () => {
-    const anterior = { id: 'anterior', laudoId: 'laudo-1', numeroRep: '2026/00109026', nome: 'antigo.laWdo', tamanho: 1, modificadaEm: '', revisao: 'antiga', versaoDrive: 'v1' };
-    const requisitar = vi.fn(async () => new Response(null, { status: 204 }));
+  it('converge para uma única cópia quando outro computador envia durante o envio', async () => {
+    const anterior = { id: 'anterior', laudoId: 'laudo-1', numeroRep: '2026/00109026', nome: 'antigo.laWdo', tamanho: 1, modificadaEm: '', criadaEm: '2026-01-01T12:00:00.000Z', revisao: 'antiga', versaoDrive: 'v1' };
+    const nossa = { id: 'nova-copia', laudoId: 'laudo-1', numeroRep: '2026/00109026', nome: '109.026-26.laWdo', tamanho: 17, modificadaEm: '', criadaEm: '2026-02-03T12:00:00.000Z', revisao: 'nova', versaoDrive: 'v2' };
+    const doOutroPc = { id: 'outro-pc', laudoId: 'laudo-2', numeroRep: '2026/00109026', nome: '109.026-26.laWdo', tamanho: 19, modificadaEm: '', criadaEm: '2026-02-03T12:00:05.000Z', revisao: 'outra', versaoDrive: 'v1' };
+    const requisitar = vi.fn(async (_usuarioId: string, _url: string, _opcoes?: unknown) => new Response(null, { status: 204 }));
+    const registrarRevisao = vi.fn(async () => undefined);
     Object.assign(servico, {
       obterRaiz: vi.fn(async () => 'raiz'),
-      listarCopiasDoLaudo: vi.fn()
-        .mockResolvedValueOnce([anterior])
-        .mockResolvedValueOnce([{ ...anterior, versaoDrive: 'v2' }, { id: 'nova-copia', laudoId: 'laudo-1', numeroRep: '2026/00109026', nome: '109.026-26.laWdo', tamanho: 17, modificadaEm: '', revisao: 'nova', versaoDrive: 'v3' }]),
-      obterRevisoes: vi.fn(async () => ({ 'laudo-1': 'antiga' })), obterChavePacote: vi.fn(async () => Buffer.alloc(32, 1)), conferirCotaAntesDoEnvio: vi.fn(async () => undefined),
+      listarCopiasDoLaudo: vi.fn().mockResolvedValueOnce([anterior]).mockResolvedValueOnce([anterior, nossa, doOutroPc]),
+      obterChavePacote: vi.fn(async () => Buffer.alloc(32, 1)), conferirCotaAntesDoEnvio: vi.fn(async () => undefined),
       criarPasta: vi.fn(async (_usuarioId: string, nome: string) => `pasta-${nome}`),
       enviarArquivo: vi.fn(async () => ({ id: 'nova-copia', name: '109.026-26.laWdo', size: '17', modifiedTime: '2026-02-03T12:00:00.000Z' })),
-      baixarArquivo: vi.fn(async () => undefined), registrarRevisao: vi.fn(async () => undefined), invalidarCacheResumo: vi.fn(async () => undefined), requisitar,
+      baixarArquivo: vi.fn(async () => undefined), registrarRevisao, invalidarCacheResumo: vi.fn(async () => undefined), requisitar,
     });
 
-    await expect(googleDriveService.enviarLaudo('usuario-1', 'laudo-1', true)).rejects.toMatchObject({ codigo: 'divergencia_remota' } satisfies Partial<ErroGoogleDrive>);
-    expect(requisitar).not.toHaveBeenCalled();
+    const copia = await googleDriveService.enviarLaudo('usuario-1', 'laudo-1', true);
+
+    expect(copia.id).toBe('outro-pc');
+    const removidas = requisitar.mock.calls.map(chamada => String(chamada[1]));
+    expect(removidas).toHaveLength(2);
+    expect(removidas.some(url => url.endsWith('/anterior'))).toBe(true);
+    expect(removidas.some(url => url.endsWith('/nova-copia'))).toBe(true);
+    expect(registrarRevisao).toHaveBeenCalledWith('usuario-1', 'laudo-1', 'outra');
+  });
+
+  it('não falha o envio validado quando a remoção de uma cópia excedente é recusada', async () => {
+    const anterior = { id: 'anterior', laudoId: 'laudo-1', numeroRep: '2026/00109026', nome: 'antigo.laWdo', tamanho: 1, modificadaEm: '', criadaEm: '2026-01-01T12:00:00.000Z', revisao: 'antiga', versaoDrive: 'v1' };
+    const nossa = { id: 'nova-copia', laudoId: 'laudo-1', numeroRep: '2026/00109026', nome: '109.026-26.laWdo', tamanho: 17, modificadaEm: '', criadaEm: '2026-02-03T12:00:00.000Z', revisao: 'nova', versaoDrive: 'v2' };
+    Object.assign(servico, {
+      obterRaiz: vi.fn(async () => 'raiz'),
+      listarCopiasDoLaudo: vi.fn().mockResolvedValueOnce([anterior]).mockResolvedValueOnce([anterior, nossa]),
+      obterChavePacote: vi.fn(async () => Buffer.alloc(32, 1)), conferirCotaAntesDoEnvio: vi.fn(async () => undefined),
+      criarPasta: vi.fn(async (_usuarioId: string, nome: string) => `pasta-${nome}`),
+      enviarArquivo: vi.fn(async () => ({ id: 'nova-copia', name: '109.026-26.laWdo', size: '17', modifiedTime: '2026-02-03T12:00:00.000Z' })),
+      baixarArquivo: vi.fn(async () => undefined), registrarRevisao: vi.fn(async () => undefined), invalidarCacheResumo: vi.fn(async () => undefined),
+      requisitar: vi.fn(async () => new Response(null, { status: 500 })),
+    });
+
+    await expect(googleDriveService.enviarLaudo('usuario-1', 'laudo-1', true)).resolves.toMatchObject({ id: 'nova-copia' });
+  });
+
+  it('reenvia quando a versão do arquivo no Drive mudou fora do laWdo, mesmo com o mesmo hash', async () => {
+    const revisao = createHash('sha256').update('pacote válido').digest('hex');
+    const existente = { id: 'existente', laudoId: 'laudo-1', numeroRep: '2026/00109026', nome: '109.026-26.laWdo', tamanho: 1, modificadaEm: '', criadaEm: '2026-01-01T12:00:00.000Z', revisao, versaoDrive: 'v9' };
+    const nova = { id: 'nova-copia', laudoId: 'laudo-1', numeroRep: '2026/00109026', nome: '109.026-26.laWdo', tamanho: 17, modificadaEm: '', criadaEm: '2026-02-03T12:00:00.000Z', revisao, versaoDrive: 'v1' };
+    const enviarArquivo = vi.fn(async () => ({ id: 'nova-copia', name: '109.026-26.laWdo', size: '17', modifiedTime: '2026-02-03T12:00:00.000Z' }));
+    Object.assign(servico, {
+      obterRaiz: vi.fn(async () => 'raiz'),
+      listarCopiasDoLaudo: vi.fn().mockResolvedValueOnce([existente]).mockResolvedValueOnce([existente, nova]),
+      obterVersoesCopias: vi.fn(async () => ({ existente: 'v1' })), registrarVersaoCopia: vi.fn(async () => undefined),
+      obterChavePacote: vi.fn(async () => Buffer.alloc(32, 1)), conferirCotaAntesDoEnvio: vi.fn(async () => undefined),
+      criarPasta: vi.fn(async (_usuarioId: string, nome: string) => `pasta-${nome}`), enviarArquivo, baixarArquivo: vi.fn(async () => undefined),
+      registrarRevisao: vi.fn(async () => undefined), invalidarCacheResumo: vi.fn(async () => undefined),
+      requisitar: vi.fn(async () => new Response('{}', { status: 200 })),
+    });
+
+    await expect(googleDriveService.enviarLaudo('usuario-1', 'laudo-1', true)).resolves.toMatchObject({ id: 'nova-copia' });
+    expect(enviarArquivo).toHaveBeenCalledTimes(1);
+  });
+
+  it('não reenvia quando a versão do arquivo no Drive é a mesma já registrada', async () => {
+    const revisao = createHash('sha256').update('pacote válido').digest('hex');
+    const enviarArquivo = vi.fn();
+    Object.assign(servico, {
+      obterRaiz: vi.fn(async () => 'raiz'),
+      listarCopiasDoLaudo: vi.fn(async () => [{ id: 'existente', laudoId: 'laudo-1', numeroRep: '2026/00109026', nome: '109.026-26.laWdo', tamanho: 1, modificadaEm: '', criadaEm: '', revisao, versaoDrive: 'v1' }]),
+      obterVersoesCopias: vi.fn(async () => ({ existente: 'v1' })), registrarVersaoCopia: vi.fn(async () => undefined),
+      enviarArquivo, registrarRevisao: vi.fn(async () => undefined), invalidarCacheResumo: vi.fn(async () => undefined), requisitar: vi.fn(),
+    });
+
+    await expect(googleDriveService.enviarLaudo('usuario-1', 'laudo-1', true)).resolves.toMatchObject({ id: 'existente' });
+    expect(enviarArquivo).not.toHaveBeenCalled();
+  });
+
+  it('coloca na espera, sem reagendar, o item da fila cuja cópia saiu da pasta do laWdo', async () => {
+    mocks.obterConfiguracao.mockImplementation(async (chaveConfig: string) => (chaveConfig.includes('email') ? 'perito@example.com' : undefined));
+    const salvarFila = vi.fn(async () => undefined);
+    Object.assign(servico, {
+      obterFila: vi.fn(async () => [{ laudoId: 'laudo-1', contaGoogle: 'perito@example.com', enfileiradoEm: '2026-02-03T12:00:00.000Z', tentativas: 0, estado: 'pendente' }]),
+      salvarFila,
+      enviarLaudo: vi.fn(async () => { throw new ErroGoogleDrive('verificar_pacote', 'cópia movida', 'pasta_copia_invalida'); }),
+    });
+
+    await servico.processarFila('usuario-1');
+
+    expect(salvarFila).toHaveBeenCalledWith('usuario-1', [expect.objectContaining({ estado: 'aguardando_correcao', motivoEspera: 'pasta', tentativas: 1 })]);
   });
 
   it('envia somente a pasta exclusiva validada da REP para a Lixeira', async () => {
