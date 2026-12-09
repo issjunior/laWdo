@@ -37,12 +37,15 @@ lerna-debug.log*
 
 # --- AGENTS ---
 .opencode
-.claude
 .codex
+# A skill /spec é versionada; demais arquivos do Claude Code ficam locais.
+.claude/*
+!.claude/skills/
+.claude/skills/*
+!.claude/skills/spec/
 
 # --- SKILLS ---
 .agents
-scripts/spec/
 graphify-out
 skills-lock.json
 opencode.json
