@@ -35,6 +35,7 @@ Periodicamente, triar com `npm run knip -- --no-exit-code --reporter json` e `np
 - Uma branch principal por feature, reutilizada para ajustes, correções de CI e retomadas, mesmo após um PR integrado. Segunda branch só para correção urgente com risco de perda catastrófica de dados ou regressão massiva, justificada no PR.
 - Menor número de PRs compatível com revisão segura. Outro PR apenas com benefício claro de segurança, reversão, revisão ou entrega independente, justificado na descrição.
 - Título e descrição de PR em português do Brasil.
+- A seção `Notas de release` da descrição, em linguagem de usuário, alimenta as [notas automáticas do release](../11%20github%20actions/workflows_github_actions.md#origem-das-notas). Sem mudança visível, escrever `Sem impacto para o usuário`; sem a seção preenchida, o título do PR é publicado.
 - Atualizar branch publicada por merge; rebase apenas em histórico local não publicado. Não reescrever histórico compartilhado. Force-push exige autorização explícita e `--force-with-lease`, nunca `--force`.
 
 ### Integração

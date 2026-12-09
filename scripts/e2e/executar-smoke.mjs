@@ -1,5 +1,5 @@
 import { _electron as electron } from 'playwright';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { access, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
@@ -9,6 +9,7 @@ const require = createRequire(import.meta.url);
 const workspace = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const raizIsolada = path.join(workspace, 'tmp', 'teste-carga');
 const marcador = 'SMOKE_E2E_LAUDO_PERSISTIDO';
+const limiteEncerramentoMs = 30_000;
 const tentativas = Number.parseInt(process.env.LAWDO_SMOKE_TENTATIVAS ?? '2', 10);
 
 if (!Number.isInteger(tentativas) || tentativas < 1) {
@@ -54,6 +55,27 @@ function ambiente(diretorio) {
   };
 }
 
+// O app recusa fechar enquanto houver alteração não salva; sem limite, o job só termina pelo timeout do CI.
+async function encerrarAplicacao(aplicacao) {
+  const processo = aplicacao.process();
+  let temporizador;
+  const limite = new Promise((_, rejeitar) => {
+    temporizador = setTimeout(
+      () => rejeitar(new Error(`O Electron não encerrou em ${limiteEncerramentoMs / 1_000} s. Verifique se restou alteração não salva.`)),
+      limiteEncerramentoMs,
+    );
+  });
+  try {
+    await Promise.race([aplicacao.close(), limite]);
+  } catch (erro) {
+    if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(processo.pid), '/t', '/f'], { windowsHide: true });
+    else processo.kill('SIGKILL');
+    throw erro;
+  } finally {
+    clearTimeout(temporizador);
+  }
+}
+
 async function abrirAplicacao(diretorio) {
   const aplicacao = await electron.launch({
     args: [workspace],
@@ -70,7 +92,7 @@ async function abrirAplicacao(diretorio) {
   if (path.resolve(isolamento.userData) !== path.resolve(diretorio)
     || path.resolve(isolamento.sessionData) !== path.join(diretorio, 'sessao')
     || isolamento.empacotado) {
-    await aplicacao.close().catch(() => undefined);
+    await encerrarAplicacao(aplicacao).catch(() => undefined);
     throw new Error('O Electron iniciou fora do perfil isolado do smoke.');
   }
   await aplicacao.context().tracing.start({ screenshots: true, snapshots: true });
@@ -151,6 +173,11 @@ async function confirmarSaidaSemEdicao(pagina) {
   });
   await aviso.getByRole('button', { name: 'Continuar editando', exact: true }).click();
   await aviso.waitFor({ state: 'hidden', timeout: 10_000 });
+
+  // Descarta a edição de controle: com alteração pendente o app não fecha ao fim do smoke.
+  await sairDoLaudo(pagina);
+  await aviso.getByRole('button', { name: 'Sair sem salvar', exact: true }).click();
+  await pagina.getByRole('button', { name: 'Editar laudo da REP 123456/2026', exact: true }).waitFor({ timeout: 30_000 });
 }
 
 async function executarTentativa(numeroTentativa) {
@@ -166,7 +193,7 @@ async function executarTentativa(numeroTentativa) {
     await autenticar(primeiraJanela);
     await criarESalvarLaudo(primeiraJanela);
     await aplicacao.context().tracing.stop();
-    await aplicacao.close();
+    await encerrarAplicacao(aplicacao);
     aplicacao = undefined;
 
     ({ aplicacao } = await abrirAplicacao(diretorio));
@@ -175,7 +202,7 @@ async function executarTentativa(numeroTentativa) {
     await confirmarPersistencia(segundaJanela);
     await confirmarSaidaSemEdicao(segundaJanela);
     await aplicacao.context().tracing.stop();
-    await aplicacao.close();
+    await encerrarAplicacao(aplicacao);
     aplicacao = undefined;
     await rm(diretorio, { recursive: true, force: true });
     console.log(`Smoke E2E concluído na tentativa ${numeroTentativa}: criação, persistência e saída sem falsa pendência confirmadas.`);
@@ -195,7 +222,7 @@ async function executarTentativa(numeroTentativa) {
     throw falha;
   } finally {
     if (!preservarEvidencias) await aplicacao?.context().tracing.stop().catch(() => undefined);
-    await aplicacao?.close().catch(() => undefined);
+    if (aplicacao) await encerrarAplicacao(aplicacao).catch(() => undefined);
   }
 }
 

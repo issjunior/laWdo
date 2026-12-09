@@ -19,15 +19,14 @@ function gist(arquivos = [{}], login = dono) {
 
 const semConsulta = () => assert.fail('o Gist não deveria ser consultado');
 
-test('exige exatamente uma fonte de notas', async () => {
-  await assert.rejects(obterNotas({ campo: ' ', url: '', dono }, semConsulta), /exatamente uma fonte/);
-  await assert.rejects(obterNotas({ campo: 'Notas finais', url, dono }, semConsulta), /exatamente uma fonte/);
+test('recusa campo de texto e Gist informados juntos', async () => {
+  await assert.rejects(obterNotas({ campo: 'Notas finais', url, dono }, semConsulta), /apenas uma fonte/);
 });
 
 test('converte o campo de linha única em texto com quebras', async () => {
   const resultado = await obterNotas({ campo: '- Item um\\n\\nCorreções:\\n- Item dois', dono }, semConsulta);
 
-  assert.deepEqual(resultado, { notas: '- Item um\n\nCorreções:\n- Item dois', gistId: null });
+  assert.deepEqual(resultado, { notas: '- Item um\n\nCorreções:\n- Item dois', gistId: null, origem: 'campo' });
 });
 
 test('lê o markdown do Gist e devolve o identificador', async () => {
@@ -68,4 +67,46 @@ test('recusa notas curtas, com placeholders ou com seções extras', async () =>
   await assert.rejects(obterNotas({ campo: 'Resumo PENDENTE da versão', dono }), /placeholders/);
   await assert.rejects(obterNotas({ campo: 'Versão <numero> publicada', dono }), /placeholders/);
   await assert.rejects(obterNotas({ campo: '- Item\\n## Outra seção\\n- Item', dono }), /somente as seções/);
+});
+
+const prsAutomaticos = [
+  {
+    number: 7,
+    title: 'Titulo 7',
+    body: '## Notas de release\n\nAlterações:\n- Novo recurso\n\nCorreções:\n- Erro corrigido',
+    mergedAt: '2026-01-07T10:00:00Z',
+    headRefName: 'feature/f7',
+  },
+];
+
+test('sem campo nem Gist gera as notas dos PRs integrados', async () => {
+  const resultado = await obterNotas(
+    { dono, repositorio: 'issjunior/laWdo' },
+    semConsulta,
+    async repositorio => {
+      assert.equal(repositorio, 'issjunior/laWdo');
+      return prsAutomaticos;
+    },
+  );
+
+  assert.equal(resultado.origem, 'prs');
+  assert.equal(resultado.gistId, null);
+  assert.equal(resultado.notas, '- Novo recurso\n\nCorreções:\n- Erro corrigido');
+  assert.deepEqual(resultado.usados.map(({ numero }) => numero), [7]);
+});
+
+test('campo ou Gist preenchido não consulta os PRs', async () => {
+  const semPrs = () => assert.fail('os PRs não deveriam ser consultados');
+
+  await obterNotas({ campo: '- Item manual', dono }, semConsulta, semPrs);
+  await obterNotas({ url, dono }, async () => gist(), semPrs);
+});
+
+test('falha com mensagem clara quando só há correções nos PRs', async () => {
+  const soCorrecoes = [{ ...prsAutomaticos[0], body: '## Notas de release\n\nCorreções:\n- Erro corrigido' }];
+
+  await assert.rejects(
+    obterNotas({ dono, repositorio: 'issjunior/laWdo' }, semConsulta, async () => soCorrecoes),
+    /alterações da release não podem ficar vazias/,
+  );
 });
