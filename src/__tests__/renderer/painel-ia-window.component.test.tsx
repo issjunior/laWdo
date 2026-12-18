@@ -210,6 +210,6 @@ describe('PainelIaWindow', () => {
 
     act(() => receberEstado?.({ tipo: 'snapshot', estado }));
     fireEvent.click(screen.getByRole('combobox', { name: 'Modelo da IA para esta sessão' }));
-    expect(screen.getByRole('option', { name: /Gemini 2.5 Pro/ })).not.toHaveAttribute('data-disabled');
+    expect(screen.getByRole('option', { name: /Gemini 3.8 Flash/ })).not.toHaveAttribute('data-disabled');
   });
 });

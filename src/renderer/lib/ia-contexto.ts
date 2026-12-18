@@ -45,6 +45,31 @@ function resolverNosTexto(nos: Text[], consultar: Consulta): void {
   })
 }
 
+const CAMPO_PROTEGIDO = '[campo protegido]'
+
+/**
+ * Contexto do modo protegido: nenhum campo é resolvido nem sai personalizado. O mascaramento de
+ * números, datas e identificadores do texto restante é feito no processo principal.
+ */
+export function protegerHtmlContextoIa(html: string): string {
+  const documento = new DOMParser().parseFromString(html, 'text/html')
+  documento.querySelectorAll('[data-placeholder-preview="true"], [data-cond-suprimido="true"], [data-controles-bloco-condicional="true"], [data-acao-bloco-condicional], script, style').forEach(elemento => elemento.remove())
+  removerAncorasTabelasPersonalizadas(documento)
+  documento.querySelectorAll('[data-placeholder], [data-placeholder-tabela-personalizada="true"]').forEach(elemento => {
+    if (elemento.tagName === 'TABLE') {
+      const substituto = documento.createElement('p')
+      substituto.textContent = CAMPO_PROTEGIDO
+      elemento.replaceWith(substituto)
+      return
+    }
+    elemento.textContent = CAMPO_PROTEGIDO
+    elemento.removeAttribute('data-placeholder')
+    elemento.removeAttribute('data-placeholder-personalizado-html')
+  })
+  listarNosTexto(documento.body).forEach(no => { no.data = substituirReferencias(no.data, () => CAMPO_PROTEGIDO) })
+  return documento.body.innerHTML
+}
+
 /** Resolve placeholders preservando a estrutura do HTML para consultas factuais. */
 export function resolverHtmlContextoIa(html: string, mapa: MapaPlaceholdersResolvidos): string {
   const documento = new DOMParser().parseFromString(html, 'text/html')
@@ -69,6 +94,11 @@ export function resolverHtmlContextoIa(html: string, mapa: MapaPlaceholdersResol
   })
   resolverNosTexto(nos, consultar)
   return documento.body.innerHTML
+}
+
+/** Decide o que a consulta leva do laudo: no modo protegido, nenhum dado de campo sai da tela. */
+export function prepararHtmlContextoIa(html: string, mapa: MapaPlaceholdersResolvidos, protegido: boolean): string {
+  return protegido ? protegerHtmlContextoIa(html) : resolverHtmlContextoIa(html, mapa)
 }
 
 export function resolverTextoContextoIa(

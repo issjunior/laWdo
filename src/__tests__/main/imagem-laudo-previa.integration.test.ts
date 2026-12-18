@@ -88,6 +88,14 @@ describe('prévia do editor e arquivo original', () => {
     await expect(imagens.obterImagemImpressaoLaudo('laudo', 'foto-diagnostico', 800)).rejects.toMatchObject({ codigo: 'ARQUIVO_AUSENTE' });
   });
 
+  it('entrega a imagem somente ao laudo ao qual ela pertence', async () => {
+    await sqlite.executeNonQuery(`INSERT INTO imagens_laudo (id, laudo_id, nome_arquivo, caminho_relativo, mime_type)
+      VALUES ('foto-alheia', 'outro-laudo', 'a.jpg', 'a.jpg', 'image/jpeg')`);
+
+    await expect(imagens.obterImagemLaudoPorId('laudo', 'foto-alheia')).rejects.toThrow('IMAGEM_DE_OUTRO_LAUDO');
+    await expect(imagens.obterImagemLaudoPorId('laudo', 'foto-inexistente')).rejects.toThrow('IMAGEM_NAO_VINCULADA');
+  });
+
   it('limita a cópia do PDF e conserva apenas a figura tratada após a conclusão', async () => {
     await sqlite.executeNonQuery('INSERT INTO configuracoes VALUES (?, ?, ?)', ['perfil_figura_laudo', 'maxima_economia', 'string']);
     const original = Buffer.alloc(50_000, 1);

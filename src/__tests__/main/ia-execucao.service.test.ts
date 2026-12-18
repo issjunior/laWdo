@@ -105,7 +105,7 @@ describe('ia-execucao.service — descrição de imagem', () => {
       const configuracoes: Record<string, string> = {
         provedor_ia: 'gemini',
         api_key_gemini: 'chave-teste',
-        modelo_gemini_padrao: 'gemini-2.5-flash',
+        modelo_gemini_padrao: 'gemini-3.5-flash-lite',
         privacidade_ia: JSON.stringify({
           versao: 1,
           enviarConteudoIntegral: true,
@@ -349,7 +349,7 @@ describe('ia-execucao.service — descrição de imagem', () => {
       codigo: 'HTTP_429',
       operationId: 'consulta-1',
       provedor: 'gemini',
-      modelo: 'gemini-2.5-flash',
+      modelo: 'gemini-3.5-flash-lite',
       statusHttp: 429,
       tentativa: 1,
       totalTentativas: 3,
@@ -491,7 +491,7 @@ describe('ia-execucao.service — descrição de imagem', () => {
       itens: ['Arma A', 'Arma C'],
       evidencias: [{ blocoId: 'arma-a' }, { blocoId: 'arma-c' }],
     });
-    expect(resposta.recomendacao).toContain('Gemini 2.5 Pro');
+    expect(resposta.recomendacao).toContain('Gemini 3.8 Flash');
     expect(fetchMock).toHaveBeenCalledTimes(4);
   })
 
@@ -562,7 +562,7 @@ describe('ia-execucao.service — descrição de imagem', () => {
       const configuracoes: Record<string, string> = {
         provedor_ia: 'gemini',
         api_key_gemini: 'chave-teste',
-        modelo_gemini_padrao: 'gemini-2.5-flash',
+        modelo_gemini_padrao: 'gemini-3.5-flash-lite',
         privacidade_ia: JSON.stringify({ versao: 1, enviarConteudoIntegral: false }),
       }
       return configuracoes[chave] ?? null
@@ -635,6 +635,14 @@ describe('ia-execucao.service — descrição de imagem', () => {
       }
     })).rejects.toThrow('CANCELADO')
     expect(fetchMock).toHaveBeenCalledTimes(1)
+
+    for (const indice of [0, 1]) {
+      fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({
+        choices: [{ message: { content: JSON.stringify({ fragmentos: [{ id: `texto-${indice}`, texto: 'Refeito.' }] }) } }],
+      }), { status: 200 }))
+    }
+    await expect(servico.executar({ ...solicitacaoEmLotes, planoId: plano.planoId }))
+      .resolves.toMatchObject({ fragmentos: [{ id: 'texto-0' }, { id: 'texto-1' }] })
   })
 
   it('planeja sem chamar o provedor e exige confirmação para múltiplos lotes', async () => {
@@ -654,7 +662,7 @@ describe('ia-execucao.service — descrição de imagem', () => {
       chamadasBase: 2,
       requerConfirmacao: true,
       provedor: 'gemini',
-      modelo: 'gemini-2.5-flash',
+      modelo: 'gemini-3.5-flash-lite',
     }))
     expect(plano.planoId).toMatch(/^[a-f0-9]{64}$/)
     expect(fetchMock).not.toHaveBeenCalled()
@@ -668,7 +676,7 @@ describe('ia-execucao.service — descrição de imagem', () => {
       const configuracoes: Record<string, string> = {
         provedor_ia: 'gemini',
         api_key_gemini: 'chave-teste',
-        modelo_gemini_padrao: 'gemini-2.5-flash',
+        modelo_gemini_padrao: 'gemini-3.5-flash-lite',
         privacidade_ia: JSON.stringify({ versao: 1, enviarConteudoIntegral: true }),
         perfil_resposta_ia: JSON.stringify({
           versao: 1,
@@ -762,17 +770,14 @@ describe('ia-execucao.service — descrição de imagem', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 
-  it.each([
-    ['nunca foi salva', null],
-    ['está corrompida', '{invalido'],
-  ])('gera a legenda quando a preferência de privacidade %s', async (_cenario, privacidade) => {
+  it('gera a legenda quando a preferência de privacidade nunca foi salva', async () => {
     prepararDescricaoImagem()
     configuracaoObterMock.mockImplementation(async (chave: string) => {
       const configuracoes: Record<string, string | null> = {
         provedor_ia: 'gemini',
         api_key_gemini: 'chave-teste',
-        modelo_gemini_padrao: 'gemini-2.5-flash',
-        privacidade_ia: privacidade,
+        modelo_gemini_padrao: 'gemini-3.5-flash-lite',
+        privacidade_ia: null,
       }
       return configuracoes[chave] ?? null
     })
@@ -787,7 +792,7 @@ describe('ia-execucao.service — descrição de imagem', () => {
       const configuracoes: Record<string, string> = {
         provedor_ia: 'gemini',
         api_key_gemini: 'chave-teste',
-        modelo_gemini_padrao: 'gemini-2.5-flash',
+        modelo_gemini_padrao: 'gemini-3.5-flash-lite',
         privacidade_ia: JSON.stringify({
           versao: 1,
           enviarConteudoIntegral: false,
@@ -860,11 +865,11 @@ describe('ia-execucao.service — descrição de imagem', () => {
       operationId: 'teste-conexao-1',
       provedor: 'gemini',
       apiKey: 'chave-formulario',
-      modelo: 'gemini-2.5-flash',
+      modelo: 'gemini-3.5-flash-lite',
     })).resolves.toMatchObject({
       configurado: true,
       provedor: 'gemini',
-      modelo: 'gemini-2.5-flash',
+      modelo: 'gemini-3.5-flash-lite',
     })
     expect(fetchMock).toHaveBeenCalledWith(
       'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',
@@ -878,7 +883,7 @@ describe('ia-execucao.service — descrição de imagem', () => {
     )
     const [, opcoes] = fetchMock.mock.calls[0] as [string, RequestInit]
     expect(JSON.parse(String(opcoes.body))).toMatchObject({
-      model: 'gemini-2.5-flash',
+      model: 'gemini-3.5-flash-lite',
       max_tokens: 1,
     })
   })
@@ -890,7 +895,7 @@ describe('ia-execucao.service — descrição de imagem', () => {
 
     await expect(new IaExecucaoService().testarConexao()).resolves.toMatchObject({
       provedor: 'gemini',
-      modelo: 'gemini-2.5-flash',
+      modelo: 'gemini-3.5-flash-lite',
     })
   })
 
@@ -906,7 +911,7 @@ describe('ia-execucao.service — descrição de imagem', () => {
         operationId: 'teste-conexao-lento',
         provedor: 'gemini',
         apiKey: 'chave-formulario',
-        modelo: 'gemini-2.5-flash',
+        modelo: 'gemini-3.5-flash-lite',
       })
       await vi.advanceTimersByTimeAsync(25_000)
 
@@ -915,7 +920,7 @@ describe('ia-execucao.service — descrição de imagem', () => {
       concluirResposta?.(new Response(JSON.stringify({
         choices: [{ message: { content: 'OK' } }],
       }), { status: 200, headers: { 'Content-Type': 'application/json' } }))
-      await expect(teste).resolves.toMatchObject({ modelo: 'gemini-2.5-flash' })
+      await expect(teste).resolves.toMatchObject({ modelo: 'gemini-3.5-flash-lite' })
     } finally {
       vi.useRealTimers()
     }
@@ -936,7 +941,7 @@ describe('ia-execucao.service — descrição de imagem', () => {
       operationId: 'teste-conexao-cancelado',
       provedor: 'gemini',
       apiKey: 'chave-formulario',
-      modelo: 'gemini-2.5-flash',
+      modelo: 'gemini-3.5-flash-lite',
     })
     await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
 
@@ -974,7 +979,7 @@ describe('ia-execucao.service — falhas da rede', () => {
       const configuracoes: Record<string, string> = {
         provedor_ia: 'gemini',
         api_key_gemini: 'chave-teste',
-        modelo_gemini_padrao: 'gemini-2.5-flash',
+        modelo_gemini_padrao: 'gemini-3.5-flash-lite',
       }
       return configuracoes[chave] ?? null
     })
@@ -1057,5 +1062,175 @@ describe('ia-execucao.service — falhas da rede', () => {
     servico.cancelar(solicitacaoTexto.operationId)
 
     await expect(execucao).rejects.toThrow('CANCELADO')
+  })
+})
+
+describe('ia-execucao.service — proteção, modelos e cancelamento', () => {
+  const sensiveis = {
+    url: 'https://sigiloso.exemplo/x',
+    processo: '1234567-89.2026.8.16.0001',
+    rep: 'REP 4321/2025',
+    data: '31/12/2025',
+    numero: '987654',
+    campo: '{{nome_vitima}}',
+  }
+  const tudoSensivel = Object.values(sensiveis).join(' ; ')
+
+  const configurar = (extras: Record<string, string> = {}) => {
+    const configuracoes: Record<string, string> = {
+      provedor_ia: 'gemini',
+      api_key_gemini: 'chave-teste',
+      api_key_groq: 'chave-teste',
+      modelo_gemini_padrao: 'gemini-3.5-flash-lite',
+      ...extras,
+    }
+    configuracaoObterMock.mockImplementation(async (chave: string) => configuracoes[chave] ?? null)
+  }
+  const modoProtegido = { privacidade_ia: JSON.stringify({ versao: 1, enviarConteudoIntegral: false }) }
+  const responder = (content: string) => new Response(JSON.stringify({ choices: [{ message: { content } }] }), { status: 200 })
+  const corpos = () => fetchMock.mock.calls.map(([, opcoes]) => String((opcoes as RequestInit).body))
+  const sinais = () => fetchMock.mock.calls.map(([, opcoes]) => (opcoes as RequestInit).signal as AbortSignal)
+  const tokens = (corpo: string) => [...new Set(corpo.match(/\[\[DADO_RESERVADO_\d{4}\]\]/g))].join(' ; ')
+  const consultaRespondida = (resposta: string) => responder(JSON.stringify({ estado: 'respondida', resposta, evidencias: [] }))
+  const esperarAbortar = (_url: string, opcoes: RequestInit) => new Promise<Response>((_resolve, reject) => {
+    opcoes.signal?.addEventListener('abort', () => reject(new Error('abortado')))
+  })
+  const blocosExtensos = (prefixo: string) => [1, 2, 3].map(indice => ({
+    ...solicitacaoConsulta.blocos[0],
+    id: `secao-1:${indice}`,
+    texto: `${prefixo} ${'a '.repeat(10_000)}`,
+  }))
+
+  const consultaSensivel = {
+    ...solicitacaoConsulta,
+    pergunta: `Confira ${tudoSensivel}`,
+    conteudoProtegido: true,
+    memoria: [{ pergunta: `Antes ${tudoSensivel}`, resposta: `Depois ${tudoSensivel}` }],
+    blocos: [{
+      ...solicitacaoConsulta.blocos[0],
+      secaoTitulo: `Seção ${tudoSensivel}`,
+      titulo: `Título ${tudoSensivel}`,
+      texto: `Texto ${tudoSensivel}`,
+    }],
+  }
+
+  const esperarSemSensiveis = (quantidade: number) => {
+    expect(fetchMock).toHaveBeenCalledTimes(quantidade)
+    for (const corpo of corpos()) {
+      for (const valor of Object.values(sensiveis)) expect(corpo).not.toContain(valor)
+    }
+  }
+
+  beforeEach(() => {
+    configuracaoObterMock.mockReset()
+    obterImagemLaudoPorIdMock.mockReset().mockResolvedValue(criarImagem())
+    obterMiniaturasImagensLaudoMock.mockReset().mockResolvedValue([criarMiniatura()])
+    fetchMock.mockReset()
+    configurar()
+  })
+
+  it.each([
+    ['transformação', async () => {
+      const resposta = await new IaExecucaoService().executar({
+        ...solicitacaoTexto,
+        instrucao: tudoSensivel,
+        contextoResolvido: tudoSensivel,
+        fragmentos: [{ id: 'texto-0', texto: tudoSensivel }],
+      })
+      return resposta.fragmentos[0].texto
+    }, (texto: string) => JSON.stringify({ fragmentos: [{ id: 'texto-0', texto }] })],
+    ['consulta', async () => (await new IaExecucaoService().consultar(consultaSensivel)).resposta,
+      (resposta: string) => JSON.stringify({ estado: 'respondida', resposta, evidencias: [] })],
+  ] as const)('modo protegido não vaza dados em nenhuma repetição da %s e restaura a resposta', async (_caso, chamar, contrato) => {
+    configurar({
+      ...modoProtegido,
+      perfil_resposta_ia: JSON.stringify({ versao: 1, tom: 'formal', detalhamento: 'equilibrado', instrucoesPersonalizadas: tudoSensivel }),
+    })
+    fetchMock
+      .mockResolvedValueOnce(new Response('{}', { status: 503, headers: { 'retry-after': '0' } }))
+      .mockResolvedValueOnce(new Response('{}', { status: 400 }))
+      .mockResolvedValueOnce(responder('fora do contrato'))
+      .mockImplementationOnce(async (_url: string, opcoes: RequestInit) => responder(contrato(tokens(String(opcoes.body)))))
+
+    const restaurado = await chamar()
+
+    esperarSemSensiveis(4)
+    for (const valor of Object.values(sensiveis)) expect(restaurado).toContain(valor)
+  })
+
+  it('modo protegido não vaza dados nos lotes nem na consolidação da consulta', async () => {
+    configurar(modoProtegido)
+    fetchMock.mockImplementation(async (_url: string, opcoes: RequestInit) => consultaRespondida(tokens(String(opcoes.body))))
+
+    const resposta = await new IaExecucaoService().consultar({ ...consultaSensivel, blocos: blocosExtensos(tudoSensivel) })
+
+    esperarSemSensiveis(4)
+    expect(resposta.resposta).toContain(sensiveis.processo)
+  })
+
+  it('recusa a consulta protegida quando o renderer não confirma a proteção', async () => {
+    configurar(modoProtegido)
+
+    await expect(new IaExecucaoService().consultar(solicitacaoConsulta)).rejects.toThrow('PROTECAO_NAO_APLICADA')
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('não envia nada em nenhuma operação quando a privacidade salva está corrompida', async () => {
+    configurar({ privacidade_ia: '{invalido' })
+    const servico = new IaExecucaoService()
+
+    for (const operacao of [
+      () => servico.planejar(solicitacaoTexto),
+      () => servico.executar(solicitacaoTexto),
+      () => servico.consultar({ ...solicitacaoConsulta, conteudoProtegido: true }),
+      () => servico.descreverImagem(solicitacao),
+    ]) await expect(operacao()).rejects.toThrow('PRIVACIDADE_INVALIDA')
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('cancela todas as chamadas em paralelo e permite refazer a mesma operação', async () => {
+    const servico = new IaExecucaoService()
+    const consulta = { ...solicitacaoConsulta, blocos: blocosExtensos('A') }
+    fetchMock.mockImplementation(esperarAbortar)
+    const cancelada = expect(servico.consultar(consulta)).rejects.toThrow('CANCELADO')
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3))
+
+    servico.cancelar(consulta.operationId)
+
+    await cancelada
+    expect(sinais().every(sinal => sinal.aborted)).toBe(true)
+    expect(fetchMock).toHaveBeenCalledTimes(3)
+
+    fetchMock.mockImplementation(async () => consultaRespondida('Refeita.'))
+    await expect(servico.consultar(consulta)).resolves.toMatchObject({ resposta: 'Refeita.' })
+  })
+
+  it('aborta os demais lotes quando um deles falha', async () => {
+    fetchMock.mockResolvedValueOnce(new Response('{}', { status: 401 })).mockImplementation(esperarAbortar)
+
+    await expect(new IaExecucaoService().consultar({ ...solicitacaoConsulta, blocos: blocosExtensos('A') }))
+      .rejects.toThrow('NAO_AUTORIZADO')
+    expect(sinais().slice(1).map(sinal => sinal.aborted)).toEqual([true, true])
+  })
+
+  it.each([
+    ['gemini', 'modelo_gemini_padrao', 'gemini-2.5-pro', 'gemini-3.8-flash', false],
+    ['groq', 'modelo_ia_padrao', 'meta-llama/llama-4-scout-17b-16e-instruct', 'qwen/qwen3.8-27b', true],
+  ] as const)('%s: aceita o modelo antigo, envia o substituto e trata a temperatura em todos os envios', async (provedor, chaveModelo, antigo, novo, usaTemperatura) => {
+    configurar({ provedor_ia: provedor, [chaveModelo]: antigo })
+    const servico = new IaExecucaoService()
+    fetchMock.mockImplementation(async () => responder('{"fragmentos":[{"id":"texto-0","texto":"Ok."}],"estado":"respondida","resposta":"Ok.","evidencias":[]}'))
+
+    await expect(servico.planejar({ ...solicitacaoTexto, modelo: antigo })).resolves.toMatchObject({ modelo: novo })
+    await servico.executar({ ...solicitacaoTexto, modelo: antigo })
+    await servico.consultar({ ...solicitacaoConsulta, modelo: antigo })
+    await servico.testarConexao({ operationId: 'teste', provedor, apiKey: 'chave-teste', modelo: antigo })
+    await servico.descreverImagem(solicitacao)
+
+    expect(fetchMock).toHaveBeenCalledTimes(4)
+    for (const corpo of corpos().map(texto => JSON.parse(texto) as Record<string, unknown>)) {
+      expect(corpo.model).toBe(novo)
+      expect('temperature' in corpo).toBe(usaTemperatura)
+    }
   })
 })

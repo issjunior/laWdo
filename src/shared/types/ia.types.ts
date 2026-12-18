@@ -40,6 +40,8 @@ export interface SolicitacaoConsultaIa {
   fingerprint: string;
   blocos: BlocoContextoIa[];
   memoria: Array<{ pergunta: string; resposta: string }>;
+  /** Os campos resolvidos foram retirados dos blocos antes do envio. */
+  conteudoProtegido?: boolean;
 }
 
 export interface RespostaConsultaIa {
@@ -80,6 +82,7 @@ export function solicitacaoConsultaIaValida(valor: unknown): valor is Solicitaca
   return typeof solicitacao.operationId === 'string' && Boolean(solicitacao.operationId)
     && typeof solicitacao.pergunta === 'string' && solicitacao.pergunta.trim().length > 0 && solicitacao.pergunta.length <= 10_000
     && (solicitacao.escopo === 'secao' || solicitacao.escopo === 'laudo_completo')
+    && (solicitacao.conteudoProtegido === undefined || typeof solicitacao.conteudoProtegido === 'boolean')
     && typeof solicitacao.fingerprint === 'string' && Boolean(solicitacao.fingerprint)
     && Array.isArray(solicitacao.blocos) && solicitacao.blocos.length > 0 && solicitacao.blocos.every(blocoContextoIaValido)
     && Array.isArray(solicitacao.memoria) && solicitacao.memoria.length <= 3
@@ -163,15 +166,18 @@ export function deveMascararConteudoIa(configuracao: ConfiguracaoPrivacidadeIa):
 
 export const MENSAGEM_LEGENDA_IA_BLOQUEADA = 'Legenda com IA desativada no Modo protegido. Ative o Conteúdo integral em Modelos de IA.';
 
-// Main e renderer precisam do mesmo padrão: divergir faz a interface liberar o que o main bloqueia.
+// Main e renderer precisam da mesma regra: divergir faz a interface liberar o que o main bloqueia.
 export function interpretarPrivacidadeIa(valor: string | null | undefined): ConfiguracaoPrivacidadeIa {
-  if (!valor) return CONFIGURACAO_PRIVACIDADE_IA_PADRAO;
+  if (valor == null) return CONFIGURACAO_PRIVACIDADE_IA_PADRAO;
+  let configuracao: unknown = null;
   try {
-    const configuracao: unknown = JSON.parse(valor);
-    return configuracaoPrivacidadeIaValida(configuracao) ? configuracao : CONFIGURACAO_PRIVACIDADE_IA_PADRAO;
+    configuracao = JSON.parse(valor);
   } catch {
-    return CONFIGURACAO_PRIVACIDADE_IA_PADRAO;
+    // Tratado abaixo como qualquer outro formato desconhecido.
   }
+  // Sem saber qual foi a escolha salva, o padrão não se aplica e nada é enviado.
+  if (!configuracaoPrivacidadeIaValida(configuracao)) throw new Error('PRIVACIDADE_INVALIDA');
+  return configuracao;
 }
 
 export type QualidadeImagemIa = 'original' | 'alta' | 'equilibrada' | 'economica' | 'muito_economica';

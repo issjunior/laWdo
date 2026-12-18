@@ -10,94 +10,120 @@ export interface ModeloIaCatalogo {
   suportaVisao: boolean;
   mimesImagem: readonly string[];
   limiteBytesImagem: number;
+  limiteImagensPorRequisicao: number;
+  /** Teto da requisição quando há imagens, já contando a codificação em base64. */
+  limiteBytesRequisicao: number;
   janelaContextoCaracteres: number;
   reservaRespostaCaracteres: number;
+  /** Modelos que ignoram ou descontinuaram o parâmetro não o recebem. */
+  aceitaTemperatura: boolean;
   perfil: PerfilModeloIa;
 }
 
 const MARGEM_SEGURANCA_CONTEXTO = 0.2;
+const MEGABYTE = 1024 * 1024;
+
+const SEM_IMAGENS = {
+  suportaVisao: false,
+  mimesImagem: [],
+  limiteBytesImagem: 0,
+  limiteImagensPorRequisicao: 0,
+  limiteBytesRequisicao: 0,
+} as const;
+
+// Limites conforme a documentação dos provedores em 18/12/2026.
+const IMAGENS_GEMINI = {
+  suportaVisao: true,
+  mimesImagem: ['image/jpeg', 'image/png', 'image/webp'],
+  limiteBytesImagem: 14 * MEGABYTE,
+  limiteImagensPorRequisicao: 3_600,
+  limiteBytesRequisicao: 20 * MEGABYTE,
+} as const;
 
 export const MODELOS_IA: readonly ModeloIaCatalogo[] = [
   {
-    id: 'llama-3.3-70b-versatile',
+    ...SEM_IMAGENS,
+    id: 'openai/gpt-oss-120b',
     provedor: 'groq',
-    rotulo: 'Llama 3.3 70B (padrão — recomendado)',
-    suportaVisao: false,
-    mimesImagem: [],
-    limiteBytesImagem: 0,
+    rotulo: 'GPT-OSS 120B (padrão — recomendado)',
     janelaContextoCaracteres: 96_000,
     reservaRespostaCaracteres: 16_000,
+    aceitaTemperatura: true,
     perfil: 'equilibrado',
   },
   {
-    id: 'meta-llama/llama-4-scout-17b-16e-instruct',
+    id: 'qwen/qwen3.8-27b',
     provedor: 'groq',
-    rotulo: 'Llama 4 Scout 17B Instruct (imagens)',
+    rotulo: 'Qwen 3.8 27B (imagens, em prévia)',
     suportaVisao: true,
     mimesImagem: ['image/jpeg', 'image/png'],
-    limiteBytesImagem: 4 * 1024 * 1024,
+    limiteBytesImagem: 4 * MEGABYTE,
+    limiteImagensPorRequisicao: 3,
+    limiteBytesRequisicao: 20 * MEGABYTE,
     janelaContextoCaracteres: 96_000,
     reservaRespostaCaracteres: 16_000,
-    perfil: 'rapido',
-  },
-  {
-    id: 'gemma2-9b-it',
-    provedor: 'groq',
-    rotulo: 'Gemma 2 9B',
-    suportaVisao: false,
-    mimesImagem: [],
-    limiteBytesImagem: 0,
-    janelaContextoCaracteres: 32_000,
-    reservaRespostaCaracteres: 8_000,
-    perfil: 'rapido',
-  },
-  {
-    id: 'mixtral-8x7b-32768',
-    provedor: 'groq',
-    rotulo: 'Mixtral 8x7B',
-    suportaVisao: false,
-    mimesImagem: [],
-    limiteBytesImagem: 0,
-    janelaContextoCaracteres: 24_000,
-    reservaRespostaCaracteres: 6_000,
+    aceitaTemperatura: true,
     perfil: 'equilibrado',
   },
   {
-    id: 'gemini-2.5-flash',
-    provedor: 'gemini',
-    rotulo: 'Gemini 2.5 Flash (padrão — recomendado)',
-    suportaVisao: true,
-    mimesImagem: ['image/jpeg', 'image/png', 'image/webp'],
-    limiteBytesImagem: 15 * 1024 * 1024,
-    janelaContextoCaracteres: 80_000,
-    reservaRespostaCaracteres: 20_000,
+    ...SEM_IMAGENS,
+    id: 'openai/gpt-oss-20b',
+    provedor: 'groq',
+    rotulo: 'GPT-OSS 20B',
+    janelaContextoCaracteres: 96_000,
+    reservaRespostaCaracteres: 16_000,
+    aceitaTemperatura: true,
     perfil: 'rapido',
   },
   {
-    id: 'gemini-2.5-pro',
+    ...IMAGENS_GEMINI,
+    id: 'gemini-3.5-flash-lite',
     provedor: 'gemini',
-    rotulo: 'Gemini 2.5 Pro (raciocínio avançado)',
-    suportaVisao: true,
-    mimesImagem: ['image/jpeg', 'image/png', 'image/webp'],
-    limiteBytesImagem: 15 * 1024 * 1024,
+    rotulo: 'Gemini 3.5 Flash-Lite (padrão — recomendado)',
+    janelaContextoCaracteres: 80_000,
+    reservaRespostaCaracteres: 20_000,
+    aceitaTemperatura: false,
+    perfil: 'rapido',
+  },
+  {
+    ...IMAGENS_GEMINI,
+    id: 'gemini-3.8-flash',
+    provedor: 'gemini',
+    rotulo: 'Gemini 3.8 Flash',
     janelaContextoCaracteres: 160_000,
     reservaRespostaCaracteres: 20_000,
+    aceitaTemperatura: false,
     perfil: 'maior_precisao',
   },
 ];
 
 const MODELOS_PADRAO: Record<ProvedorIa, string> = {
-  groq: 'llama-3.3-70b-versatile',
-  gemini: 'gemini-2.5-flash',
+  groq: 'openai/gpt-oss-120b',
+  gemini: 'gemini-3.5-flash-lite',
+};
+
+/** Modelos desligados pelo provedor e o substituto usado no lugar de preferências já salvas. */
+const MODELOS_SUBSTITUIDOS: Readonly<Record<string, string>> = {
+  'llama-3.3-70b-versatile': 'openai/gpt-oss-120b',
+  'meta-llama/llama-4-scout-17b-16e-instruct': 'qwen/qwen3.8-27b',
+  'gemma2-9b-it': 'openai/gpt-oss-20b',
+  'mixtral-8x7b-32768': 'openai/gpt-oss-120b',
+  'gemini-2.5-flash': 'gemini-3.5-flash-lite',
+  'gemini-2.5-pro': 'gemini-3.8-flash',
 };
 
 export function listarModelosIa(provedor: ProvedorIa): ModeloIaCatalogo[] {
   return MODELOS_IA.filter(modelo => modelo.provedor === provedor);
 }
 
+export function localizarModeloIa(provedor: ProvedorIa, id: string | null | undefined): ModeloIaCatalogo | undefined {
+  if (!id) return undefined;
+  const atual = Object.hasOwn(MODELOS_SUBSTITUIDOS, id) ? MODELOS_SUBSTITUIDOS[id] : id;
+  return MODELOS_IA.find(modelo => modelo.provedor === provedor && modelo.id === atual);
+}
+
 export function obterModeloIa(provedor: ProvedorIa, id: string | null | undefined): ModeloIaCatalogo {
-  return MODELOS_IA.find(modelo => modelo.provedor === provedor && modelo.id === id)
-    || MODELOS_IA.find(modelo => modelo.id === MODELOS_PADRAO[provedor])!;
+  return localizarModeloIa(provedor, id) || MODELOS_IA.find(modelo => modelo.id === MODELOS_PADRAO[provedor])!;
 }
 
 export function obterModeloPadraoIa(provedor: ProvedorIa): ModeloIaCatalogo {

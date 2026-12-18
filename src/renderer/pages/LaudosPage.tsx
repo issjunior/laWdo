@@ -160,7 +160,7 @@ import { calcularNumeracaoSecoes } from '@shared/utils/numeracao-secoes';
 import { ocultarTitulosSecoesNaSaida } from '@/lib/titulos-secoes-laudo';
 import { parseHtmlParaEstrutura } from '@/lib/exportacao-parser';
 import { protegerFragmentosIa, restaurarFragmentosIa } from '@/lib/ia-fragmentos';
-import { resolverHtmlContextoIa, resolverTextoContextoIa } from '@/lib/ia-contexto';
+import { prepararHtmlContextoIa, resolverTextoContextoIa } from '@/lib/ia-contexto';
 import {
   identificarPendenciasConclusaoLaudo,
   possuiPendenciasConclusaoLaudo,
@@ -269,6 +269,10 @@ const obterMensagemErroIa = (erro: unknown): string => {
     RESPOSTA_VAZIA: 'A IA não retornou uma legenda para a imagem selecionada.',
     CANCELADO: 'A operação foi cancelada. O conteúdo do laudo não foi alterado.',
     OPERACAO_EM_ANDAMENTO: 'Já existe uma operação de IA em andamento. Aguarde sua conclusão ou cancele-a antes de iniciar outra.',
+    SESSAO_AUSENTE: 'Sua sessão não está mais ativa. Faça login novamente para usar a IA.',
+    PRIVACIDADE_INDISPONIVEL: 'Não foi possível confirmar a opção de privacidade, e nada foi enviado. Tente novamente.',
+    PRIVACIDADE_INVALIDA: 'A preferência de privacidade salva está corrompida, e nada foi enviado. Salve-a novamente em Modelos de IA.',
+    PROTECAO_NAO_APLICADA: 'A proteção do conteúdo não pôde ser aplicada, e nada foi enviado. Tente novamente.',
     CONFIRMACAO_NECESSARIA: 'Revise e confirme o plano antes de iniciar o processamento.',
     PLANO_ALTERADO: 'O texto ou as configurações mudaram após o planejamento. Gere a solicitação novamente.',
     RETOMADA_INDISPONIVEL: 'Os resultados intermediários não estão mais disponíveis. Inicie novamente o processamento.',
@@ -391,6 +395,10 @@ const obterMascaramentoIa = async (): Promise<boolean> => {
   const valor = resposta.success && typeof resposta.data === 'string' ? resposta.data : null;
   return deveMascararConteudoIa(interpretarPrivacidadeIa(valor));
 };
+
+const obterMensagemFalhaPrivacidadeIa = (erro: unknown): string => obterMensagemErroIa(
+  erro instanceof Error && erro.message === 'PRIVACIDADE_INVALIDA' ? erro : 'PRIVACIDADE_INDISPONIVEL',
+);
 
 type LaudoItem = LaudoResumoLista;
 type LaudoEditando = LaudoResumoLista & Pick<LaudoConteudo, 'apresentacao_json'>;
@@ -3682,7 +3690,13 @@ export const LaudosPage: React.FC = () => {
       setIaError('O escopo selecionado não possui texto editável para processar.');
       return;
     }
-    const mascarar = await obterMascaramentoIa();
+    let mascarar: boolean;
+    try {
+      mascarar = await obterMascaramentoIa();
+    } catch (erro: unknown) {
+      setIaError(obterMensagemFalhaPrivacidadeIa(erro));
+      return;
+    }
     const protecao = mascarar ? protegerFragmentosIa(fragmentosOriginais) : null;
     const descricao = descricaoPersonalizada || instrucao || obterDescricaoAcaoIa(acao);
     try {
@@ -3776,7 +3790,7 @@ export const LaudosPage: React.FC = () => {
           RESPOSTA_VAZIA: 'A IA não retornou uma descrição para a imagem selecionada.',
           RESPOSTA_INVALIDA: 'A resposta do provedor não pôde ser interpretada como uma descrição.',
         };
-        setIaError(mensagens[resposta.error || ''] || resposta.error || 'Erro ao descrever a imagem selecionada.');
+        setIaError(mensagens[resposta.error || ''] || obterMensagemErroIa(resposta.error));
         return;
       }
       if (resposta.data?.operationId !== operationId) {
@@ -3980,14 +3994,24 @@ export const LaudosPage: React.FC = () => {
     const fontes = escopoCompleto
       ? secoes.map((secao, indice) => ({ html: secao.conteudo, id: `secao-${indice}`, titulo: secao.titulo }))
       : [{ html: alvo.conteudo, id: `secao-${alvo.indice}`, titulo: iaSheetSecaoTitulo || 'Seção selecionada' }];
-    const fontesResolvidas = fontes.map(fonte => ({ ...fonte, html: resolverHtmlContextoIa(fonte.html, mapaPlaceholdersResolvidos) }));
+    let protegido: boolean;
+    try {
+      protegido = await obterMascaramentoIa();
+    } catch (erro: unknown) {
+      setIaError(obterMensagemFalhaPrivacidadeIa(erro));
+      return;
+    }
+    const fontesResolvidas = fontes.map(fonte => ({
+      ...fonte,
+      html: prepararHtmlContextoIa(fonte.html, mapaPlaceholdersResolvidos, protegido),
+    }));
     const blocos = fontesResolvidas.flatMap((fonte, indice) => serializarBlocosContextoIa(fonte.html, fonte.id, fonte.titulo, indice * 10_000));
     if (!blocos.length) {
       setIaError('O escopo selecionado não possui conteúdo consultável.');
       return;
     }
     const fingerprint = await calcularFingerprintIa(alvo.tipo, fontes.map(fonte => fonte.html).join(''));
-    const chaveMemoria = criarChaveMemoriaConsultaIa(alvo.tipo, alvo.indice, fingerprint);
+    const chaveMemoria = criarChaveMemoriaConsultaIa(alvo.tipo, alvo.indice, fingerprint, protegido);
     const chatKey = alvo.indice === -1 ? SINGLE_CHAT_KEY : `secao-${alvo.indice}`;
     setIaLoading(true);
     setEstadoOperacaoIa('preparando');
@@ -3996,7 +4020,7 @@ export const LaudosPage: React.FC = () => {
     setIaError(null);
     setChatMessages(atual => ({ ...atual, [chatKey]: [...(atual[chatKey] || []), { id: crypto.randomUUID(), role: 'user', content: pergunta, timestamp: Date.now(), permiteAplicacao: false }] }));
     try {
-      const resposta = await window.ipcAPI.ia.consultar({ operationId, pergunta, escopo: escopoCompleto ? 'laudo_completo' : 'secao', modelo: modeloSelecionado || undefined, fingerprint, blocos, memoria: memoriaConsultasIaRef.current.get(chaveMemoria) || [] });
+      const resposta = await window.ipcAPI.ia.consultar({ operationId, pergunta, escopo: escopoCompleto ? 'laudo_completo' : 'secao', modelo: modeloSelecionado || undefined, fingerprint, blocos, memoria: memoriaConsultasIaRef.current.get(chaveMemoria) || [], conteudoProtegido: protegido });
       const dadosResposta: unknown = resposta.data;
       if (!resposta.success) {
         if (resposta.error === 'LIMITE_REQUISICOES') {
@@ -4047,9 +4071,10 @@ export const LaudosPage: React.FC = () => {
     const acao = modo === 'escrever' ? 'inserir' : 'reescrever';
     const instrucoesTamanho = {
       automatico: '',
-      curta: ' TAMANHO OBRIGATÓRIO: responda em até 10 palavras, com tolerância máxima de 5 palavras.',
+      // Sem algarismos: o modo protegido mascara os números do pedido.
+      curta: ' TAMANHO OBRIGATÓRIO: responda em até dez palavras, com tolerância máxima de cinco palavras.',
       media: ' TAMANHO OBRIGATÓRIO: responda em um único parágrafo.',
-      longa: ' TAMANHO OBRIGATÓRIO: responda em 2 a 3 parágrafos.',
+      longa: ' TAMANHO OBRIGATÓRIO: responda em dois a três parágrafos.',
     } as const;
     void executarAcaoIa(acao, `${message}${instrucoesTamanho[tamanho]}`, message, tamanho);
   };

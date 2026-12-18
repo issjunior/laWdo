@@ -13,6 +13,7 @@ const electronSimulado = ({
 });
 
 interface ApiTeste {
+  ia: Record<string, unknown>;
   laudo: { selecionarBkp(): Promise<unknown> };
   ilustracoes: { obterImagemImpressao(laudoId: string, imagemId: string, larguraMaxima: number): Promise<unknown> };
   gdl: { copiarEmailSuporte(): Promise<unknown>; atualizarMinhasRepsCache(forcar: boolean): Promise<unknown> };
@@ -70,6 +71,11 @@ describe('classificação do resultado IPC no preload', () => {
     expect(eventos).toHaveLength(2);
     expect(eventos[0]).toMatchObject({ fase: 'inicio', canal: 'configuracao:obter' });
     expect(eventos[1]).toMatchObject({ fase: 'sucesso', resultadoFuncional: 'sucesso', canal: 'configuracao:obter', correlacaoId: eventos[0]?.correlacaoId });
+  });
+
+  it('não expõe os métodos antigos de IA', () => {
+    expect(ipcAPI.ia.consultar).toBeTypeOf('function');
+    for (const antigo of ['revisarOrtografia', 'adequarEscrita', 'perguntar']) expect(ipcAPI.ia[antigo]).toBeUndefined();
   });
 
   it('expõe somente a ação específica para copiar o e-mail sem argumentos', async () => {

@@ -4,8 +4,10 @@ export function criarChaveMemoriaConsultaIa(
   escopo: 'secao' | 'laudo_completo',
   indice: number,
   fingerprint: string,
+  protegido = false,
 ): string {
-  return `${escopo}:${indice}:${fingerprint}`
+  // Respostas obtidas com conteúdo integral não viram memória de uma consulta protegida.
+  return `${escopo}:${indice}:${fingerprint}${protegido ? ':protegido' : ''}`
 }
 
 const TIPOS_BLOCO: Record<string, BlocoContextoIa['tipo']> = {

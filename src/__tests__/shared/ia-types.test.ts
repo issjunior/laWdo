@@ -18,11 +18,17 @@ import {
 describe('contratos compartilhados de IA', () => {
   it.each([
     ['ausente', null],
+    ['indefinida', undefined],
+  ])('mantém o conteúdo integral quando a privacidade está %s', (_cenario, valor) => {
+    expect(deveMascararConteudoIa(interpretarPrivacidadeIa(valor))).toBe(false);
+  });
+
+  it.each([
     ['vazia', ''],
     ['com JSON inválido', '{invalido'],
     ['em formato desconhecido', '{"versao":2}'],
-  ])('mantém o conteúdo integral quando a privacidade está %s', (_cenario, valor) => {
-    expect(deveMascararConteudoIa(interpretarPrivacidadeIa(valor))).toBe(false);
+  ])('não assume um padrão quando a privacidade está %s', (_cenario, valor) => {
+    expect(() => interpretarPrivacidadeIa(valor)).toThrow('PRIVACIDADE_INVALIDA');
   });
 
   it('respeita o modo protegido salvo', () => {

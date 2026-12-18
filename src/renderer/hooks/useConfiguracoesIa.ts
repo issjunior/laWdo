@@ -11,6 +11,7 @@ import {
   type ConfiguracaoPrivacidadeIa,
   type PerfilRespostaIa,
 } from '@shared/types/ia.types';
+import { obterModeloIa, obterModeloPadraoIa } from '@shared/catalogos/modelos-ia.catalogo';
 
 export interface CamposProvedorIa {
   provedor: 'groq' | 'gemini';
@@ -24,8 +25,8 @@ export const CONFIGURACAO_PROVEDOR_IA_PADRAO: CamposProvedorIa = {
   provedor: 'groq',
   apiKeyGroq: '',
   apiKeyGemini: '',
-  modeloGroq: 'llama-3.3-70b-versatile',
-  modeloGemini: 'gemini-2.5-flash',
+  modeloGroq: obterModeloPadraoIa('groq').id,
+  modeloGemini: obterModeloPadraoIa('gemini').id,
 };
 
 export type GrupoConfiguracaoIa = 'provedor' | 'perfil' | 'privacidade' | 'imagem';
@@ -132,7 +133,9 @@ export function useConfiguracoesIa(formulario: Pick<UseFormReturn<CamposProvedor
           const valorFinal = valor ?? CONFIGURACAO_PROVEDOR_IA_PADRAO[campo] ?? '';
           if (campo === 'provedor' && valorFinal !== 'groq' && valorFinal !== 'gemini') throw new Error('CONFIGURACAO_INVALIDA');
           if ((campo === 'modeloGroq' || campo === 'modeloGemini') && !valorFinal.trim()) throw new Error('CONFIGURACAO_INVALIDA');
-          if (!formularioRef.current.getFieldState(campo).isDirty) formularioRef.current.setValue(campo, valorFinal);
+          // Preferência salva com modelo desligado passa a mostrar o substituto.
+          const valorCampo = campo === 'provedor' ? valorFinal : obterModeloIa(campo === 'modeloGroq' ? 'groq' : 'gemini', valorFinal).id;
+          if (!formularioRef.current.getFieldState(campo).isDirty) formularioRef.current.setValue(campo, valorCampo);
         } else if (grupo === 'perfil') {
           const perfilLido = lerEstrutura(valor, PERFIL_RESPOSTA_IA_PADRAO, perfilRespostaIaValido);
           if (!editadoRef.current.perfil) definirPerfil(perfilLido);
@@ -144,6 +147,10 @@ export function useConfiguracoesIa(formulario: Pick<UseFormReturn<CamposProvedor
           if (!editadoRef.current.imagem) definirConfiguracaoImagem(imagemLida);
         }
       } catch (erro) {
+        // Preferência ilegível pode ser regravada: a tela parte da opção mais restritiva.
+        if (grupo === 'privacidade' && erro instanceof Error && erro.message === 'CONFIGURACAO_INVALIDA' && !editadoRef.current.privacidade) {
+          definirPrivacidade({ versao: 1, enviarConteudoIntegral: false });
+        }
         if (erro instanceof Error && erro.message === 'CONFIGURACAO_INVALIDA') motivoErro = 'valor_invalido';
         else if (!motivoErro) motivoErro = 'falha_leitura';
       }

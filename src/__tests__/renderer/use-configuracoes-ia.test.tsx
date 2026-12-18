@@ -34,6 +34,18 @@ describe('useConfiguracoesIa', () => {
     expect(obterEstadoCredenciais).toHaveBeenCalledTimes(1);
   });
 
+  it('mostra o substituto quando o modelo salvo foi descontinuado', async () => {
+    const antigos: Record<string, string> = {
+      modelo_ia_padrao: 'meta-llama/llama-4-scout-17b-16e-instruct',
+      modelo_gemini_padrao: 'gemini-2.5-pro',
+    };
+    obter.mockImplementation(async chave => ({ success: true, data: antigos[chave] ?? null }));
+    const { result } = renderHook(useConfiguracoesTeste);
+
+    await waitFor(() => expect(result.current.estados.provedor).toBe('pronto'));
+    expect(result.current.formulario.getValues()).toMatchObject({ modeloGroq: 'qwen/qwen3.8-27b', modeloGemini: 'gemini-3.8-flash' });
+  });
+
   it('isola falha parcial e preserva um campo editado na nova tentativa', async () => {
     obterEstadoCredenciais.mockResolvedValueOnce({ success: false });
     const { result } = renderHook(useConfiguracoesTeste);
@@ -55,6 +67,7 @@ describe('useConfiguracoesIa', () => {
     const { result } = renderHook(useConfiguracoesTeste);
     await waitFor(() => expect(result.current.estados.privacidade).toBe('erro'));
     expect(result.current.motivosErro.privacidade).toBe('valor_invalido');
+    expect(result.current.privacidade.enviarConteudoIntegral).toBe(false);
 
     act(() => result.current.setPrivacidade({ versao: 1, enviarConteudoIntegral: false }));
     obter.mockResolvedValue({ success: true, data: JSON.stringify({ versao: 1, enviarConteudoIntegral: true }) });

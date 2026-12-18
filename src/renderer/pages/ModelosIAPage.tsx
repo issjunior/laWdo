@@ -74,7 +74,7 @@ import {
   PERFIL_RESPOSTA_IA_PADRAO,
   type PerfilRespostaIa,
 } from '@shared/types/ia.types';
-import { listarModelosIa } from '@shared/catalogos/modelos-ia.catalogo';
+import { listarModelosIa, obterModeloIa } from '@shared/catalogos/modelos-ia.catalogo';
 import { CONFIGURACAO_PROVEDOR_IA_PADRAO, useConfiguracoesIa, type EstadoCarregamentoIa, type MotivoErroCarregamentoIa } from '@/hooks/useConfiguracoesIa';
 
 const iaConfigSchema = z.object({
@@ -105,10 +105,11 @@ interface MensagemTesteConexaoIa {
   mensagem: string;
 }
 
-function EstadoLeituraConfiguracaoIa({ estado, nome, motivoErro, tentarNovamente }: {
+function EstadoLeituraConfiguracaoIa({ estado, nome, motivoErro, avisoValorInvalido, tentarNovamente }: {
   estado: EstadoCarregamentoIa;
   nome: string;
   motivoErro?: MotivoErroCarregamentoIa | null;
+  avisoValorInvalido?: string;
   tentarNovamente: () => void;
 }) {
   if (estado === 'pronto') return null;
@@ -119,7 +120,7 @@ function EstadoLeituraConfiguracaoIa({ estado, nome, motivoErro, tentarNovamente
       <AlertDescription className="flex flex-wrap items-center gap-3">
         {estado === 'erro'
           ? motivoErro === 'valor_invalido'
-            ? 'A configuração salva tem formato inválido. O salvamento está bloqueado até que a leitura seja corrigida.'
+            ? avisoValorInvalido ?? 'A configuração salva tem formato inválido. O salvamento está bloqueado até que a leitura seja corrigida.'
             : 'A leitura falhou. O salvamento está bloqueado até que a leitura seja concluída.'
           : 'Aguarde a leitura das configurações salvas.'}
         {estado === 'erro' && <Button type="button" variant="outline" size="sm" onClick={tentarNovamente}>Tentar novamente</Button>}
@@ -387,7 +388,7 @@ export const ModelosIAPage: React.FC = () => {
   };
 
   const salvarPrivacidade = async () => {
-    if (estados.privacidade !== 'pronto') return;
+    if (!podeSalvarPrivacidade) return;
     try {
       setSalvandoPrivacidade(true);
       setError(null);
@@ -401,6 +402,7 @@ export const ModelosIAPage: React.FC = () => {
         setError(resposta.error || 'Não foi possível salvar a privacidade do conteúdo.');
         return;
       }
+      if (estados.privacidade === 'erro') void recarregarGrupo('privacidade');
       setConfirmacaoPrivacidadeAberta(true);
     } catch (erro: unknown) {
       setError(getMensagemErro(erro));
@@ -414,6 +416,9 @@ export const ModelosIAPage: React.FC = () => {
   const apiKeyFieldName = provedor === 'gemini' ? 'apiKeyGemini' as const : 'apiKeyGroq' as const;
   const apiKeyPlaceholder = provedor === 'gemini' ? 'AIza...' : 'gsk_...';
   const mascaramentoAtivo = deveMascararConteudoIa(privacidade);
+  // Valor corrompido bloqueia os envios à IA; regravar é a forma de sair dessa situação.
+  const podeSalvarPrivacidade = estados.privacidade === 'pronto' || motivosErro.privacidade === 'valor_invalido';
+  const temperaturaTemEfeito = obterModeloIa(provedor, form.watch(modelFieldName)).aceitaTemperatura;
 
   return (
     <div className="container mx-auto p-4 md:p-6 space-y-6">
@@ -505,7 +510,7 @@ export const ModelosIAPage: React.FC = () => {
               <CardDescription>Escolha como o conteúdo do laudo será enviado à IA.</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
-              <EstadoLeituraConfiguracaoIa estado={estados.privacidade} motivoErro={motivosErro.privacidade} nome="a privacidade" tentarNovamente={() => void recarregarGrupo('privacidade')} />
+              <EstadoLeituraConfiguracaoIa estado={estados.privacidade} motivoErro={motivosErro.privacidade} nome="a privacidade" avisoValorInvalido="A preferência salva está corrompida, e os envios à IA estão bloqueados. Escolha a opção abaixo e salve novamente." tentarNovamente={() => void recarregarGrupo('privacidade')} />
               <div className="grid gap-3 md:grid-cols-2">
                 <div className="grid grid-cols-[1fr_auto_1fr] items-center rounded-lg border p-4">
                   <div className="space-y-1">
@@ -527,8 +532,14 @@ export const ModelosIAPage: React.FC = () => {
                   </AlertDescription>
                 </Alert>
               </div>
+              <Alert className="border-amber-500/40 bg-amber-500/5 dark:border-amber-400/40 dark:bg-amber-500/10">
+                <AlertTitle>Antes de enviar dados periciais reais</AlertTitle>
+                <AlertDescription>
+                  Confirme com a instituição se o uso está autorizado e se o projeto da chave tem faturamento ativo. Nos termos do Gemini, na cota gratuita o Google pode usar o conteúdo enviado e submetê-lo a revisão humana.
+                </AlertDescription>
+              </Alert>
               <div className="flex justify-end">
-                <Button type="button" onClick={() => void salvarPrivacidade()} disabled={salvandoPrivacidade || estados.privacidade !== 'pronto'}>
+                <Button type="button" onClick={() => void salvarPrivacidade()} disabled={salvandoPrivacidade || !podeSalvarPrivacidade}>
                   {salvandoPrivacidade ? 'Salvando...' : 'Salvar privacidade do conteúdo'}
                 </Button>
               </div>
@@ -568,22 +579,29 @@ export const ModelosIAPage: React.FC = () => {
                     </SelectContent>
                   </Select>
                 </div>
-                <div className="space-y-2">
-                  <div className="flex items-center gap-1.5"><FormLabel>Temperatura</FormLabel><Tooltip><TooltipTrigger asChild><button type="button" aria-label="Ajuda sobre temperatura"><Info className="h-3.5 w-3.5 text-muted-foreground" /></button></TooltipTrigger><TooltipContent className="max-w-xs"><p>Controla a variação das respostas. Valores menores tornam a IA mais consistente; valores maiores permitem respostas mais variadas.</p></TooltipContent></Tooltip></div>
-                  <div className="flex items-center gap-3">
-                    <input
-                      type="range"
-                      min="0"
-                      max="1"
-                      step="0.1"
-                      value={perfil.temperatura ?? 0.2}
-                      onChange={evento => setPerfil(atual => ({ ...atual, temperatura: Number(evento.target.value) }))}
-                      className="w-full accent-primary"
-                      aria-label="Temperatura da resposta"
-                    />
-                    <span className="w-8 text-right text-sm tabular-nums">{(perfil.temperatura ?? 0.2).toFixed(1)}</span>
+                {temperaturaTemEfeito ? (
+                  <div className="space-y-2">
+                    <div className="flex items-center gap-1.5"><FormLabel>Temperatura</FormLabel><Tooltip><TooltipTrigger asChild><button type="button" aria-label="Ajuda sobre temperatura"><Info className="h-3.5 w-3.5 text-muted-foreground" /></button></TooltipTrigger><TooltipContent className="max-w-xs"><p>Controla a variação das respostas. Valores menores tornam a IA mais consistente; valores maiores permitem respostas mais variadas.</p></TooltipContent></Tooltip></div>
+                    <div className="flex items-center gap-3">
+                      <input
+                        type="range"
+                        min="0"
+                        max="1"
+                        step="0.1"
+                        value={perfil.temperatura ?? 0.2}
+                        onChange={evento => setPerfil(atual => ({ ...atual, temperatura: Number(evento.target.value) }))}
+                        className="w-full accent-primary"
+                        aria-label="Temperatura da resposta"
+                      />
+                      <span className="w-8 text-right text-sm tabular-nums">{(perfil.temperatura ?? 0.2).toFixed(1)}</span>
+                    </div>
                   </div>
-                </div>
+                ) : (
+                  <div className="space-y-2">
+                    <p className="text-sm font-medium">Temperatura</p>
+                    <p className="text-xs text-muted-foreground">O modelo selecionado não utiliza este ajuste.</p>
+                  </div>
+                )}
               </div>
               <div className="space-y-2">
                 <div className="flex items-center gap-1.5"><FormLabel>Instruções personalizadas</FormLabel><Tooltip><TooltipTrigger asChild><button type="button" aria-label="Ajuda sobre instruções personalizadas"><Info className="h-3.5 w-3.5 text-muted-foreground" /></button></TooltipTrigger><TooltipContent className="max-w-xs"><p>Use este campo para orientar respostas específicas, como priorizar frases curtas, destacar limitações ou adotar uma terminologia técnica.</p></TooltipContent></Tooltip></div>
@@ -639,7 +657,7 @@ export const ModelosIAPage: React.FC = () => {
                             </Badge>
                           </span>
                         </SelectItem>
-                        <SelectItem value="groq">Groq (LLaMA, Mixtral)</SelectItem>
+                        <SelectItem value="groq">Groq (GPT-OSS, Qwen)</SelectItem>
                       </SelectContent>
                     </Select>
                     <FormMessage />
@@ -769,7 +787,7 @@ export const ModelosIAPage: React.FC = () => {
                 Como Obter sua Chave de API
               </CardTitle>
               <CardDescription>
-                Siga as instruções abaixo para criar sua chave de API gratuitamente.
+                Siga as instruções abaixo para criar sua chave de API.
                 O sistema está preparado para os provedores <strong>Google Gemini</strong> e{' '}
                 <strong>Groq</strong>. Outros provedores serão disponibilizados em atualizações futuras.
               </CardDescription>
@@ -811,7 +829,7 @@ export const ModelosIAPage: React.FC = () => {
                         <li>Copie a chave gerada e cole no campo <em>&quot;Chave de API&quot;</em> acima</li>
                       </ol>
                       <p className="text-xs text-muted-foreground/80 mt-2">
-                        <strong>Cota gratuita:</strong> O Google AI Studio oferece cota gratuita generosa.
+                        <strong>Cota gratuita:</strong> não use com dados periciais reais; veja o aviso em Privacidade do conteúdo enviado.
                         Modelos Gemini têm excelente desempenho em português jurídico/técnico.
                       </p>
                     </div>
@@ -822,7 +840,7 @@ export const ModelosIAPage: React.FC = () => {
                 <AccordionItem value="groq">
                   <AccordionTrigger className="hover:no-underline">
                     <span className="flex items-center gap-2 text-sm font-medium">
-                      Groq (LLaMA, Mixtral)
+                      Groq (GPT-OSS, Qwen)
                     </span>
                   </AccordionTrigger>
                   <AccordionContent>

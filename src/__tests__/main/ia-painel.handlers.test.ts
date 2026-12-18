@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   fromId: vi.fn(),
   clipboardWriteText: vi.fn(),
   executar: vi.fn(),
+  consultar: vi.fn(),
   planejar: vi.fn(),
   descartarRetomada: vi.fn(),
   descreverImagem: vi.fn(),
@@ -69,6 +70,7 @@ vi.mock('../../main/services/ia-execucao.service.js', () => ({
   ErroExecucaoIa: class ErroExecucaoIa extends Error {},
   iaExecucaoService: {
     executar: mocks.executar,
+    consultar: mocks.consultar,
     planejar: mocks.planejar,
     descartarRetomada: mocks.descartarRetomada,
     descreverImagem: mocks.descreverImagem,
@@ -256,11 +258,37 @@ describe('handlers IPC do painel de IA', () => {
     await expect(handle.get('ia:descrever-imagem')?.(eventoProprietario, descricao))
       .resolves.toEqual({ success: true, data: { operationId: 'descricao-1', descricao: 'Objeto metálico.' } });
 
-    await expect(handle.get('ia:revisarOrtografia')?.(eventoProprietario, ''))
-      .resolves.toEqual({ success: false, error: 'Texto inválido' });
-    await expect(handle.get('ia:adequarEscrita')?.(eventoProprietario, ''))
-      .resolves.toEqual({ success: false, error: 'Texto inválido' });
-    await expect(handle.get('ia:perguntar')?.(eventoProprietario, ''))
-      .resolves.toEqual({ success: false, error: 'Pergunta inválida' });
+  });
+
+  const fragmentos = [{ id: 'fragmento-1', texto: 'Texto original.' }];
+  const transformacao = { operationId: 'operacao-1', acao: 'clareza', escopo: 'secao', fragmentos };
+
+  it.each([
+    ['ia:planejar', mocks.planejar, transformacao],
+    ['ia:executar', mocks.executar, transformacao],
+    ['ia:consultar', mocks.consultar, {
+      operationId: 'consulta-1', pergunta: 'Qual arma?', escopo: 'secao', fingerprint: 'abc', memoria: [],
+      blocos: [{ id: 'secao-1:1', tipo: 'paragrafo', ordem: 0, secaoId: 'secao-1', secaoTitulo: 'Exames', titulo: 'Armas', ancora: 'armas', texto: 'Uma arma.' }],
+    }],
+    ['ia:descrever-imagem', mocks.descreverImagem, { operationId: 'descricao-1', laudoId: 'laudo-1', imagemId: 'imagem-1' }],
+  ] as const)('%s só chega ao serviço com sessão ativa', async (canal, servico, solicitacao) => {
+    registerIAHandlers({ preloadPath: 'preload.js', rendererHtmlPath: 'index.html', isDev: false });
+    const handler = mocks.ipcHandle.mock.calls.find(([nome]) => nome === canal)?.[1];
+    const evento = { sender: { id: 101, once: vi.fn(), send: vi.fn(), isDestroyed: () => false } };
+    mocks.exigirSessao.mockImplementationOnce(() => { throw new Error('Sessão expirada'); });
+
+    await expect(handler?.(evento, solicitacao)).resolves.toEqual({ success: false, error: 'SESSAO_AUSENTE' });
+    expect(servico).not.toHaveBeenCalled();
+
+    await expect(handler?.(evento, solicitacao)).resolves.toMatchObject({ success: true });
+    expect(servico).toHaveBeenCalledTimes(1);
+  });
+
+  it('não registra os canais antigos, que não passavam pelas proteções', () => {
+    registerIAHandlers({ preloadPath: 'preload.js', rendererHtmlPath: 'index.html', isDev: false });
+    const canais = [...mocks.ipcHandle.mock.calls, ...mocks.ipcOn.mock.calls].map(([canal]) => canal);
+
+    expect(canais).toContain('ia:consultar');
+    for (const antigo of ['ia:revisarOrtografia', 'ia:adequarEscrita', 'ia:perguntar']) expect(canais).not.toContain(antigo);
   });
 });

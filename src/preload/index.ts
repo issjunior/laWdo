@@ -422,13 +422,10 @@ export interface IpcAPI {
     calcularPecas: (wizardId: string, respostas: IpcPayload) => Promise<UserResponse>;
   };
 
-  // IA / Integração Groq
+  // IA
   ia: {
     obterEstadoCredenciais: () => Promise<UserResponse<{ groqConfigurada: boolean; geminiConfigurada: boolean; protegida: boolean }>>;
     salvarCredenciais: (credenciais: { groq?: string; gemini?: string }) => Promise<UserResponse>;
-    revisarOrtografia: (textoHtml: string) => Promise<UserResponse>;
-    adequarEscrita: (textoHtml: string) => Promise<UserResponse>;
-    perguntar: (pergunta: string, contexto?: string) => Promise<UserResponse>;
     obterContexto: () => Promise<UserResponse<ContextoIa>>;
     obterPerfil: () => Promise<UserResponse<PerfilRespostaIa>>;
     salvarPerfil: (perfil: PerfilRespostaIa) => Promise<UserResponse>;
@@ -806,10 +803,7 @@ const ALLOWED_CHANNELS = new Set([
   // IA
   'ia:obter-estado-credenciais',
   'ia:salvar-credenciais',
-  'ia:revisarOrtografia',
-  'ia:adequarEscrita',
   'ia:descrever-imagem',
-  'ia:perguntar',
   'ia:obter-contexto',
   'ia:obter-perfil',
   'ia:salvar-perfil',
@@ -1930,18 +1924,6 @@ contextBridge.exposeInMainWorld('ipcAPI', {
   ia: {
     obterEstadoCredenciais: () => invocarComDiagnostico('ia:obter-estado-credenciais'),
     salvarCredenciais: (credenciais: { groq?: string; gemini?: string }) => invocarComDiagnostico('ia:salvar-credenciais', credenciais),
-    revisarOrtografia: (textoHtml: string) => {
-      if (typeof textoHtml !== 'string') throw new Error('Texto inválido');
-      return invocarComDiagnostico('ia:revisarOrtografia', textoHtml);
-    },
-    adequarEscrita: (textoHtml: string) => {
-      if (typeof textoHtml !== 'string') throw new Error('Texto inválido');
-      return invocarComDiagnostico('ia:adequarEscrita', textoHtml);
-    },
-    perguntar: (pergunta: string, contexto?: string) => {
-      if (typeof pergunta !== 'string' || !pergunta.trim()) throw new Error('Pergunta inválida');
-      return invocarComDiagnostico('ia:perguntar', pergunta, contexto);
-    },
     obterContexto: () => invocarComDiagnostico('ia:obter-contexto'),
     obterPerfil: () => invocarComDiagnostico('ia:obter-perfil'),
     salvarPerfil: (perfil: PerfilRespostaIa) => invocarComDiagnostico('ia:salvar-perfil', perfil),

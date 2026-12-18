@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { resolverHtmlContextoIa, resolverTextoContextoIa } from '@/lib/ia-contexto'
+import { prepararHtmlContextoIa, protegerHtmlContextoIa, resolverHtmlContextoIa, resolverTextoContextoIa } from '@/lib/ia-contexto'
 import { criarChaveMemoriaConsultaIa } from '@/lib/ia-consulta-contexto'
 
 describe('contexto resolvido da IA', () => {
@@ -59,5 +59,36 @@ describe('contexto resolvido da IA', () => {
 
     expect(chaveAtual).not.toBe(chaveAnterior)
     expect(memoria.get(chaveAtual)).toBeUndefined()
+  })
+
+  it('só preenche os campos com dados reais fora do modo protegido', () => {
+    const html = '<p>Vítima <span data-placeholder="{{vitima}}">{{vitima}}</span>, em {{cidade}}.</p>'
+    const mapa = {
+      vitima: { chave: 'vitima', valor: 'João da Silva', preenchido: true, formato: 'texto' as const },
+      cidade: { chave: 'cidade', valor: 'Curitiba', preenchido: true, formato: 'texto' as const },
+    }
+
+    const protegido = prepararHtmlContextoIa(html, mapa, true)
+    expect(protegido).not.toContain('João da Silva')
+    expect(protegido).not.toContain('Curitiba')
+
+    const integral = prepararHtmlContextoIa(html, mapa, false)
+    expect(integral).toContain('João da Silva')
+    expect(integral).toContain('Curitiba')
+  })
+
+  it('não deixa valor de campo no contexto protegido e separa a memória por modo', () => {
+    const personalizado = encodeURIComponent('<b>Maria Personalizada</b>')
+    const resultado = protegerHtmlContextoIa(
+      '<p>Vítima <span data-placeholder="{{vitima}}">João Resolvido</span> e '
+      + `<span data-placeholder="{{arma}}" data-placeholder-personalizado-html="${personalizado}">Maria Personalizada</span>, {{cidade}}.</p>`
+      + '<table data-placeholder-tabela-personalizada="true"><tbody><tr><td>Célula Sigilosa</td></tr></tbody></table>',
+    )
+
+    for (const valor of ['João Resolvido', 'Maria', 'Personalizada', 'Célula Sigilosa', '{{', 'data-placeholder']) {
+      expect(resultado).not.toContain(valor)
+    }
+    expect(resultado.match(/\[campo protegido\]/g)).toHaveLength(4)
+    expect(criarChaveMemoriaConsultaIa('secao', 0, 'abc', true)).not.toBe(criarChaveMemoriaConsultaIa('secao', 0, 'abc'))
   })
 })

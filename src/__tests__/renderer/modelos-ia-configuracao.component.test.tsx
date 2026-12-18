@@ -124,6 +124,19 @@ describe('configurações de IA', () => {
     expect(salvar).not.toHaveBeenCalled();
   });
 
+  it('permite regravar a privacidade corrompida, partindo do modo protegido', async () => {
+    let privacidade = '{invalido';
+    obter.mockImplementation(async chave => ({ success: true, data: chave === 'privacidade_ia' ? privacidade : null }));
+    salvar.mockImplementation(async (_chave: string, valor: string) => { privacidade = valor; return { success: true }; });
+    render(<ModelosIAPage />);
+    await screen.findByText(/os envios à IA estão bloqueados/);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar privacidade do conteúdo' }));
+
+    await waitFor(() => expect(screen.queryByText(/os envios à IA estão bloqueados/)).not.toBeInTheDocument());
+    expect(salvar).toHaveBeenCalledExactlyOnceWith('privacidade_ia', JSON.stringify({ versao: 1, enviarConteudoIntegral: false }), 'json', expect.any(String));
+  });
+
   it.each([
     ['qualidade_imagem_ia', 'Salvar qualidade para IA', 'Salvar prévia do editor'],
     ['perfil_figura_laudo', 'Salvar perfil do laudo', 'Salvar qualidade para IA'],
