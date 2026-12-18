@@ -18,7 +18,6 @@ import { filtrarLaudosPorAba, obterAbaInicialLaudos, type AbaLaudos } from '@/li
 import { aplicarReferenciasColetaB601, atualizarReferenciasEditorColetaB601, sincronizarCacheColetaB601 } from '@/lib/b601-coleta';
 import { MENSAGEM_FALHA_CONSULTA_GDL, possuiTabelaColetaB601 } from '@/lib/consulta-reps-coleta';
 import { criarCopiaVisualizacaoPlaceholders } from '@/lib/apresentacao-placeholders';
-import { useModelosIaSessao } from '@/hooks/useModelosIaSessao';
 import {
   useGerenciadorAlteracoesLaudo,
   type OrigemAlteracaoLaudo,
@@ -44,32 +43,8 @@ import {
   type BlocoCondicionalSelecionado,
   type CampoReservadoSelecionado,
 } from '@/components/editor/TinyMceEditor';
-import { DialogoAplicarRespostaIa } from '@/components/ai/DialogoAplicarRespostaIa';
-import { AssistenteIaPanel, type ChatMessage } from '@/components/ai/AssistenteIaPanel';
-import { MENSAGEM_PROXY_AUTENTICACAO } from '@shared/types/rede.types';
+import { AssistenteIaPanel } from '@/components/ai/AssistenteIaPanel';
 import { PainelIaErrorBoundary } from '@/components/ai/PainelIaErrorBoundary';
-import { criarChaveMemoriaConsultaIa, localizarEvidenciasConsultaIa, serializarBlocosContextoIa } from '@/lib/ia-consulta-contexto';
-import { tabelaMarkdownParaHtmlSeguro } from '@/lib/ia-resposta-formatada';
-import { navegarParaEvidenciaIa as navegarParaEvidenciaNoEditor } from '@/lib/ia-evidencia-navegacao';
-import { listarModelosIa, obterModeloPadraoIa } from '@shared/catalogos/modelos-ia.catalogo';
-import {
-  deveMascararConteudoIa,
-  interpretarPrivacidadeIa,
-  respostaConsultaIaValida,
-  type AcaoIa,
-  type BlocoContextoIa,
-  type AtualizacaoPainelIa,
-  type CamposEstadoPainelIa,
-  type ComandoPainelIa,
-  type EstadoOperacaoPainelIa,
-  type FragmentoIa,
-  type LimiteUsoIa,
-  type ModoInteracaoIa,
-  type ProgressoIa,
-  type ProgressoConsultaIa,
-  type RetomadaIa,
-  type SolicitacaoIa,
-} from '@shared/types/ia.types';
 import {
   BarraEditorLaudo,
   CabecalhoEditorLaudo,
@@ -159,8 +134,11 @@ import { criarIndicadoresSecaoHtml } from '@/lib/indicadores-secao';
 import { calcularNumeracaoSecoes } from '@shared/utils/numeracao-secoes';
 import { ocultarTitulosSecoesNaSaida } from '@/lib/titulos-secoes-laudo';
 import { parseHtmlParaEstrutura } from '@/lib/exportacao-parser';
-import { protegerFragmentosIa, restaurarFragmentosIa } from '@/lib/ia-fragmentos';
-import { prepararHtmlContextoIa, resolverTextoContextoIa } from '@/lib/ia-contexto';
+import { useAssistenteIaLaudo } from '@/features/ia/useAssistenteIaLaudo';
+import { DialogosAssistenteIa } from '@/features/ia/DialogosAssistenteIa';
+import { obterMascaramentoIa } from '@/features/ia/mensagens-ia';
+import { escaparHtml } from '@shared/placeholders/escape';
+import { chaveSecao } from '@/lib/identidade-secao';
 import {
   identificarPendenciasConclusaoLaudo,
   possuiPendenciasConclusaoLaudo,
@@ -222,9 +200,11 @@ type WindowComIntersectionObserver = Window & {
   IntersectionObserver: typeof IntersectionObserver;
 };
 
-const obterEditorTinyMce = (editorId: string): TinyMceEditorInstance | null => (
-  (window as TinymceWindow).tinymce?.get(editorId) ?? null
-);
+// Um editor em montagem já consta no TinyMCE, mas ler o seu conteúdo derruba a página.
+const obterEditorTinyMce = (editorId: string): TinyMceEditorInstance | null => {
+  const editor = (window as TinymceWindow).tinymce?.get(editorId);
+  return editor?.initialized ? editor : null;
+};
 
 const lerHtmlAtualEditor = (editorId: string, alternativa: string): string => {
   const editor = obterEditorTinyMce(editorId);
@@ -238,64 +218,6 @@ const isTinyMceEditor = (editor: TinyMceEditorInstance | null | undefined): edit
 const obterMensagemErro = (erro: unknown, fallback: string): string => (
   erro instanceof Error && erro.message ? erro.message : fallback
 );
-
-const obterMensagemErroIa = (erro: unknown): string => {
-  const valor = typeof erro === 'string'
-    ? erro
-    : erro instanceof Error ? erro.message : '';
-  const codigo = valor.split(':')[0];
-  const mensagens: Record<string, string> = {
-    CONFIGURACAO_AUSENTE: 'Configure o provedor, o modelo e a chave de API em Modelos de IA antes de tentar novamente.',
-    NAO_AUTORIZADO: 'A chave de API foi recusada pelo provedor. Revise a configuração em Modelos de IA.',
-    MODELO_INDISPONIVEL: 'O modelo selecionado não está disponível para a chave de API configurada.',
-    ENTRADA_INVALIDA: 'O provedor recusou esta solicitação. Tente reduzir o escopo ou selecionar outro modelo.',
-    LIMITE_EXCEDIDO: 'O conteúdo selecionado excede o limite do modelo. Reduza o escopo e tente novamente.',
-    SEM_CONEXAO: 'Não foi possível conectar ao provedor de IA. Verifique sua conexão e tente novamente.',
-    DNS_INDISPONIVEL: 'O endereço do provedor de IA não foi encontrado. Verifique a internet, o DNS, a VPN ou o proxy e tente novamente.',
-    REDE_INDISPONIVEL: 'O computador está sem rota até o provedor de IA. Verifique a conexão e tente novamente.',
-    CONEXAO_RECUSADA: 'A conexão com o provedor de IA foi recusada ou bloqueada. Verifique o proxy, o firewall ou um bloqueio da rede.',
-    CONEXAO_INTERROMPIDA: 'A comunicação com o provedor de IA foi interrompida antes da resposta. Tente novamente.',
-    CERTIFICADO_TLS_INVALIDO: 'Não foi possível validar o certificado de segurança do provedor de IA. Confira a data do computador e a inspeção HTTPS da rede.',
-    PROXY_AUTENTICACAO: MENSAGEM_PROXY_AUTENTICACAO,
-    LIMITE_REQUISICOES: 'O provedor respondeu HTTP 429. Verifique o aviso para os detalhes informados.',
-    TIMEOUT: 'A IA demorou mais que o esperado para responder. Tente novamente ou reduza o escopo.',
-    PROVEDOR_INDISPONIVEL: 'O provedor de IA está temporariamente indisponível. Tente novamente em alguns instantes.',
-    RESPOSTA_INVALIDA: 'A IA respondeu em um formato inesperado mesmo após uma tentativa de correção. Tente novamente; se persistir, selecione outro modelo.',
-    FORMATO_IMAGEM_NAO_SUPORTADO: 'O formato da imagem não é suportado pelo modelo selecionado.',
-    IMAGEM_MUITO_GRANDE: 'A imagem selecionada excede o limite aceito pelo provedor de IA.',
-    IMAGEM_PROTEGIDA: 'A geração de legenda exige o modo Conteúdo integral em Modelos de IA.',
-    IMAGEM_NAO_VINCULADA: 'A imagem ainda não foi vinculada ao armazenamento do laudo. Atualize as figuras e tente novamente.',
-    IMAGEM_DE_OUTRO_LAUDO: 'A imagem selecionada pertence a outro laudo.',
-    RESPOSTA_VAZIA: 'A IA não retornou uma legenda para a imagem selecionada.',
-    CANCELADO: 'A operação foi cancelada. O conteúdo do laudo não foi alterado.',
-    OPERACAO_EM_ANDAMENTO: 'Já existe uma operação de IA em andamento. Aguarde sua conclusão ou cancele-a antes de iniciar outra.',
-    SESSAO_AUSENTE: 'Sua sessão não está mais ativa. Faça login novamente para usar a IA.',
-    PRIVACIDADE_INDISPONIVEL: 'Não foi possível confirmar a opção de privacidade, e nada foi enviado. Tente novamente.',
-    PRIVACIDADE_INVALIDA: 'A preferência de privacidade salva está corrompida, e nada foi enviado. Salve-a novamente em Modelos de IA.',
-    PROTECAO_NAO_APLICADA: 'A proteção do conteúdo não pôde ser aplicada, e nada foi enviado. Tente novamente.',
-    CONFIRMACAO_NECESSARIA: 'Revise e confirme o plano antes de iniciar o processamento.',
-    PLANO_ALTERADO: 'O texto ou as configurações mudaram após o planejamento. Gere a solicitação novamente.',
-    RETOMADA_INDISPONIVEL: 'Os resultados intermediários não estão mais disponíveis. Inicie novamente o processamento.',
-    RETOMADA_INVALIDA: 'O texto ou as configurações mudaram. Por segurança, o processamento deve ser iniciado novamente.',
-    ERRO_INTERNO: 'Ocorreu uma falha interna ao processar a solicitação. Tente novamente.',
-  };
-  return mensagens[codigo] || 'Não foi possível concluir a solicitação de IA. Tente novamente.';
-};
-
-const obterAvisoLimiteIa = (limite: LimiteUsoIa | undefined): { mensagem: string; tentarNovamenteEm?: number } => {
-  const provedor = limite?.provedor === 'gemini' ? 'O Gemini' : limite?.provedor === 'groq' ? 'O Groq' : 'O provedor';
-  const descricoes: Record<LimiteUsoIa['categoria'], string> = {
-    requisicoes: 'informou que o limite de requisições foi atingido.',
-    tokens: 'informou que o limite de tokens foi atingido.',
-    diario: 'informou que a cota diária foi atingida.',
-    gasto: 'informou que o limite de uso financeiro foi atingido.',
-    desconhecido: 'respondeu HTTP 429, sem detalhes suficientes para identificar a causa.',
-  };
-  return {
-    mensagem: `${provedor} ${descricoes[limite?.categoria ?? 'desconhecido']}`,
-    ...(limite?.tentarNovamenteEm !== undefined ? { tentarNovamenteEm: limite.tentarNovamenteEm } : {}),
-  };
-};
 
 const isRecord = (valor: unknown): valor is Record<string, unknown> => (
   typeof valor === 'object' && valor !== null
@@ -322,84 +244,6 @@ async function buscarConteudoLaudo(id: string): Promise<LaudoConteudo> {
   return resposta.data;
 }
 
-const converterHtmlEmTexto = (html: string): string => {
-  try {
-    return new DOMParser().parseFromString(html, 'text/html').body.textContent?.trim() || '';
-  } catch {
-    return html;
-  }
-};
-
-const escaparHtml = (valor: string) => valor
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
-    .replaceAll("'", '&#39;');
-
-const converterTextoEmHtmlSeguro = (texto: string): string => {
-  return texto
-    .split(/\r?\n/)
-    .map(linha => linha.trim() ? `<p>${escaparHtml(linha)}</p>` : '<p>&nbsp;</p>')
-    .join('');
-};
-
-const seletorTextoProtegidoIa = 'figure, figcaption, script, style, [data-placeholder], [contenteditable="false"]';
-
-const extrairFragmentosIa = (html: string): FragmentoIa[] => {
-  const documento = new DOMParser().parseFromString(html, 'text/html');
-  const walker = documento.createTreeWalker(documento.body, NodeFilter.SHOW_TEXT);
-  const fragmentos: FragmentoIa[] = [];
-  let no: Node | null;
-  while ((no = walker.nextNode())) {
-    const pai = no.parentElement;
-    if (!pai || pai.closest(seletorTextoProtegidoIa) || !no.textContent?.trim()) continue;
-    fragmentos.push({ id: `texto-${fragmentos.length}`, texto: no.textContent });
-  }
-  return fragmentos;
-};
-
-const reconstruirHtmlIa = (htmlOriginal: string, fragmentos: FragmentoIa[]): string | null => {
-  const documento = new DOMParser().parseFromString(htmlOriginal, 'text/html');
-  const walker = documento.createTreeWalker(documento.body, NodeFilter.SHOW_TEXT);
-  const nos: Text[] = [];
-  let no: Node | null;
-  while ((no = walker.nextNode())) {
-    if (no.parentElement && !no.parentElement.closest(seletorTextoProtegidoIa) && no.textContent?.trim()) nos.push(no as Text);
-  }
-  if (nos.length !== fragmentos.length || fragmentos.some((fragmento, indice) => fragmento.id !== `texto-${indice}`)) return null;
-  nos.forEach((texto, indice) => { texto.textContent = fragmentos[indice].texto; });
-  return documento.body.innerHTML;
-};
-
-const assinaturaEstruturalIa = (html: string): string => {
-  const documento = new DOMParser().parseFromString(html, 'text/html');
-  const descrever = (elemento: Element): string => {
-    const atributos = Array.from(elemento.attributes)
-      .map(atributo => `${atributo.name}=${atributo.value}`)
-      .sort()
-      .join(';');
-    return `<${elemento.tagName.toLowerCase()} ${atributos}>${Array.from(elemento.children).map(descrever).join('')}</${elemento.tagName.toLowerCase()}>`;
-  };
-  return Array.from(documento.body.children).map(descrever).join('');
-};
-
-const calcularFingerprintIa = async (tipo: AlvoIaCapturado['tipo'], html: string): Promise<string> => {
-  const dados = `${tipo}\n${assinaturaEstruturalIa(html)}\n${extrairFragmentosIa(html).map(fragmento => `${fragmento.id}:${fragmento.texto}`).join('\n')}`;
-  const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(dados));
-  return Array.from(new Uint8Array(hash)).map(byte => byte.toString(16).padStart(2, '0')).join('');
-};
-
-const obterMascaramentoIa = async (): Promise<boolean> => {
-  const resposta = await window.ipcAPI.configuracao.obter('privacidade_ia');
-  const valor = resposta.success && typeof resposta.data === 'string' ? resposta.data : null;
-  return deveMascararConteudoIa(interpretarPrivacidadeIa(valor));
-};
-
-const obterMensagemFalhaPrivacidadeIa = (erro: unknown): string => obterMensagemErroIa(
-  erro instanceof Error && erro.message === 'PRIVACIDADE_INVALIDA' ? erro : 'PRIVACIDADE_INDISPONIVEL',
-);
-
 type LaudoItem = LaudoResumoLista;
 type LaudoEditando = LaudoResumoLista & Pick<LaudoConteudo, 'apresentacao_json'>;
 
@@ -423,52 +267,7 @@ async function converterBlobImagemParaDataUri(url: string): Promise<string> {
   });
 }
 
-interface RespostaIaPendente {
-  modo: 'inserir' | 'substituir';
-  texto: string;
-  htmlProposto: string;
-  conteudoAtual: string;
-  conteudoProposto: string;
-  indiceAlvo: number;
-  conteudoAlvo: string;
-  alvoId: string;
-  fragmentosPropostos: FragmentoIa[];
-}
-
 type BookmarkTinyMce = ReturnType<TinyMceEditorInstance['selection']['getBookmark']>;
-
-interface AlvoIaCapturado {
-  id: string;
-  indice: number;
-  editorId: string;
-  tipo: 'selecao' | 'secao' | 'laudo_completo' | 'cursor';
-  conteudo: string;
-  texto: string;
-  bookmark: BookmarkTinyMce | null;
-  fingerprint?: string;
-}
-
-interface ExecucaoIaPreparada {
-  solicitacao: SolicitacaoIa;
-  alvo: AlvoIaCapturado;
-  html: string;
-  indice: number;
-  descricao: string;
-  chatKey: string;
-  protecao: ReturnType<typeof protegerFragmentosIa> | null;
-  tamanhoResposta?: ChatMessage['tamanhoResposta'];
-}
-
-interface RetomadaIaPendente {
-  retomada: RetomadaIa;
-  execucao: ExecucaoIaPreparada;
-}
-
-interface FallbackModeloIaPendente {
-  pergunta: string;
-  codigo: 'MODELO_REMOVIDO' | 'MODELO_INCOMPATIVEL' | 'CONFIGURACAO_AUSENTE';
-  modeloRecomendado: string | null;
-}
 
 export const LaudosPage: React.FC = () => {
   const { confirmar: confirmarConteudo, dialogo: dialogoConteudo } = useConfirmacaoConteudo();
@@ -572,31 +371,6 @@ export const LaudosPage: React.FC = () => {
   const [placeholders, setPlaceholders] = useState<Placeholder[]>([]);
   const [categorias, setCategorias] = useState<Categoria[]>([]);
 
-  const [iaSheetOpen, setIaSheetOpen] = useState(false);
-  const [painelIaDestacado, setPainelIaDestacado] = useState(false);
-  const [iaSheetSecaoIdx, setIaSheetSecaoIdx] = useState<number | null>(null);
-  const [iaSheetSecaoTitulo, setIaSheetSecaoTitulo] = useState('');
-  const [chatMessages, setChatMessages] = useState<Record<string, ChatMessage[]>>({});
-  const [iaLoading, setIaLoading] = useState(false);
-  const [estadoOperacaoIa, setEstadoOperacaoIa] = useState<EstadoOperacaoPainelIa>('ocioso');
-  const [operacaoIaAtivaId, setOperacaoIaAtivaId] = useState<string | null>(null);
-  const [progressoIa, setProgressoIa] = useState<ProgressoIa | null>(null);
-  const [progressoConsultaIa, setProgressoConsultaIa] = useState<ProgressoConsultaIa | null>(null);
-  const [retomadaIaPendente, setRetomadaIaPendente] = useState<RetomadaIaPendente | null>(null);
-  const [iaError, setIaError] = useState<string | null>(null);
-  const [avisoLimiteIa, setAvisoLimiteIa] = useState<{ mensagem: string; tentarNovamenteEm?: number } | null>(null);
-  const {
-    modeloIaSessao,
-    setModeloIaSessao,
-    provedorIaSessao,
-  } = useModelosIaSessao(editando?.id);
-  const [fallbackModeloIaPendente, setFallbackModeloIaPendente] = useState<FallbackModeloIaPendente | null>(null);
-  const [iaSheetMode, setIaSheetMode] = useState<AcaoIa | null>(null);
-  const [respostaIaPendente, setRespostaIaPendente] = useState<RespostaIaPendente | null>(null);
-  const editorIaAtivoRef = useRef<string | null>(null);
-  const alvosIaRef = useRef(new Map<string, AlvoIaCapturado>());
-  const execucoesIaReenviaveisRef = useRef(new Map<string, ExecucaoIaPreparada>());
-  const memoriaConsultasIaRef = useRef(new Map<string, Array<{ pergunta: string; resposta: string }>>());
   const reconciliacaoImagensRef = useRef<Promise<void> | null>(null);
 
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
@@ -620,16 +394,6 @@ export const LaudosPage: React.FC = () => {
   const [erroCampoReservado, setErroCampoReservado] = useState<string | null>(null);
   const campoReservadoSelecionadoRef = useRef<CampoReservadoSelecionado | null>(null);
   const rascunhoRecuoCampoReservadoRef = useRef<string | null>(null);
-
-  const painelLateralAtivo: PainelLateralAtivo = iaSheetOpen
-    ? 'ia'
-    : iluminacoesPanelOpen ? 'ilustracoes' : null;
-  const painelLateralExpandido = painelLateralAtivo !== null && !panelCollapsed;
-
-  useEffect(() => {
-    setTemporariamenteRecolhida(painelLateralExpandido);
-    return () => setTemporariamenteRecolhida(false);
-  }, [painelLateralExpandido, setTemporariamenteRecolhida]);
 
   const [timelineOpen, setTimelineOpen] = useState(false);
   const [timelineLaudo, setTimelineLaudo] = useState<LaudoItem | null>(null);
@@ -714,7 +478,6 @@ export const LaudosPage: React.FC = () => {
   const [syncEnabled, setSyncEnabled] = useState(true);
   const [figuraAtivaId, setFiguraAtivaId] = useState<string | null>(null);
   const [figuraAtivaOcorrenciaId, setFiguraAtivaOcorrenciaId] = useState<string | null>(null);
-  const [imagemSelecionadaIaId, setImagemSelecionadaIaId] = useState<string | null>(null);
   const [legendaIaBloqueada, setLegendaIaBloqueada] = useState(false);
 
   useEffect(() => {
@@ -784,9 +547,6 @@ export const LaudosPage: React.FC = () => {
     if (isActive) return 'bg-white/20 text-white text-xs px-1.5 py-0.5 rounded-full font-semibold tabular-nums leading-tight';
     return 'bg-muted text-muted-foreground text-xs px-1.5 py-0.5 rounded-full font-semibold tabular-nums leading-tight';
   };
-
-  const SINGLE_CHAT_KEY = 'single-editor';
-  const chaveChatImagemIa = (imagemId: string) => `imagem-${imagemId}`;
 
   const placeholderChaves = useMemo(
     () => Array.from(new Set([
@@ -933,6 +693,50 @@ export const LaudosPage: React.FC = () => {
       return novas;
     });
   }, [registrarAlteracao]);
+
+  const assistente = useAssistenteIaLaudo({
+    laudoId: editando?.id,
+    secoes,
+    secoesAtuaisRef,
+    modoEditor: editorMode,
+    htmlDocumentoUnico: singleEditorHtml,
+    mapaPlaceholders: mapaPlaceholdersResolvidos,
+    painelRecolhido: panelCollapsed,
+    obterEditor: obterEditorTinyMce,
+    dividirDocumento: parseSingleHtmlToSecoes,
+    atualizarDocumentoUnico: setSingleEditorHtml,
+    atualizarConteudoSecao: (indice, conteudo) => atualizarConteudoSecao(indice, conteudo, 'ia'),
+    revelarSecoes: indices => {
+      setSecoesColapsadas(atual => ({ ...atual, ...Object.fromEntries(indices.map(indice => [indice, false])) }));
+      setSecoesMontadas(atual => new Set([...atual, ...indices]));
+    },
+    registrarAlteracao: () => registrarAlteracao(),
+    reconciliarImagens: () => reconciliarImagensDoEditor(),
+    aoExibirPainel: () => {
+      if (!panelPoppedOut) setIlustracoesPanelOpen(false);
+      setPanelCollapsed(false);
+    },
+  });
+
+  // Estáveis entre renderizações: entram nas dependências dos efeitos sem reinscrevê-los.
+  const { fechar: fecharAssistente, removerFiguraIndicada, gerarLegendaImagem } = assistente;
+
+  const painelLateralAtivo: PainelLateralAtivo = assistente.aberto
+    ? 'ia'
+    : iluminacoesPanelOpen ? 'ilustracoes' : null;
+  const painelLateralExpandido = painelLateralAtivo !== null && !panelCollapsed;
+
+  useEffect(() => {
+    setTemporariamenteRecolhida(painelLateralExpandido);
+    return () => setTemporariamenteRecolhida(false);
+  }, [painelLateralExpandido, setTemporariamenteRecolhida]);
+
+  const registrarEditorIa = (editor: TinyMceEditorInstance) => {
+    assistente.registrarEditor(editor, (imagemId, ocorrenciaId) => {
+      setFiguraAtivaId(imagemId);
+      setFiguraAtivaOcorrenciaId(ocorrenciaId);
+    });
+  };
 
   const obterSecoesAtuaisDoEditor = useCallback((): SecaoEditor[] => {
     if (editorMode === 'single') {
@@ -1171,21 +975,8 @@ export const LaudosPage: React.FC = () => {
   }, [syncEnabled, editando, editorMode, secoes, singleEditorHtml]);
 
   useEffect(() => {
-    setImagemSelecionadaIaId(null);
-  }, [editando?.id, editorMode]);
-
-  useEffect(() => {
     avisosFalhaPlaceholdersRef.current.clear();
   }, [editando?.id]);
-
-  useEffect(() => {
-    if (!imagemSelecionadaIaId) return;
-    const marcador = `data-image-id="${imagemSelecionadaIaId}"`;
-    const imagemPermaneceNoLaudo = editorMode === 'single'
-      ? singleEditorHtml.includes(marcador)
-      : secoes.some(secao => secao.conteudo.includes(marcador));
-    if (!imagemPermaneceNoLaudo) setImagemSelecionadaIaId(null);
-  }, [editorMode, imagemSelecionadaIaId, secoes, singleEditorHtml]);
 
   /**
    * Verifica e cria a seção "ILUSTRAÇÕES" no modo multi-seção.
@@ -1671,7 +1462,7 @@ export const LaudosPage: React.FC = () => {
         if (!resultado.success) throw new Error(resultado.error || 'Não foi possível disponibilizar a imagem no painel.');
       }
       if (!sessaoAtual(sessaoInicial) || laudoAtualRef.current !== editando.id || editorModeAtualRef.current !== editorMode) return false;
-      setImagemSelecionadaIaId(atual => atual === imageId ? null : atual);
+      removerFiguraIndicada(imageId);
       if (editorMode === 'single') {
         const novoHtml = removerFiguraDocumentoUnico(imageId, indiceFigura, ocorrenciaAlvo, secao => {
           if (secao?.querySelector('[data-laudo-secao-header="true"]')?.getAttribute('data-titulo-base')?.replace(/^\s*\d+(?:\.\d+)?\.?\s*/, '').trim().toUpperCase() === 'ILUSTRAÇÕES') {
@@ -1946,7 +1737,7 @@ export const LaudosPage: React.FC = () => {
     },
     onSyncToggle: (enabled) => { setSyncEnabled(enabled); },
     onScrollToFigure: (imageId, ocorrenciaId) => { handleScrollToFigure(imageId, ocorrenciaId); },
-    onGerarLegenda: (imageId) => gerarLegendaImagemIaRef.current(imageId),
+    onGerarLegenda: (imageId) => gerarLegendaImagem(imageId),
     onReplaceImage: async (imageId, imagem, indice) => {
       if (!editando?.id) return false;
       const sessaoInicial = obterSessao();
@@ -1957,7 +1748,7 @@ export const LaudosPage: React.FC = () => {
         return false;
       }
       const substituida = substituirFiguraNoDocumento(imageId, imagem, preparacao.data.previaDataUri, indice, false, imagem.legendaSubstituicao);
-      if (substituida) setImagemSelecionadaIaId(atual => atual === imageId ? null : atual);
+      if (substituida) removerFiguraIndicada(imageId);
       return substituida;
     },
     onEditImage: async (indice, imagem, imagemOrigemId, imagemAnteriorId) => {
@@ -2215,14 +2006,14 @@ export const LaudosPage: React.FC = () => {
         case 'ready': cbs.syncCurrentState(); break;
         case 'popIn':
           setPanelPoppedOut(false);
-          setIaSheetOpen(false);
+          fecharAssistente();
           setIlustracoesPanelOpen(true);
           setPanelCollapsed(false);
           toast.info('Painel de ilustrações retornou ao editor');
           break;
       }
     });
-  }, [panelPoppedOut, sessaoAtual]);
+  }, [fecharAssistente, panelPoppedOut, sessaoAtual]);
 
   useEffect(() => {
     if (!panelPoppedOut) return;
@@ -2234,7 +2025,7 @@ export const LaudosPage: React.FC = () => {
 
   const handlePopOut = () => {
     if (!editando?.id) return;
-    setIaSheetOpen(false);
+    fecharAssistente();
     setIlustracoesPanelOpen(false);
     setPanelPoppedOut(true);
     window.ipcAPI.ilustracoes.openPanel(editando.id, editando.rep_numero);
@@ -2247,7 +2038,7 @@ export const LaudosPage: React.FC = () => {
   };
 
   const abrirPainelIlustracoes = () => {
-    setIaSheetOpen(false);
+    fecharAssistente();
     if (panelPoppedOut) {
       window.ipcAPI.ilustracoes.closePanel();
       setPanelPoppedOut(false);
@@ -2256,8 +2047,15 @@ export const LaudosPage: React.FC = () => {
     setPanelCollapsed(false);
   };
 
+  // O editor guarda o callback da montagem; a ref mantém o estado atual do painel.
+  const assistenteVisivelRef = useRef(false);
+  assistenteVisivelRef.current = assistente.aberto && !panelCollapsed;
+  const abrirIlustracoesPorFigura = () => {
+    if (!assistenteVisivelRef.current) abrirPainelIlustracoes();
+  };
+
   const handleToggleIlustracoes = () => {
-    setIaSheetOpen(false);
+    fecharAssistente();
     if (panelPoppedOut) {
       window.ipcAPI.ilustracoes.closePanel();
       setPanelPoppedOut(false);
@@ -3223,152 +3021,6 @@ export const LaudosPage: React.FC = () => {
     reindexarSecoesEditadas,
   ]);
 
-  const handleOpenSheet = (idx: number, titulo: string) => {
-    if (!panelPoppedOut) {
-      setIlustracoesPanelOpen(false);
-    }
-    setIaSheetSecaoIdx(idx);
-    setIaSheetSecaoTitulo(titulo);
-    setImagemSelecionadaIaId(null);
-    setIaSheetOpen(true);
-    setPanelCollapsed(false);
-    setIaError(null);
-  };
-
-  const capturarAlvoIa = (priorizarEscopoDoPainel = false): AlvoIaCapturado | null => {
-    const editorIdDoEscopo = iaSheetSecaoIdx === null
-      ? null
-      : iaSheetSecaoIdx === -1 ? 'laudo-single-editor' : `secao-${iaSheetSecaoIdx}`;
-    const editorId = priorizarEscopoDoPainel && editorIdDoEscopo
-      ? editorIdDoEscopo
-      : editorIaAtivoRef.current || editorIdDoEscopo;
-    const editor = editorId ? obterEditorTinyMce(editorId) : null;
-    if (editor) {
-      const editorIdAtivo = editor.id;
-      const indice = editorIdAtivo === 'laudo-single-editor'
-        ? -1
-        : Number(editorIdAtivo.replace('secao-', ''));
-      const selecaoDoEditorAtivo = editorIdAtivo === editorIaAtivoRef.current;
-      const htmlSelecao = selecaoDoEditorAtivo ? editor.selection.getContent({ format: 'html' }) : '';
-      const textoSelecao = selecaoDoEditorAtivo ? editor.selection.getContent({ format: 'text' }).trim() : '';
-      const temSelecao = Boolean(textoSelecao);
-      const conteudo = temSelecao
-        ? htmlSelecao
-        : (indice === -1 ? editor.getContent() : secoes[indice]?.conteudo || editor.getContent());
-      const textoRenderizado = temSelecao
-        ? textoSelecao
-        : editor.getBody()?.innerText?.trim() || resolverTextoContextoIa(conteudo, mapaPlaceholdersResolvidos);
-      return {
-        id: crypto.randomUUID(),
-        indice,
-        editorId: editorIdAtivo,
-        tipo: temSelecao ? 'selecao' : (indice === -1 ? 'laudo_completo' : 'secao'),
-        conteudo,
-        texto: textoRenderizado,
-        bookmark: editor.selection.getBookmark(2, true),
-      };
-    }
-
-    if (iaSheetSecaoIdx === null) return null;
-    const indice = iaSheetSecaoIdx;
-    const conteudo = indice === -1 ? singleEditorHtml : secoes[indice]?.conteudo || '';
-    return {
-      id: crypto.randomUUID(),
-      indice,
-      editorId: indice === -1 ? 'laudo-single-editor' : `secao-${indice}`,
-      tipo: indice === -1 ? 'laudo_completo' : 'secao',
-      conteudo,
-      texto: resolverTextoContextoIa(conteudo, mapaPlaceholdersResolvidos),
-      bookmark: null,
-    };
-  };
-
-  const registrarEditorIa = (editor: TinyMceEditorInstance) => {
-    editor.on('focus', () => {
-      editorIaAtivoRef.current = editor.id;
-    });
-    editor.on('click', event => {
-      const alvo = event.target as HTMLElement;
-      const figura = alvo.closest<HTMLElement>('.laudo-figure[data-image-id]');
-      const imagemId = figura?.getAttribute('data-image-id') || null;
-      if (imagemId) {
-        setImagemSelecionadaIaId(imagemId);
-        setFiguraAtivaId(imagemId);
-        setFiguraAtivaOcorrenciaId(figura?.getAttribute('data-figure-id') || null);
-      }
-    });
-  };
-
-  const handleAbrirAssistenteIa = () => {
-    if (!panelPoppedOut) setIlustracoesPanelOpen(false);
-    const alvo = capturarAlvoIa();
-    if (alvo) {
-      alvosIaRef.current.set(alvo.id, alvo);
-      setIaSheetSecaoIdx(alvo.indice);
-      setIaSheetSecaoTitulo(alvo.tipo === 'selecao' ? 'Seleção atual' : alvo.indice === -1 ? 'Documento completo' : secoes[alvo.indice]?.titulo || 'Seção atual');
-    } else {
-      setIaSheetSecaoIdx(-1);
-      setIaSheetSecaoTitulo('Documento completo');
-    }
-    setIaSheetOpen(true);
-    setPanelCollapsed(false);
-    setIaError(null);
-  };
-
-  const sessaoPainelIaRef = useRef<string | null>(null);
-  const revisaoPainelIaRef = useRef(0);
-  const ultimoEstadoPainelIaRef = useRef<CamposEstadoPainelIa | null>(null);
-  const painelIaProntoRef = useRef(false);
-  const executarAcaoIaRef = useRef<(acao: AcaoIa) => void>(() => {});
-  const enviarMensagemIaRef = useRef<(mensagem: string, modo: ModoInteracaoIa, tamanho?: 'automatico' | 'curta' | 'media' | 'longa') => void>(() => {});
-  const reenviarMensagemIaRef = useRef<(mensagemId: string) => void>(() => {});
-  const cancelarOperacaoIaRef = useRef<() => void>(() => {});
-  const retomarOperacaoIaRef = useRef<() => void>(() => {});
-  const limparConversaIaRef = useRef<() => void>(() => {});
-  const descreverImagemIaRef = useRef<() => void>(() => {});
-  const gerarLegendaImagemIaRef = useRef<(imagemId: string) => Promise<string | null>>(async () => null);
-  const aplicarRespostaIaRef = useRef<(mensagem: ChatMessage) => void>(() => {});
-  const navegarParaEvidenciaIaRef = useRef<(evidencia: BlocoContextoIa) => void>(() => {});
-  const consultarIaRef = useRef<(pergunta: string, modeloForcado?: string, escopoForcado?: -1) => void>(() => {});
-  const operacaoIaAtivaRef = useRef<string | null>(null);
-
-  useEffect(() => {
-    operacaoIaAtivaRef.current = operacaoIaAtivaId;
-  }, [operacaoIaAtivaId]);
-
-  useEffect(() => {
-    const remover = window.ipcAPI.ia.onProgresso(progresso => {
-      if (progresso.operationId === operacaoIaAtivaRef.current) setProgressoIa(progresso);
-    });
-    const removerConsulta = window.ipcAPI.ia.onProgressoConsulta(progresso => {
-      if (progresso.operationId === operacaoIaAtivaRef.current) {
-        setProgressoConsultaIa(progresso);
-        setEstadoOperacaoIa(progresso.fase);
-      }
-    });
-    return () => { remover(); removerConsulta(); };
-  }, []);
-
-  useEffect(() => () => {
-    const operationId = operacaoIaAtivaRef.current;
-    if (operationId) void window.ipcAPI.ia.cancelar(operationId);
-    window.ipcAPI.ia.painelFechar();
-    sessaoPainelIaRef.current = null;
-    painelIaProntoRef.current = false;
-    ultimoEstadoPainelIaRef.current = null;
-  }, [editando?.id]);
-
-  const handleDestacarAssistenteIa = () => {
-    const sessionId = crypto.randomUUID();
-    sessaoPainelIaRef.current = sessionId;
-    revisaoPainelIaRef.current = 0;
-    ultimoEstadoPainelIaRef.current = null;
-    painelIaProntoRef.current = false;
-    setIaSheetOpen(false);
-    setPainelIaDestacado(true);
-    window.ipcAPI.ia.painelAbrir(sessionId);
-  };
-
   const handleAbrirNotebookLm = () => {
     void window.ipcAPI.notebooklm.abrir().then(resultado => {
       if (!resultado.success) toast.error(resultado.error || 'Não foi possível abrir o NotebookLM.');
@@ -3376,772 +3028,6 @@ export const LaudosPage: React.FC = () => {
       toast.error(obterMensagemErro(error, 'Não foi possível abrir o NotebookLM.'));
     });
   };
-
-  useEffect(() => {
-    const obterMensagensVisiveis = (): ChatMessage[] => {
-      const chaveChat = imagemSelecionadaIaId
-        ? chaveChatImagemIa(imagemSelecionadaIaId)
-        : iaSheetSecaoIdx === -1
-          ? SINGLE_CHAT_KEY
-          : iaSheetSecaoIdx !== null ? `secao-${iaSheetSecaoIdx}` : '';
-      return chaveChat ? chatMessages[chaveChat] || [] : [];
-    };
-
-    const publicarEstado = (sessionId: string, forcarSnapshot = false) => {
-      if (sessionId !== sessaoPainelIaRef.current) return;
-      const imagemSelecionada = Boolean(imagemSelecionadaIaId);
-      const editorDisponivel = !imagemSelecionada && iaSheetSecaoIdx !== null;
-      const estado: CamposEstadoPainelIa = {
-        titulo: imagemSelecionadaIaId ? 'Imagem selecionada' : iaSheetSecaoTitulo || 'Escolha um escopo no editor',
-        carregando: iaLoading,
-        estadoOperacao: estadoOperacaoIa,
-        erro: iaError,
-        avisoLimite: avisoLimiteIa,
-        editorDisponivel,
-        imagemSelecionada,
-        contextoImagem: imagemSelecionada,
-        modoAplicacao: iaSheetMode && iaSheetMode !== 'inserir' ? 'substituir' : 'inserir',
-        progresso: progressoIa,
-        progressoConsulta: progressoConsultaIa,
-        planoPendente: null,
-        escopoSelecionado: iaSheetSecaoIdx ?? null,
-        ...(modeloIaSessao ? { modeloSelecionado: modeloIaSessao } : {}),
-        ...(provedorIaSessao ? { provedorIa: provedorIaSessao } : {}),
-        retomada: retomadaIaPendente?.retomada || null,
-        mensagens: obterMensagensVisiveis().map(mensagem => ({
-          id: mensagem.id,
-          role: mensagem.role,
-          content: mensagem.content,
-          timestamp: mensagem.timestamp,
-          aplicacao: mensagem.aplicacao,
-          acao: mensagem.acao,
-          estadoConsulta: mensagem.estadoConsulta,
-          modeloConsulta: mensagem.modeloConsulta,
-          perguntaConsulta: mensagem.perguntaConsulta,
-          recomendacao: mensagem.recomendacao,
-          miniaturaDataUri: mensagem.miniaturaDataUri,
-          evidencias: mensagem.evidencias,
-          permiteAplicacao: mensagem.role === 'assistant' && mensagem.acao !== 'descrever_imagem',
-          proposalId: mensagem.proposalId,
-        })),
-        escopos: [
-          { id: -1, titulo: 'Documento completo' },
-          ...secoes.map((secao, indice) => ({ id: indice, titulo: `${indice + 1}. Seção: ${secao.titulo}` })),
-        ],
-      };
-      const anterior = ultimoEstadoPainelIaRef.current;
-      let atualizacao: AtualizacaoPainelIa;
-      if (forcarSnapshot || !anterior) {
-        revisaoPainelIaRef.current += 1;
-        atualizacao = {
-          tipo: 'snapshot',
-          estado: { revisao: revisaoPainelIaRef.current, ...estado },
-        };
-      } else {
-        const alteracoes: Partial<CamposEstadoPainelIa> = {};
-        if (estado.titulo !== anterior.titulo) alteracoes.titulo = estado.titulo;
-        if (estado.carregando !== anterior.carregando) alteracoes.carregando = estado.carregando;
-        if (estado.estadoOperacao !== anterior.estadoOperacao) alteracoes.estadoOperacao = estado.estadoOperacao;
-        if (estado.erro !== anterior.erro) alteracoes.erro = estado.erro;
-        if (estado.avisoLimite !== anterior.avisoLimite) alteracoes.avisoLimite = estado.avisoLimite;
-        if (estado.editorDisponivel !== anterior.editorDisponivel) alteracoes.editorDisponivel = estado.editorDisponivel;
-        if (estado.imagemSelecionada !== anterior.imagemSelecionada) alteracoes.imagemSelecionada = estado.imagemSelecionada;
-        if (estado.contextoImagem !== anterior.contextoImagem) alteracoes.contextoImagem = estado.contextoImagem;
-        if (estado.modoAplicacao !== anterior.modoAplicacao) alteracoes.modoAplicacao = estado.modoAplicacao;
-        if (JSON.stringify(estado.progresso) !== JSON.stringify(anterior.progresso)) alteracoes.progresso = estado.progresso;
-        if (JSON.stringify(estado.progressoConsulta) !== JSON.stringify(anterior.progressoConsulta)) alteracoes.progressoConsulta = estado.progressoConsulta;
-        if (estado.escopoSelecionado !== anterior.escopoSelecionado) alteracoes.escopoSelecionado = estado.escopoSelecionado;
-        if (estado.modeloSelecionado !== anterior.modeloSelecionado && estado.modeloSelecionado) alteracoes.modeloSelecionado = estado.modeloSelecionado;
-        if (estado.provedorIa !== anterior.provedorIa && estado.provedorIa) alteracoes.provedorIa = estado.provedorIa;
-        if (JSON.stringify(estado.retomada) !== JSON.stringify(anterior.retomada)) alteracoes.retomada = estado.retomada;
-        if (JSON.stringify(estado.mensagens) !== JSON.stringify(anterior.mensagens)) alteracoes.mensagens = estado.mensagens;
-        if (JSON.stringify(estado.escopos) !== JSON.stringify(anterior.escopos)) alteracoes.escopos = estado.escopos;
-        if (Object.keys(alteracoes).length === 0) return;
-        revisaoPainelIaRef.current += 1;
-        atualizacao = {
-          tipo: 'delta',
-          revisao: revisaoPainelIaRef.current,
-          alteracoes,
-        };
-      }
-      ultimoEstadoPainelIaRef.current = estado;
-      window.ipcAPI.ia.painelPublicar(sessionId, atualizacao);
-    };
-    const removerPronto = window.ipcAPI.ia.onPainelPronto(sessionId => {
-      painelIaProntoRef.current = true;
-      publicarEstado(sessionId, true);
-    });
-    const removerComando = window.ipcAPI.ia.onPainelComando((comando: ComandoPainelIa) => {
-      if (!painelIaProntoRef.current) return;
-      if (comando.tipo === 'executar_acao') {
-        executarAcaoIaRef.current(comando.acao);
-      } else if (comando.tipo === 'enviar_pedido_livre') {
-        enviarMensagemIaRef.current(comando.mensagem, comando.modo, comando.tamanho);
-      } else if (comando.tipo === 'perguntar_documento_completo') {
-        setIaSheetSecaoIdx(-1);
-        setIaSheetSecaoTitulo('Documento completo');
-        setImagemSelecionadaIaId(null);
-        consultarIaRef.current(comando.pergunta, undefined, -1);
-      } else if (comando.tipo === 'reenviar_mensagem') {
-        reenviarMensagemIaRef.current(comando.mensagemId);
-      } else if (comando.tipo === 'cancelar_operacao') {
-        cancelarOperacaoIaRef.current();
-      } else if (comando.tipo === 'retomar_operacao') {
-        retomarOperacaoIaRef.current();
-      } else if (comando.tipo === 'limpar_conversa') {
-        limparConversaIaRef.current();
-      } else if (comando.tipo === 'descrever_imagem') {
-        descreverImagemIaRef.current();
-      } else if (comando.tipo === 'selecionar_escopo') {
-        if (comando.indice === -1 || secoes[comando.indice]) {
-          setIaSheetSecaoIdx(comando.indice);
-          setIaSheetSecaoTitulo(comando.indice === -1 ? 'Documento completo' : secoes[comando.indice].titulo);
-          setImagemSelecionadaIaId(null);
-          setIaError(null);
-        }
-      } else if (comando.tipo === 'selecionar_modelo' && provedorIaSessao) {
-        if (listarModelosIa(provedorIaSessao).some(item => item.id === comando.modelo)) setModeloIaSessao(comando.modelo);
-      } else if (comando.tipo === 'solicitar_ressincronizacao') {
-        if (sessaoPainelIaRef.current) publicarEstado(sessaoPainelIaRef.current, true);
-      } else if (comando.tipo === 'aplicar_resposta') {
-        const mensagem = obterMensagensVisiveis().find(item => item.id === comando.mensagemId);
-        if (mensagem) aplicarRespostaIaRef.current(mensagem);
-      } else if (comando.tipo === 'navegar_evidencia') {
-        navegarParaEvidenciaIaRef.current(comando.evidencia);
-      }
-    });
-    const removerReencaixar = window.ipcAPI.ia.onPainelReencaixar(sessionId => {
-      if (sessionId !== sessaoPainelIaRef.current) return;
-      painelIaProntoRef.current = false;
-      setPainelIaDestacado(false);
-      setIlustracoesPanelOpen(false);
-      setIaSheetOpen(true);
-      setPanelCollapsed(false);
-    });
-    const removerFechado = window.ipcAPI.ia.onPainelFechado(sessionId => {
-      if (sessionId === sessaoPainelIaRef.current) {
-        painelIaProntoRef.current = false;
-        setPainelIaDestacado(false);
-      }
-    });
-    if (sessaoPainelIaRef.current && painelIaProntoRef.current) publicarEstado(sessaoPainelIaRef.current);
-    return () => { removerPronto(); removerComando(); removerReencaixar(); removerFechado(); };
-  }, [avisoLimiteIa, chatMessages, estadoOperacaoIa, iaError, iaLoading, iaSheetMode, iaSheetSecaoIdx, iaSheetSecaoTitulo, imagemSelecionadaIaId, modeloIaSessao, progressoIa, progressoConsultaIa, provedorIaSessao, retomadaIaPendente, secoes, setModeloIaSessao]);
-
-  const obterDescricaoAcaoIa = (acao: AcaoIa) => {
-    const descricoes: Record<AcaoIa, string> = {
-      ortografia: 'Revisar ortografia',
-      tecnico_pericial: 'Adequar linguagem técnico-pericial',
-      reescrever: 'Reescrever conteúdo',
-      clareza: 'Melhorar clareza',
-      resumir: 'Resumir conteúdo',
-      expandir: 'Expandir conteúdo',
-      inserir: 'Inserir conteúdo',
-    };
-    return descricoes[acao];
-  };
-
-  const execucaoIaPermaneceAtual = async (execucao: ExecucaoIaPreparada): Promise<boolean> => {
-    const { alvo, indice } = execucao;
-    const editor = obterEditorTinyMce(alvo.editorId);
-    try {
-      let conteudoAtual: string;
-      if (alvo.tipo === 'selecao' && editor && alvo.bookmark) {
-        editor.selection.moveToBookmark(alvo.bookmark);
-        conteudoAtual = editor.selection.getContent({ format: 'html' });
-      } else {
-        conteudoAtual = editor?.getContent() || (indice === -1 ? singleEditorHtml : secoes[indice]?.conteudo || '');
-      }
-      return Boolean(alvo.fingerprint)
-        && await calcularFingerprintIa(alvo.tipo, conteudoAtual) === alvo.fingerprint;
-    } catch {
-      return false;
-    }
-  };
-
-  const executarPreparacaoIa = async (
-    execucao: ExecucaoIaPreparada,
-    planoId: string,
-    retomada?: RetomadaIa,
-    mensagemExistenteId?: string,
-  ) => {
-    if (!(await execucaoIaPermaneceAtual(execucao))) {
-      setRetomadaIaPendente(null);
-      setIaError('O texto foi alterado desde o planejamento. Gere uma nova solicitação para evitar aplicar uma resposta ao trecho errado.');
-      return;
-    }
-
-    const operationId = crypto.randomUUID();
-    const { alvo, html, indice, descricao, chatKey, protecao } = execucao;
-    let mensagemId = mensagemExistenteId;
-    try {
-      setIaSheetMode(execucao.solicitacao.acao);
-      setIaLoading(true);
-      setOperacaoIaAtivaId(operationId);
-      operacaoIaAtivaRef.current = operationId;
-      setProgressoIa(null);
-      setIaError(null);
-      alvosIaRef.current.set(alvo.id, alvo);
-
-      if (!retomada && !mensagemExistenteId) {
-        const userMsg: ChatMessage = {
-          id: crypto.randomUUID(),
-          role: 'user',
-          content: descricao,
-          timestamp: Date.now(),
-          acao: execucao.solicitacao.acao,
-          tamanhoResposta: execucao.tamanhoResposta,
-        };
-        mensagemId = userMsg.id;
-        setChatMessages(prev => ({
-          ...prev,
-          [chatKey]: [...(prev[chatKey] || []), userMsg],
-        }));
-        execucoesIaReenviaveisRef.current.set(userMsg.id, execucao);
-      }
-
-      const r = await window.ipcAPI.ia.executar({
-        ...execucao.solicitacao,
-        operationId,
-        planoId,
-        retomadaId: retomada?.retomadaId,
-      });
-      if (!r.success || !r.data) {
-        if (r.retomada) setRetomadaIaPendente({ retomada: r.retomada, execucao });
-        else setRetomadaIaPendente(null);
-        setIaError(r.retomada
-          ? `${obterMensagemErroIa(r.error)} Os lotes concluídos foram preservados e podem ser retomados.`
-          : obterMensagemErroIa(r.error));
-        const codigo = (r.error || '').split(':')[0];
-        if (codigo === 'LIMITE_REQUISICOES') setAvisoLimiteIa(obterAvisoLimiteIa(r.limiteRequisicoes));
-        if (!r.retomada && mensagemId && ['SEM_CONEXAO', 'DNS_INDISPONIVEL', 'REDE_INDISPONIVEL', 'CONEXAO_INTERROMPIDA', 'LIMITE_REQUISICOES', 'TIMEOUT', 'PROVEDOR_INDISPONIVEL'].includes(codigo)) {
-          setChatMessages(prev => ({
-            ...prev,
-            [chatKey]: (prev[chatKey] || []).map(mensagem => (
-              mensagem.id === mensagemId ? { ...mensagem, permiteReenvio: true } : mensagem
-            )),
-          }));
-        }
-        return;
-      }
-      setRetomadaIaPendente(null);
-      setAvisoLimiteIa(null);
-      if (r.data.operationId !== operationId) {
-        setIaError('A resposta recebida não corresponde à solicitação atual. Tente novamente.');
-        return;
-      }
-      const fragmentosRestaurados = protecao
-        ? restaurarFragmentosIa(r.data.fragmentos, protecao)
-        : r.data.fragmentos;
-      if (!fragmentosRestaurados) {
-        setIaError('A resposta alterou dados protegidos do laudo e foi descartada com segurança. Tente novamente; se persistir, selecione outro modelo.');
-        return;
-      }
-      const htmlProposto = reconstruirHtmlIa(html, fragmentosRestaurados);
-      if (htmlProposto && assinaturaEstruturalIa(htmlProposto) === assinaturaEstruturalIa(html)) {
-        const acao = execucao.solicitacao.acao;
-        const assistantMsg: ChatMessage = {
-          id: crypto.randomUUID(),
-          role: 'assistant',
-          content: resolverTextoContextoIa(htmlProposto, mapaPlaceholdersResolvidos),
-          timestamp: Date.now(),
-          aplicacao: acao === 'inserir' ? 'inserir' : 'substituir',
-          acao,
-          alvo: { id: alvo.id, indice, conteudo: html, tipo: alvo.tipo },
-          conteudoProposto: htmlProposto,
-          proposalId: r.data.operationId,
-        };
-        setChatMessages(prev => ({
-          ...prev,
-          [chatKey]: [...(prev[chatKey] || []), assistantMsg],
-        }));
-      } else {
-        setIaError('A resposta não preservou a estrutura do trecho selecionado e foi descartada. Gere novamente antes de aplicar qualquer alteração.');
-      }
-    } catch (e: unknown) {
-      setIaError(obterMensagemErroIa(e));
-    } finally {
-      setIaLoading(false);
-      setOperacaoIaAtivaId(atual => atual === operationId ? null : atual);
-      operacaoIaAtivaRef.current = null;
-      setProgressoIa(null);
-    }
-  };
-
-  const executarAcaoIa = async (
-    acao: AcaoIa,
-    instrucao?: string,
-    descricaoPersonalizada?: string,
-    tamanhoResposta?: ChatMessage['tamanhoResposta'],
-  ) => {
-    if (retomadaIaPendente) {
-      await window.ipcAPI.ia.descartarRetomada(retomadaIaPendente.retomada.retomadaId);
-      setRetomadaIaPendente(null);
-    }
-    const alvo = capturarAlvoIa(true);
-    if (!alvo) {
-      setIaError('Escolha uma seção ou posicione o cursor no editor antes de usar o assistente.');
-      return;
-    }
-    const idx = alvo.indice;
-    const html = alvo.conteudo;
-    const fragmentosOriginais = extrairFragmentosIa(html);
-    if (!fragmentosOriginais.length) {
-      setIaError('O escopo selecionado não possui texto editável para processar.');
-      return;
-    }
-    let mascarar: boolean;
-    try {
-      mascarar = await obterMascaramentoIa();
-    } catch (erro: unknown) {
-      setIaError(obterMensagemFalhaPrivacidadeIa(erro));
-      return;
-    }
-    const protecao = mascarar ? protegerFragmentosIa(fragmentosOriginais) : null;
-    const descricao = descricaoPersonalizada || instrucao || obterDescricaoAcaoIa(acao);
-    try {
-      setIaError(null);
-      alvo.fingerprint = await calcularFingerprintIa(alvo.tipo, html);
-      const chatKey = idx === -1 ? SINGLE_CHAT_KEY : `secao-${idx}`;
-      const solicitacao: SolicitacaoIa = {
-        operationId: crypto.randomUUID(),
-        acao,
-        escopo: alvo.tipo,
-        modelo: modeloIaSessao || undefined,
-        instrucao,
-        contextoResolvido: alvo.texto,
-        fragmentos: protecao?.fragmentos || fragmentosOriginais,
-      };
-      const execucao: ExecucaoIaPreparada = { solicitacao, alvo, html, indice: idx, descricao, chatKey, protecao, tamanhoResposta };
-      const planejamento = await window.ipcAPI.ia.planejar(solicitacao);
-      if (!planejamento.success || !planejamento.data) {
-        setIaError(obterMensagemErroIa(planejamento.error));
-        return;
-      }
-      await executarPreparacaoIa(execucao, planejamento.data.planoId);
-    } catch (e: unknown) {
-      setIaError(obterMensagemErroIa(e));
-    }
-  };
-
-  const retomarOperacaoIa = async () => {
-    if (!retomadaIaPendente || iaLoading) return;
-    await executarPreparacaoIa(
-      retomadaIaPendente.execucao,
-      retomadaIaPendente.retomada.planoId,
-      retomadaIaPendente.retomada,
-    );
-  };
-
-  const descreverImagemSelecionadaIa = async () => {
-    const laudoId = editando?.id;
-    if (!imagemSelecionadaIaId || !laudoId) {
-      setIaError('Clique em uma imagem do laudo antes de solicitar sua descrição.');
-      return;
-    }
-    try {
-      await reconciliarImagensDoEditor();
-    } catch (error: unknown) {
-      setIaError(obterMensagemErro(error, 'Não foi possível vincular a imagem selecionada ao laudo.'));
-      return;
-    }
-
-    const imagemId = imagemSelecionadaIaId;
-    if (!imagemId) {
-      setIaError('A imagem selecionada não está mais disponível. Selecione-a novamente e tente descrever.');
-      return;
-    }
-
-    const operationId = crypto.randomUUID();
-    const chatKey = chaveChatImagemIa(imagemId);
-    const userMsg: ChatMessage = {
-      id: crypto.randomUUID(),
-      role: 'user',
-      content: 'Descrever imagem selecionada',
-      timestamp: Date.now(),
-      acao: 'descrever_imagem',
-    };
-
-    try {
-      setIaSheetMode(null);
-      setIaLoading(true);
-      setOperacaoIaAtivaId(operationId);
-      setIaError(null);
-      setChatMessages(prev => ({
-        ...prev,
-        [chatKey]: [...(prev[chatKey] || []), userMsg],
-      }));
-
-      const resposta = await window.ipcAPI.ia.descreverImagem({
-        operationId,
-        laudoId,
-        imagemId,
-      });
-      const descricao = resposta.data?.descricao.trim();
-      if (!resposta.success || !descricao) {
-        const mensagens: Record<string, string> = {
-          CONFIGURACAO_AUSENTE: 'Configure um provedor e um modelo de IA antes de descrever a imagem.',
-          MODELO_INCOMPATIVEL: 'O modelo selecionado não oferece suporte à análise de imagens.',
-          FORMATO_IMAGEM_NAO_SUPORTADO: 'O formato desta imagem não é suportado pelo modelo selecionado.',
-          IMAGEM_MUITO_GRANDE: 'A imagem selecionada excede o limite aceito pelo provedor de IA.',
-          IMAGEM_PROTEGIDA: 'A descrição de imagens exige o modo Conteúdo integral. Ajuste essa opção em Modelos de IA antes de continuar.',
-          IMAGEM_NAO_VINCULADA: 'Esta imagem ainda não foi vinculada ao armazenamento do laudo. Atualize as figuras e tente novamente.',
-          IMAGEM_DE_OUTRO_LAUDO: 'A imagem selecionada pertence a outro laudo. Selecione a figura correta e tente novamente.',
-          RESPOSTA_VAZIA: 'A IA não retornou uma descrição para a imagem selecionada.',
-          RESPOSTA_INVALIDA: 'A resposta do provedor não pôde ser interpretada como uma descrição.',
-        };
-        setIaError(mensagens[resposta.error || ''] || obterMensagemErroIa(resposta.error));
-        return;
-      }
-      if (resposta.data?.operationId !== operationId) {
-        setIaError('A resposta recebida não corresponde à solicitação atual.');
-        return;
-      }
-
-      setChatMessages(prev => ({
-        ...prev,
-        [chatKey]: (prev[chatKey] || []).map(mensagem =>
-          mensagem.id === userMsg.id
-            ? { ...mensagem, miniaturaDataUri: resposta.data?.miniaturaDataUri }
-            : mensagem
-        ),
-      }));
-
-      const assistantMsg: ChatMessage = {
-        id: crypto.randomUUID(),
-        role: 'assistant',
-        content: descricao,
-        timestamp: Date.now(),
-        acao: 'descrever_imagem',
-      };
-      setChatMessages(prev => ({
-        ...prev,
-        [chatKey]: [...(prev[chatKey] || []), assistantMsg],
-      }));
-    } catch (error: unknown) {
-      setIaError(obterMensagemErro(error, 'Erro ao descrever a imagem selecionada'));
-    } finally {
-      setIaLoading(false);
-      setOperacaoIaAtivaId(atual => atual === operationId ? null : atual);
-    }
-  };
-
-  const cancelarOperacaoIa = async () => {
-    const operationId = operacaoIaAtivaId;
-    if (!operationId) return;
-    const resposta = await window.ipcAPI.ia.cancelar(operationId);
-    if (!resposta.success) {
-      setIaError(resposta.error || 'Não foi possível cancelar a operação atual.');
-      return;
-    }
-    setIaError(null);
-  };
-
-  const inserirRespostaIa = (texto: string, alvo: AlvoIaCapturado) => {
-    const htmlInsercao = tabelaMarkdownParaHtmlSeguro(texto) || converterTextoEmHtmlSeguro(texto);
-    const editorDoAlvo = obterEditorTinyMce(alvo.editorId);
-
-    if (editorDoAlvo && alvo.bookmark) {
-      try {
-        editorDoAlvo.selection.moveToBookmark(alvo.bookmark);
-        editorDoAlvo.undoManager.transact(() => editorDoAlvo.insertContent(htmlInsercao));
-        if (alvo.indice === -1) setSingleEditorHtml(editorDoAlvo.getContent());
-        else atualizarConteudoSecao(alvo.indice, editorDoAlvo.getContent(), 'ia');
-        registrarAlteracao();
-        return;
-      } catch {
-        setIaError('A posição original de inserção não está mais disponível. Gere uma nova resposta antes de inserir.');
-        return;
-      }
-    }
-
-    if (alvo.indice === -1) {
-      const editor = obterEditorTinyMce('laudo-single-editor');
-      if (!editor) return;
-      editor.undoManager.transact(() => editor.insertContent(htmlInsercao));
-      setSingleEditorHtml(editor.getContent());
-    } else {
-      const editor = obterEditorTinyMce(`secao-${alvo.indice}`);
-      if (editor) {
-        editor.undoManager.transact(() => editor.insertContent(htmlInsercao));
-        atualizarConteudoSecao(alvo.indice, editor.getContent(), 'ia');
-      } else {
-        const atual = secoes[alvo.indice]?.conteudo || '';
-        const divisor = atual.trim() ? '<p>&nbsp;</p>' : '';
-        atualizarConteudoSecao(alvo.indice, atual + divisor + htmlInsercao, 'ia');
-      }
-    }
-
-    registrarAlteracao();
-  };
-
-  const substituirConteudoComRespostaIa = async (resposta: RespostaIaPendente) => {
-    const { indiceAlvo } = resposta;
-    const alvo = alvosIaRef.current.get(resposta.alvoId);
-    if (!alvo) {
-      setIaError('O alvo original desta resposta não está mais disponível. Gere uma nova resposta antes de aplicar.');
-      setRespostaIaPendente(null);
-      return;
-    }
-    const editorAtual = obterEditorTinyMce(indiceAlvo === -1 ? 'laudo-single-editor' : `secao-${indiceAlvo}`);
-    if (alvo.tipo === 'selecao' && editorAtual && alvo.bookmark) {
-      try {
-        editorAtual.selection.moveToBookmark(alvo.bookmark);
-        const conteudoSelecionado = editorAtual.selection.getContent({ format: 'html' });
-        if (!alvo.fingerprint || await calcularFingerprintIa(alvo.tipo, conteudoSelecionado) !== alvo.fingerprint) {
-          throw new Error('Seleção alterada');
-        }
-        editorAtual.undoManager.transact(() => editorAtual.insertContent(resposta.htmlProposto));
-        if (indiceAlvo === -1) setSingleEditorHtml(editorAtual.getContent());
-        else atualizarConteudoSecao(indiceAlvo, editorAtual.getContent(), 'ia');
-        registrarAlteracao();
-        setRespostaIaPendente(null);
-        alvosIaRef.current.delete(resposta.alvoId);
-        return;
-      } catch {
-        setIaError('A seleção original foi alterada ou não está mais disponível. Gere uma nova resposta antes de aplicar.');
-        setRespostaIaPendente(null);
-        return;
-      }
-    }
-    const conteudoAtual = editorAtual?.getContent() || (indiceAlvo === -1 ? singleEditorHtml : secoes[indiceAlvo]?.conteudo || '');
-    if (!alvo.fingerprint || await calcularFingerprintIa(alvo.tipo, conteudoAtual) !== alvo.fingerprint) {
-      setIaError('O conteúdo-alvo foi alterado desde a geração da resposta. Gere uma nova resposta antes de aplicar.');
-      setRespostaIaPendente(null);
-      return;
-    }
-    const htmlSeguro = resposta.htmlProposto;
-    if (indiceAlvo === -1) {
-      const editor = obterEditorTinyMce('laudo-single-editor');
-      if (!editor) return;
-      editor.undoManager.transact(() => editor.setContent(htmlSeguro));
-      setSingleEditorHtml(editor.getContent());
-    } else {
-      const editor = obterEditorTinyMce(`secao-${indiceAlvo}`);
-      if (editor) editor.undoManager.transact(() => editor.setContent(htmlSeguro));
-      atualizarConteudoSecao(indiceAlvo, htmlSeguro, 'ia');
-    }
-
-    registrarAlteracao();
-    setRespostaIaPendente(null);
-    alvosIaRef.current.delete(resposta.alvoId);
-  };
-
-  const handleApplyResponse = (mensagem: ChatMessage) => {
-    if (!mensagem.alvo) return;
-    const alvo = alvosIaRef.current.get(mensagem.alvo.id);
-    if (!alvo) {
-      setIaError('O alvo original desta resposta não está mais disponível. Gere uma nova resposta.');
-      return;
-    }
-    if (mensagem.aplicacao === 'inserir') {
-      setRespostaIaPendente({
-        modo: 'inserir',
-        texto: mensagem.content,
-        htmlProposto: tabelaMarkdownParaHtmlSeguro(mensagem.content) || converterTextoEmHtmlSeguro(mensagem.content),
-        conteudoAtual: '',
-        conteudoProposto: mensagem.content,
-        indiceAlvo: alvo.indice,
-        conteudoAlvo: alvo.conteudo,
-        alvoId: alvo.id,
-        fragmentosPropostos: [],
-      });
-      return;
-    }
-
-    const editorId = mensagem.alvo.indice === -1
-      ? 'laudo-single-editor'
-      : `secao-${mensagem.alvo.indice}`;
-    const editor = obterEditorTinyMce(editorId);
-    const htmlAtual = editor?.getContent()
-      || (mensagem.alvo.indice === -1
-        ? singleEditorHtml
-        : secoes[mensagem.alvo.indice]?.conteudo || '');
-    setRespostaIaPendente({
-      modo: 'substituir',
-      texto: mensagem.content,
-      htmlProposto: mensagem.conteudoProposto || converterTextoEmHtmlSeguro(mensagem.content),
-      conteudoAtual: converterHtmlEmTexto(htmlAtual),
-      conteudoProposto: converterHtmlEmTexto(mensagem.content),
-      indiceAlvo: mensagem.alvo.indice,
-      conteudoAlvo: mensagem.alvo.conteudo,
-      alvoId: mensagem.alvo.id,
-      fragmentosPropostos: extrairFragmentosIa(mensagem.conteudoProposto || converterTextoEmHtmlSeguro(mensagem.content)),
-    });
-  };
-
-  const navegarParaEvidenciaIa = useCallback((evidencia: BlocoContextoIa) => {
-    navegarParaEvidenciaNoEditor({
-      modoEditor: editorMode,
-      evidencia,
-      obterEditor: obterEditorTinyMce,
-      expandirSecao: indice => setSecoesColapsadas(atual => ({ ...atual, [indice]: false })),
-      agendar: callback => window.setTimeout(callback, 0),
-    });
-  }, [editorMode]);
-  navegarParaEvidenciaIaRef.current = navegarParaEvidenciaIa;
-
-  const consultarIa = async (pergunta: string, modeloForcado?: string, escopoForcado?: -1) => {
-    if (iaLoading) return;
-    const alvo = capturarAlvoIa(true);
-    if (!alvo || (alvo.tipo !== 'secao' && alvo.tipo !== 'laudo_completo')) {
-      setIaError('Escolha uma seção ou o documento completo antes de perguntar.');
-      return;
-    }
-    const modeloSelecionado = modeloForcado || modeloIaSessao;
-    const operationId = crypto.randomUUID();
-    const escopoCompleto = escopoForcado === -1 || alvo.tipo === 'laudo_completo';
-    const fontes = escopoCompleto
-      ? secoes.map((secao, indice) => ({ html: secao.conteudo, id: `secao-${indice}`, titulo: secao.titulo }))
-      : [{ html: alvo.conteudo, id: `secao-${alvo.indice}`, titulo: iaSheetSecaoTitulo || 'Seção selecionada' }];
-    let protegido: boolean;
-    try {
-      protegido = await obterMascaramentoIa();
-    } catch (erro: unknown) {
-      setIaError(obterMensagemFalhaPrivacidadeIa(erro));
-      return;
-    }
-    const fontesResolvidas = fontes.map(fonte => ({
-      ...fonte,
-      html: prepararHtmlContextoIa(fonte.html, mapaPlaceholdersResolvidos, protegido),
-    }));
-    const blocos = fontesResolvidas.flatMap((fonte, indice) => serializarBlocosContextoIa(fonte.html, fonte.id, fonte.titulo, indice * 10_000));
-    if (!blocos.length) {
-      setIaError('O escopo selecionado não possui conteúdo consultável.');
-      return;
-    }
-    const fingerprint = await calcularFingerprintIa(alvo.tipo, fontes.map(fonte => fonte.html).join(''));
-    const chaveMemoria = criarChaveMemoriaConsultaIa(alvo.tipo, alvo.indice, fingerprint, protegido);
-    const chatKey = alvo.indice === -1 ? SINGLE_CHAT_KEY : `secao-${alvo.indice}`;
-    setIaLoading(true);
-    setEstadoOperacaoIa('preparando');
-    setProgressoConsultaIa({ operationId, fase: 'preparando' });
-    setOperacaoIaAtivaId(operationId);
-    setIaError(null);
-    setChatMessages(atual => ({ ...atual, [chatKey]: [...(atual[chatKey] || []), { id: crypto.randomUUID(), role: 'user', content: pergunta, timestamp: Date.now(), permiteAplicacao: false }] }));
-    try {
-      const resposta = await window.ipcAPI.ia.consultar({ operationId, pergunta, escopo: escopoCompleto ? 'laudo_completo' : 'secao', modelo: modeloSelecionado || undefined, fingerprint, blocos, memoria: memoriaConsultasIaRef.current.get(chaveMemoria) || [], conteudoProtegido: protegido });
-      const dadosResposta: unknown = resposta.data;
-      if (!resposta.success) {
-        if (resposta.error === 'LIMITE_REQUISICOES') {
-          setAvisoLimiteIa(obterAvisoLimiteIa(resposta.limiteRequisicoes));
-        }
-        throw new Error(resposta.error || 'RESPOSTA_INVALIDA');
-      }
-      if (!respostaConsultaIaValida(dadosResposta, blocos) || dadosResposta.operationId !== operationId) throw new Error('RESPOSTA_INVALIDA');
-      const evidencias = localizarEvidenciasConsultaIa(blocos, dadosResposta.evidencias.map(evidencia => evidencia.blocoId));
-      if (!evidencias) throw new Error('RESPOSTA_INVALIDA');
-      memoriaConsultasIaRef.current.set(chaveMemoria, [
-        ...(memoriaConsultasIaRef.current.get(chaveMemoria) || []),
-        { pergunta, resposta: resposta.data.resposta },
-      ].slice(-3));
-      setChatMessages(atual => ({ ...atual, [chatKey]: [...(atual[chatKey] || []), {
-        id: crypto.randomUUID(), role: 'assistant', content: dadosResposta.resposta, timestamp: Date.now(), acao: 'inserir', permiteAplicacao: true,
-        evidencias,
-        estadoConsulta: dadosResposta.estado,
-        modeloConsulta: dadosResposta.modelo,
-        perguntaConsulta: pergunta,
-        recomendacao: dadosResposta.recomendacao,
-      }] }));
-      setAvisoLimiteIa(null);
-      setEstadoOperacaoIa(dadosResposta.estado === 'respondida' ? 'concluido' : dadosResposta.estado);
-    } catch (erro: unknown) {
-      const codigo = erro instanceof Error ? erro.message.split(':')[0] : '';
-      if (codigo === 'MODELO_INCOMPATIVEL' || codigo === 'CONFIGURACAO_AUSENTE') {
-        const recomendado = provedorIaSessao
-          ? listarModelosIa(provedorIaSessao).find(modelo => modelo.id !== modeloIaSessao)?.id
-            || obterModeloPadraoIa(provedorIaSessao).id
-          : null;
-        setFallbackModeloIaPendente({ pergunta, codigo, modeloRecomendado: recomendado === modeloIaSessao ? null : recomendado });
-      }
-      setIaError(obterMensagemErroIa(erro));
-      setEstadoOperacaoIa(codigo === 'CANCELADO' ? 'cancelado' : 'erro');
-    } finally {
-      setIaLoading(false);
-      setProgressoConsultaIa(atual => atual?.operationId === operationId ? null : atual);
-      setOperacaoIaAtivaId(atual => atual === operationId ? null : atual);
-    }
-  };
-
-  const handleSendChatMessage = (message: string, modo: ModoInteracaoIa, tamanho: 'automatico' | 'curta' | 'media' | 'longa' = 'automatico') => {
-    if (modo === 'perguntar') {
-      void consultarIa(message);
-      return;
-    }
-    const acao = modo === 'escrever' ? 'inserir' : 'reescrever';
-    const instrucoesTamanho = {
-      automatico: '',
-      // Sem algarismos: o modo protegido mascara os números do pedido.
-      curta: ' TAMANHO OBRIGATÓRIO: responda em até dez palavras, com tolerância máxima de cinco palavras.',
-      media: ' TAMANHO OBRIGATÓRIO: responda em um único parágrafo.',
-      longa: ' TAMANHO OBRIGATÓRIO: responda em dois a três parágrafos.',
-    } as const;
-    void executarAcaoIa(acao, `${message}${instrucoesTamanho[tamanho]}`, message, tamanho);
-  };
-
-  consultarIaRef.current = (pergunta, modeloForcado, escopoForcado) => {
-    void consultarIa(pergunta, modeloForcado, escopoForcado);
-  };
-
-  const reenviarMensagemIa = async (mensagemId: string) => {
-    if (iaLoading) return;
-    const execucao = execucoesIaReenviaveisRef.current.get(mensagemId);
-    if (!execucao) return;
-    setChatMessages(prev => ({
-      ...prev,
-      [execucao.chatKey]: (prev[execucao.chatKey] || []).map(mensagem => (
-        mensagem.id === mensagemId ? { ...mensagem, permiteReenvio: false } : mensagem
-      )),
-    }));
-    const planejamento = await window.ipcAPI.ia.planejar(execucao.solicitacao);
-    if (!planejamento.success || !planejamento.data) {
-      setIaError(obterMensagemErroIa(planejamento.error));
-      return;
-    }
-    await executarPreparacaoIa(execucao, planejamento.data.planoId, undefined, mensagemId);
-  };
-
-  const gerarLegendaImagemIa = async (imagemId: string): Promise<string | null> => {
-    if (!editando?.id) return null;
-    try {
-      const resposta = await window.ipcAPI.ia.descreverImagem({
-        operationId: crypto.randomUUID(),
-        laudoId: editando.id,
-        imagemId,
-        modo: 'legenda',
-      });
-      if (!resposta.success || !resposta.data?.descricao.trim()) {
-        throw new Error(resposta.error || 'RESPOSTA_VAZIA');
-      }
-      return resposta.data.descricao.trim().replace(/\s+/g, ' ');
-    } catch (error: unknown) {
-      // Quem chamou exibe a falha: o painel de ilustrações não mostra o estado de erro do assistente.
-      throw new Error(obterMensagemErroIa(error));
-    }
-  };
-
-  gerarLegendaImagemIaRef.current = gerarLegendaImagemIa;
-
-  const limparConversaIa = () => {
-    const chaveChat = imagemSelecionadaIaId
-      ? chaveChatImagemIa(imagemSelecionadaIaId)
-      : iaSheetSecaoIdx === -1
-        ? SINGLE_CHAT_KEY
-        : iaSheetSecaoIdx !== null ? `secao-${iaSheetSecaoIdx}` : null;
-    if (!chaveChat) return;
-    setChatMessages(atual => ({ ...atual, [chaveChat]: [] }));
-    memoriaConsultasIaRef.current.clear();
-    setIaError(null);
-  };
-
-  executarAcaoIaRef.current = acao => void executarAcaoIa(acao);
-  enviarMensagemIaRef.current = handleSendChatMessage;
-  reenviarMensagemIaRef.current = mensagemId => void reenviarMensagemIa(mensagemId);
-  cancelarOperacaoIaRef.current = () => void cancelarOperacaoIa();
-  retomarOperacaoIaRef.current = () => void retomarOperacaoIa();
-  limparConversaIaRef.current = limparConversaIa;
-  descreverImagemIaRef.current = () => void descreverImagemSelecionadaIa();
-  aplicarRespostaIaRef.current = handleApplyResponse;
 
   function getCurrentUserId(): string {
     const id = lerUsuarioSessao()?.id;
@@ -4465,55 +3351,12 @@ export const LaudosPage: React.FC = () => {
   // Modo editor com múltiplas seções
   if (editando) {
     const operacaoEmAndamento = inicializando || salvando || remocaoGuiadaEmAndamento || carregandoPreview || exportando;
-    const mensagensPainelIa = imagemSelecionadaIaId
-      ? (chatMessages[chaveChatImagemIa(imagemSelecionadaIaId)] || [])
-      : iaSheetSecaoIdx === -1
-        ? (chatMessages[SINGLE_CHAT_KEY] || [])
-        : (iaSheetSecaoIdx !== null ? chatMessages[`secao-${iaSheetSecaoIdx}`] || [] : []);
     const conteudoPainelLateral = painelLateralAtivo === 'ia' ? (
       <PainelIaErrorBoundary>
       <AssistenteIaPanel
-        secaoTitulo={imagemSelecionadaIaId ? 'Imagem selecionada' : iaSheetSecaoTitulo}
-        editorId={imagemSelecionadaIaId
-          ? ''
-          : (iaSheetSecaoIdx === -1 ? 'laudo-single-editor' : (iaSheetSecaoIdx !== null ? `secao-${iaSheetSecaoIdx}` : ''))}
-        messages={mensagensPainelIa}
-        onSendMessage={handleSendChatMessage}
-        onLimparConversa={limparConversaIa}
-        onExecutarAcao={acao => void executarAcaoIa(acao)}
-        onDestacar={handleDestacarAssistenteIa}
+        {...assistente.propsPainel}
         onRecolher={() => setPanelCollapsed(true)}
-        onFechar={() => setIaSheetOpen(false)}
-        onCancelarOperacao={() => void cancelarOperacaoIa()}
-        onRetomarOperacao={() => void retomarOperacaoIa()}
-        retomada={retomadaIaPendente?.retomada || null}
-        onDescreverImagens={() => void descreverImagemSelecionadaIa()}
-        onReenviarMensagem={mensagemId => void reenviarMensagemIa(mensagemId)}
-        imagemSelecionada={Boolean(imagemSelecionadaIaId)}
-        contextoImagem={Boolean(imagemSelecionadaIaId)}
-        onNavegarEvidencia={navegarParaEvidenciaIa}
-        modeloSelecionado={modeloIaSessao || undefined}
-        opcoesModelo={provedorIaSessao ? listarModelosIa(provedorIaSessao).map(modelo => ({ id: modelo.id, rotulo: modelo.rotulo, perfil: modelo.perfil })) : []}
-        onSelecionarModelo={modelo => setModeloIaSessao(modelo)}
-        onApplyResponse={handleApplyResponse}
-        modoAplicacao={iaSheetMode && iaSheetMode !== 'inserir' ? 'substituir' : 'inserir'}
-        loading={iaLoading}
-        progresso={progressoIa}
-        progressoConsulta={progressoConsultaIa}
-        escopoSelecionado={iaSheetSecaoIdx}
-        error={iaError}
-        avisoLimite={avisoLimiteIa}
-        opcoesEscopo={[
-          { id: -1, titulo: 'Documento completo' },
-          ...secoes.map((secao, indice) => ({ id: indice, titulo: `${indice + 1}. Seção: ${secao.titulo}` })),
-        ]}
-        onSelecionarEscopo={indice => handleOpenSheet(indice, indice === -1 ? 'Documento completo' : secoes[indice]?.titulo || '')}
-        onPerguntarDocumentoCompleto={pergunta => {
-          setIaSheetSecaoIdx(-1);
-          setIaSheetSecaoTitulo('Documento completo');
-          setImagemSelecionadaIaId(null);
-          void consultarIa(pergunta, undefined, -1);
-        }}
+        onFechar={fecharAssistente}
       />
       </PainelIaErrorBoundary>
     ) : painelLateralAtivo === 'ilustracoes' ? (
@@ -4543,7 +3386,7 @@ export const LaudosPage: React.FC = () => {
         onFechar={() => setIlustracoesPanelOpen(false)}
         onReplaceImage={panelCallbacksRef.current.onReplaceImage}
         onEditImage={panelCallbacksRef.current.onEditImage}
-        onGerarLegenda={gerarLegendaImagemIa}
+        onGerarLegenda={gerarLegendaImagem}
         legendaIaBloqueada={legendaIaBloqueada}
         figuraSubstituicaoSolicitada={figuraSubstituicaoSolicitada}
         ocorrenciaSubstituicaoSolicitada={ocorrenciaSubstituicaoSolicitada}
@@ -4667,20 +3510,17 @@ export const LaudosPage: React.FC = () => {
               larguraMinima={painelLateralAtivo === 'ilustracoes' ? 320 : 360}
               larguraMaxima={painelLateralAtivo === 'ilustracoes' ? 720 : 640}
               recolhido={panelCollapsed}
-              iaDestacada={painelIaDestacado}
+              iaDestacada={assistente.destacado}
               ilustracoesEmJanela={panelPoppedOut}
               operacaoEmAndamento={operacaoEmAndamento}
               onAlternarPainelIa={() => {
-                if (painelIaDestacado && sessaoPainelIaRef.current) {
-                  window.ipcAPI.ia.painelAbrir(sessaoPainelIaRef.current)
-                  return
-                }
-                if (iaSheetOpen) {
+                if (assistente.focarJanela()) return
+                if (assistente.aberto) {
                   if (panelCollapsed) setPanelCollapsed(false)
-                  else setIaSheetOpen(false)
+                  else fecharAssistente()
                   return
                 }
-                handleAbrirAssistenteIa()
+                assistente.abrir()
               }}
               onAlternarPainelIlustracoes={() => {
                 if (iluminacoesPanelOpen && panelCollapsed) {
@@ -4735,7 +3575,7 @@ export const LaudosPage: React.FC = () => {
                           alvoInsercaoFiguraRef.current = { editor, bookmark: editor.selection.getBookmark(2, true) };
                           setInsercaoNoCursorSolicitada(Date.now());
                           if (panelPoppedOut) { window.ipcAPI.ilustracoes.closePanel(); setPanelPoppedOut(false); }
-                          setIaSheetOpen(false);
+                          fecharAssistente();
                           setIlustracoesPanelOpen(true);
                           setPanelCollapsed(false);
                         }}
@@ -4767,7 +3607,7 @@ export const LaudosPage: React.FC = () => {
                         onDadosRepAtualizados={() => { void recarregarDadosRep(); }}
                         onSolicitarExclusaoBlocoCondicional={excluirBlocoCondicional}
                         onCampoReservadoDuploClique={solicitarPreenchimentoCampoReservado}
-                        onFiguraRealClick={abrirPainelIlustracoes}
+                        onFiguraRealClick={abrirIlustracoesPorFigura}
                         onSolicitarBusca={buscaLaudo.abrir}
                         onSolicitarSalvar={salvarPeloAtalho}
                         onSolicitarIdentificacaoProjetil={solicitarIdentificacaoProjetil}
@@ -4797,13 +3637,11 @@ export const LaudosPage: React.FC = () => {
                         const tituloVisual = secao.nivel === 2 ? 'Seção principal' : 'Subseção';
                         const filhas = secao.id ? filhosPorPai.get(secao.id) || [] : [];
                         const exibirEditor = filhas.length === 0 || !conteudoHtmlEhVazio(secao.conteudo);
-                        const repeticao = secoes.slice(0, idx).filter(anterior => anterior.nivel === secao.nivel
-                          && anterior.parentId === secao.parentId && anterior.titulo === secao.titulo).length;
-                        const chaveSecao = secao.id || `legado-${secao.nivel}-${secao.parentId || ''}-${secao.titulo}-${repeticao}`;
+                        const chave = chaveSecao(secoes, idx);
 
                         return (
                           <Collapsible
-                            key={isIlustracoes ? `ilus-${chaveSecao}-${ilustracoesKey}` : chaveSecao}
+                            key={isIlustracoes ? `ilus-${chave}-${ilustracoesKey}` : chave}
                             open={!secoesColapsadas[idx]}
                             onOpenChange={(open) => {
                               setSecoesColapsadas(prev => ({ ...prev, [idx]: !open }));
@@ -4883,7 +3721,7 @@ export const LaudosPage: React.FC = () => {
                                       alvoInsercaoFiguraRef.current = { editor, bookmark: editor.selection.getBookmark(2, true) };
                                       setInsercaoNoCursorSolicitada(Date.now());
                                       if (panelPoppedOut) { window.ipcAPI.ilustracoes.closePanel(); setPanelPoppedOut(false); }
-                                      setIaSheetOpen(false);
+                                      fecharAssistente();
                                       setIlustracoesPanelOpen(true);
                                       setPanelCollapsed(false);
                                     }}
@@ -4901,7 +3739,7 @@ export const LaudosPage: React.FC = () => {
                                     condToggles={exameToggles}
                                     onSolicitarExclusaoBlocoCondicional={excluirBlocoCondicional}
                                     onCampoReservadoDuploClique={solicitarPreenchimentoCampoReservado}
-                                    onFiguraRealClick={abrirPainelIlustracoes}
+                                    onFiguraRealClick={abrirIlustracoesPorFigura}
                                     onSolicitarBusca={buscaLaudo.abrir}
                                     onSolicitarSalvar={salvarPeloAtalho}
                                     onSolicitarIdentificacaoProjetil={solicitarIdentificacaoProjetil}
@@ -5076,92 +3914,7 @@ export const LaudosPage: React.FC = () => {
           </DialogContent>
         </Dialog>
 
-        <DialogoAplicarRespostaIa
-          open={respostaIaPendente !== null}
-          modo={respostaIaPendente?.modo}
-          secaoTitulo={iaSheetSecaoTitulo || 'Seção atual'}
-          conteudoAtual={respostaIaPendente?.conteudoAtual || ''}
-          conteudoProposto={respostaIaPendente?.conteudoProposto || ''}
-          fragmentosPropostos={respostaIaPendente?.fragmentosPropostos || []}
-          onAlterarFragmento={(id, texto) => {
-            setRespostaIaPendente(atual => {
-              if (!atual) return atual;
-              const fragmentosPropostos = atual.fragmentosPropostos.map(fragmento => (
-                fragmento.id === id ? { ...fragmento, texto } : fragmento
-              ));
-              const htmlProposto = reconstruirHtmlIa(atual.conteudoAlvo, fragmentosPropostos);
-              if (!htmlProposto || assinaturaEstruturalIa(htmlProposto) !== assinaturaEstruturalIa(atual.conteudoAlvo)) {
-                setIaError('A edição não preservou a estrutura da proposta e foi descartada.');
-                return atual;
-              }
-              return {
-                ...atual,
-                fragmentosPropostos,
-                htmlProposto,
-                conteudoProposto: converterHtmlEmTexto(htmlProposto),
-              };
-            });
-          }}
-          onOpenChange={open => {
-            if (!open) setRespostaIaPendente(null);
-          }}
-          onConfirmar={() => {
-            if (!respostaIaPendente) return;
-            if (respostaIaPendente.modo === 'inserir') {
-              const alvo = alvosIaRef.current.get(respostaIaPendente.alvoId);
-              if (!alvo) {
-                setIaError('A posição original de inserção não está mais disponível. Gere uma nova resposta antes de inserir.');
-                setRespostaIaPendente(null);
-                return;
-              }
-              inserirRespostaIa(respostaIaPendente.texto, alvo);
-              setRespostaIaPendente(null);
-              return;
-            }
-            void substituirConteudoComRespostaIa(respostaIaPendente);
-          }}
-        />
-
-        <AlertDialog open={fallbackModeloIaPendente !== null} onOpenChange={aberto => {
-          if (!aberto) setFallbackModeloIaPendente(null);
-        }}>
-          <AlertDialogContent>
-            <AlertDialogHeader>
-              <AlertDialogTitle>Escolha como continuar com a IA</AlertDialogTitle>
-              <AlertDialogDescription>
-                {fallbackModeloIaPendente?.codigo === 'MODELO_REMOVIDO'
-                  ? 'O modelo selecionado não está mais disponível no provedor.'
-                  : fallbackModeloIaPendente?.codigo === 'MODELO_INCOMPATIVEL'
-                    ? 'O modelo selecionado não é compatível com esta solicitação.'
-                    : 'A configuração do modelo ou da chave precisa de atenção antes de continuar.'}
-                {' '}A pergunta e o escopo foram preservados.
-              </AlertDialogDescription>
-            </AlertDialogHeader>
-            <AlertDialogFooter className="gap-2 sm:flex-wrap">
-              <AlertDialogCancel>Cancelar</AlertDialogCancel>
-              <Button type="button" variant="outline" onClick={() => setFallbackModeloIaPendente(null)}>
-                Selecionar outro modelo
-              </Button>
-              <Button type="button" variant="outline" onClick={() => {
-                setFallbackModeloIaPendente(null);
-                navigate('/modelos-ia');
-              }}>
-                Abrir configurações
-              </Button>
-              {fallbackModeloIaPendente?.modeloRecomendado && (
-                <AlertDialogAction onClick={() => {
-                  const pendencia = fallbackModeloIaPendente;
-                  if (!pendencia?.modeloRecomendado) return;
-                  setFallbackModeloIaPendente(null);
-                  setModeloIaSessao(pendencia.modeloRecomendado);
-                  void consultarIa(pendencia.pergunta, pendencia.modeloRecomendado);
-                }}>
-                  Reenviar com o modelo recomendado
-                </AlertDialogAction>
-              )}
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>
+        <DialogosAssistenteIa dialogos={assistente.dialogos} onAbrirConfiguracoes={() => navigate('/modelos-ia')} />
 
         <AtualizarRepGdlDialog
           open={repIdParaAtualizarGdl !== null}

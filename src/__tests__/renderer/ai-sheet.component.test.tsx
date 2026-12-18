@@ -42,37 +42,37 @@ describe('AssistenteIaPanel — descrição de imagem', () => {
     expect(Element.prototype.scrollIntoView).not.toHaveBeenCalled()
   })
 
-  it('deve apresentar contexto exclusivo e iniciar a descrição da imagem selecionada', () => {
+  it('indica a figura sem ocultar o contexto nem o campo de pergunta', () => {
     const onDescreverImagens = vi.fn()
+    const onRemoverFigura = vi.fn()
 
     render(
       <AssistenteIaPanel
-        secaoTitulo="Imagem selecionada"
-        editorId=""
+        secaoTitulo="Documento completo"
+        editorId="laudo-single-editor"
         messages={[]}
         onSendMessage={vi.fn()}
         onApplyResponse={vi.fn()}
         onDescreverImagens={onDescreverImagens}
-        imagemSelecionada
-        contextoImagem
+        onRemoverFigura={onRemoverFigura}
+        rotuloFigura="Figura 3"
       />,
     )
 
-    expect(screen.getByText('Contexto atual: Imagem selecionada')).toBeInTheDocument()
-    const botao = screen.getByRole('button', { name: 'Descrever imagem selecionada' })
-    expect(botao).toBeEnabled()
-    fireEvent.click(botao)
+    expect(screen.getByRole('combobox', { name: 'Contexto atual da IA' })).toBeInTheDocument()
+    expect(screen.getByRole('textbox', { name: 'Pedido livre ao assistente IA' })).toBeEnabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Descrever' }))
     expect(onDescreverImagens).toHaveBeenCalledTimes(1)
-    expect(screen.queryByRole('textbox', { name: 'Pedido livre ao assistente IA' })).not.toBeInTheDocument()
-    expect(screen.getByText(/não será inserida automaticamente/i)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Remover indicação da Figura 3' }))
+    expect(onRemoverFigura).toHaveBeenCalledTimes(1)
     expect(document.querySelector('[data-slot="sheet-overlay"]')).not.toBeInTheDocument()
   })
 
   it('deve permitir copiar a descrição sem oferecer aplicação automática', () => {
     render(
       <AssistenteIaPanel
-        secaoTitulo="Imagem selecionada"
-        editorId=""
+        secaoTitulo="Documento completo"
+        editorId="laudo-single-editor"
         messages={[{
           id: 'mensagem-descricao-1',
           role: 'assistant',
@@ -82,14 +82,13 @@ describe('AssistenteIaPanel — descrição de imagem', () => {
         }]}
         onSendMessage={vi.fn()}
         onApplyResponse={vi.fn()}
-        imagemSelecionada
-        contextoImagem
+        rotuloFigura="Figura 3"
       />,
     )
 
     expect(screen.getByText('Observa-se um objeto metálico sobre superfície clara.')).toBeInTheDocument()
     expect(screen.getByTitle('Copiar resposta')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Descrever novamente' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Descrever' })).toBeInTheDocument()
     expect(screen.queryByText('Inserir no cursor')).not.toBeInTheDocument()
     expect(screen.queryByText('Revisar substituição')).not.toBeInTheDocument()
   })

@@ -11,7 +11,44 @@ Situação em 18/12/2026, na branch `feature/assistente-ia-painel`. A seção 2 
 | Etapa | Situação |
 | --- | --- |
 | 0 | Implementada no commit `ee519902`. **Aceite incompleto.** |
-| 1 a 6 | Não iniciadas. |
+| 1 | Implementada. Aceite conferido com IA simulada. |
+| 2 a 6 | Não iniciadas. |
+
+### Etapa 1
+
+**Implementado**
+
+- `AdaptadorEditorLaudo`, com as implementações de documento único e por seções, e identidade de reserva da seção.
+- Controlador de sessão extraído de `LaudosPage.tsx` para `renderer/features/ia/`.
+- Correção dos defeitos da seção 2.3 marcados para a etapa. Na resposta de pergunta, a posição de inserção é capturada no clique.
+- Um texto selecionado prevalece sobre o contexto escolhido no seletor.
+- A figura clicada passa a ser uma indicação removível, sem ocultar o seletor nem o campo de pergunta.
+- A conversa passa a ser reiniciada ao trocar de laudo (seções 3.2 e 6). Antes, a de um laudo podia continuar visível em outro. O defeito não constava da seção 2.3.
+- Um editor ainda em montagem é tratado como não montado. Sem isso, inserir numa subseção, no modo por seções, derrubava a página.
+
+**Mudanças visíveis na interface**, que antecipam parte da seção 4.2 e da etapa 2
+
+- A figura clicada aparece acima das abas, como “Figura N · Descrever · ×”. Os botões “Descrever imagem selecionada” e “Descrever novamente” saíram.
+- O seletor de contexto e o campo de pergunta ficam sempre visíveis. Com figura indicada, o aviso de que a descrição não é inserida automaticamente permanece.
+
+**Mudança no contrato da janela destacada.** O estado envia `rotuloFigura` no lugar da imagem selecionada e há o comando `remover_figura`.
+
+**Verificado**
+
+- `type-check`, `lint`, `npm test` e o smoke E2E sem falhas.
+- Testes no repositório: `ia-adaptador-editor.test.ts` (contrato nos dois modos) e `ia-assistente-laudo.test.tsx` (posição de inserção, troca de laudo e resposta tardia).
+- No aplicativo, com a IA simulada no processo principal, nas quatro combinações de editor e painel: evidência da última seção, leitura sem pendência, inserção e reescrita com desfazer, seleção prevalecendo sobre o seletor, pergunta após clicar na figura e saída sem editar. O roteiro foi temporário e não está no repositório.
+
+**Não conferido**
+
+- Provedor real, aba **Escrever**, descrição de figura, cancelamento, reenvio, reencaixe da janela e troca de visualização com o assistente em uso.
+- Os defeitos da seção 2.3 foram confirmados somente por leitura do código: não foram reproduzidos no aplicativo antes da correção.
+- Itens da validação comum: corretor com suas sugestões, dicionário, precedência do menu com a IA indisponível e comparação de desempenho, cuja referência da etapa 0 ainda não existe.
+
+**Limites conhecidos**
+
+- Seção sem `id` é identificada também pelo título. Se ele mudar, a conversa informa que a seção não está disponível.
+- O diálogo de aplicação fala em substituir a seção mesmo quando o alvo é uma seleção, caso agora mais comum. A correção está prevista na etapa 3 (seção 2.5).
 
 ### Etapa 0
 

@@ -51,8 +51,7 @@ describe('PainelIaWindow', () => {
       carregando: false,
       erro: null,
       editorDisponivel: true,
-      imagemSelecionada: false,
-      contextoImagem: false,
+      rotuloFigura: null,
           modoAplicacao: 'substituir',
           progresso: null,
           planoPendente: null,
@@ -119,9 +118,9 @@ describe('PainelIaWindow', () => {
     act(() => receberEstado?.({
       tipo: 'delta',
       revisao: 4,
-      alteracoes: { imagemSelecionada: true },
+      alteracoes: { rotuloFigura: 'Figura 3' },
     }));
-    fireEvent.click(screen.getByRole('button', { name: 'Descrever novamente' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Descrever' }));
     expect(painelEnviarComando).toHaveBeenCalledWith({ tipo: 'descrever_imagem' });
 
     act(() => receberEstado?.({
@@ -155,8 +154,7 @@ describe('PainelIaWindow', () => {
       carregando: false,
       erro: null,
       editorDisponivel: true,
-      imagemSelecionada: false,
-      contextoImagem: false,
+      rotuloFigura: null,
           modoAplicacao: 'substituir',
           progresso: null,
           planoPendente: null,
@@ -196,8 +194,7 @@ describe('PainelIaWindow', () => {
       carregando: false,
       erro: null,
       editorDisponivel: true,
-      imagemSelecionada: false,
-      contextoImagem: false,
+      rotuloFigura: null,
       modoAplicacao: 'inserir',
       progresso: null,
       planoPendente: null,

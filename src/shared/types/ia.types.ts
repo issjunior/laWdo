@@ -453,8 +453,8 @@ export interface EstadoPainelIa {
   erro: string | null;
   avisoLimite?: { mensagem: string; tentarNovamenteEm?: number } | null;
   editorDisponivel: boolean;
-  imagemSelecionada: boolean;
-  contextoImagem: boolean;
+  /** Figura indicada no editor; ausente quando não há indicação. */
+  rotuloFigura?: string | null;
   modoAplicacao: 'inserir' | 'substituir';
   progresso: ProgressoIa | null;
   progressoConsulta?: ProgressoConsultaIa | null;
@@ -489,8 +489,7 @@ const CAMPOS_ESTADO_PAINEL_IA: Array<keyof CamposEstadoPainelIa> = [
   'erro',
   'avisoLimite',
   'editorDisponivel',
-  'imagemSelecionada',
-  'contextoImagem',
+  'rotuloFigura',
   'modoAplicacao',
   'progresso',
   'progressoConsulta',
@@ -539,9 +538,8 @@ function campoEstadoPainelIaValido(campo: keyof CamposEstadoPainelIa, valor: unk
         || Number.isFinite((valor as { tentarNovamenteEm?: unknown }).tentarNovamenteEm))
     );
     case 'carregando':
-    case 'editorDisponivel':
-    case 'imagemSelecionada':
-    case 'contextoImagem': return typeof valor === 'boolean';
+    case 'editorDisponivel': return typeof valor === 'boolean';
+    case 'rotuloFigura': return valor === undefined || valor === null || typeof valor === 'string';
     case 'estadoOperacao': return valor === undefined || ['ocioso', 'preparando', 'analisando', 'consolidando', 'verificando', 'concluido', 'insuficiente', 'conflitante', 'cancelado', 'erro'].includes(String(valor));
     case 'erro': return valor === null || typeof valor === 'string';
     case 'modoAplicacao': return valor === 'inserir' || valor === 'substituir';
@@ -621,6 +619,7 @@ export type ComandoPainelIa =
   | { tipo: 'confirmar_execucao' }
   | { tipo: 'cancelar_confirmacao' }
   | { tipo: 'descrever_imagem' }
+  | { tipo: 'remover_figura' }
   | { tipo: 'solicitar_ressincronizacao' }
   | { tipo: 'selecionar_escopo'; indice: number }
   | { tipo: 'selecionar_modelo'; modelo: string };
@@ -644,6 +643,7 @@ export function comandoPainelIaValido(valor: unknown): valor is ComandoPainelIa 
     || comando.tipo === 'confirmar_execucao'
     || comando.tipo === 'cancelar_confirmacao'
     || comando.tipo === 'descrever_imagem'
+    || comando.tipo === 'remover_figura'
     || comando.tipo === 'solicitar_ressincronizacao') return true;
   if (comando.tipo === 'selecionar_escopo') return Number.isInteger(comando.indice);
   return comando.tipo === 'selecionar_modelo' && typeof comando.modelo === 'string' && Boolean(comando.modelo.trim()) && comando.modelo.length <= 200;

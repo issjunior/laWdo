@@ -65,8 +65,8 @@ export default function PainelIaWindow() {
         error={estado.erro}
         avisoLimite={estado.avisoLimite}
         modoAplicacao={estado.modoAplicacao}
-        imagemSelecionada={estado.imagemSelecionada}
-        contextoImagem={estado.contextoImagem}
+        rotuloFigura={estado.rotuloFigura}
+        onRemoverFigura={() => window.ipcAPI.ia.painelEnviarComando({ tipo: 'remover_figura' })}
         opcoesEscopo={estado.escopos}
         escopoSelecionado={estado.escopoSelecionado}
         modeloSelecionado={estado.modeloSelecionado}

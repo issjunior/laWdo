@@ -2,18 +2,20 @@ import type { BlocoContextoIa } from '@shared/types/ia.types'
 
 export function criarChaveMemoriaConsultaIa(
   escopo: 'secao' | 'laudo_completo',
-  indice: number,
+  secao: number | string,
   fingerprint: string,
   protegido = false,
 ): string {
   // Respostas obtidas com conteúdo integral não viram memória de uma consulta protegida.
-  return `${escopo}:${indice}:${fingerprint}${protegido ? ':protegido' : ''}`
+  return `${escopo}:${secao}:${fingerprint}${protegido ? ':protegido' : ''}`
 }
 
 const TIPOS_BLOCO: Record<string, BlocoContextoIa['tipo']> = {
   H1: 'titulo', H2: 'titulo', H3: 'titulo', H4: 'titulo', H5: 'titulo', H6: 'titulo',
   P: 'paragrafo', LI: 'lista', TABLE: 'tabela', FIGURE: 'figura', FIGCAPTION: 'legenda',
 }
+
+export const SELETOR_BLOCOS_CONTEXTO_IA = 'h1,h2,h3,h4,h5,h6,p,li,table,figure,figcaption,[data-bloco-pericial]'
 
 function textoElemento(elemento: Element): string {
   return (elemento.textContent || '').replace(/\s+/g, ' ').trim()
@@ -28,8 +30,7 @@ export function serializarBlocosContextoIa(
 ): BlocoContextoIa[] {
   const documento = new DOMParser().parseFromString(html, 'text/html')
   documento.querySelectorAll('script, style, [data-mce-bogus]').forEach(elemento => elemento.remove())
-  const seletor = 'h1,h2,h3,h4,h5,h6,p,li,table,figure,figcaption,[data-bloco-pericial]'
-  const elementos = [...documento.body.querySelectorAll(seletor)]
+  const elementos = [...documento.body.querySelectorAll(SELETOR_BLOCOS_CONTEXTO_IA)]
   const blocos: BlocoContextoIa[] = []
   let tituloAtual = secaoTitulo
 

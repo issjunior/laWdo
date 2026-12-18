@@ -29,7 +29,7 @@ export interface ChatMessage {
   timestamp: number;
   aplicacao?: 'inserir' | 'substituir';
   acao?: AcaoPainelIa;
-  alvo?: { id: string; indice: number; conteudo: string; tipo: 'selecao' | 'secao' | 'laudo_completo' | 'cursor' };
+  alvo?: { id: string; conteudo: string; tipo: 'selecao' | 'secao' | 'laudo_completo' | 'cursor' };
   conteudoProposto?: string;
   proposalId?: string;
   permiteAplicacao?: boolean;
@@ -87,8 +87,9 @@ interface AssistenteIaPanelProps {
   retomada?: RetomadaIa | null;
   onDescreverImagens?: () => void;
   onReenviarMensagem?: (mensagemId: string) => void;
-  imagemSelecionada?: boolean;
-  contextoImagem?: boolean;
+  /** Figura indicada no editor, como "Figura 3". Não substitui o contexto das perguntas. */
+  rotuloFigura?: string | null;
+  onRemoverFigura?: () => void;
   onNavegarEvidencia?: (evidencia: BlocoContextoIa) => void;
   opcoesModelo?: Array<{ id: string; rotulo: string; perfil?: 'rapido' | 'equilibrado' | 'maior_precisao' }>;
   modeloSelecionado?: string;
@@ -140,8 +141,8 @@ export const AssistenteIaPanel: React.FC<AssistenteIaPanelProps> = ({
   retomada = null,
   onDescreverImagens,
   onReenviarMensagem,
-  imagemSelecionada = false,
-  contextoImagem = false,
+  rotuloFigura = null,
+  onRemoverFigura,
   onNavegarEvidencia,
   opcoesModelo = [],
   modeloSelecionado,
@@ -288,29 +289,25 @@ export const AssistenteIaPanel: React.FC<AssistenteIaPanelProps> = ({
               <span className="w-1.5 h-1.5 rounded-full bg-primary/70 animate-pulse"></span>
               <span className="truncate">Modelo Ativo: {modelName}</span>
             </p>
-            {contextoImagem ? (
-              <p className="text-xs text-muted-foreground truncate">Contexto atual: Imagem selecionada</p>
-            ) : (
-              <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
-                <span className="w-24 shrink-0 whitespace-nowrap">Contexto atual:</span>
-                <Select
-                  value={escopoSelecionado === null ? undefined : String(escopoSelecionado)}
-                  onValueChange={valor => onSelecionarEscopo?.(Number(valor))}
-                  disabled={loading || !onSelecionarEscopo}
-                >
-                  <SelectTrigger className="h-7 min-w-0 flex-1 border bg-background px-2 text-left text-xs shadow-sm focus:ring-1 [&>span]:text-left" aria-label="Contexto atual da IA">
-                    <SelectValue placeholder={secaoTitulo || 'Escolha uma seção'} />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {opcoesEscopo.map(opcao => (
-                      <SelectItem key={opcao.id} value={String(opcao.id)} className="text-xs">
-                        {opcao.titulo}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            )}
+            <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
+              <span className="w-24 shrink-0 whitespace-nowrap">Contexto atual:</span>
+              <Select
+                value={escopoSelecionado === null ? undefined : String(escopoSelecionado)}
+                onValueChange={valor => onSelecionarEscopo?.(Number(valor))}
+                disabled={loading || !onSelecionarEscopo}
+              >
+                <SelectTrigger className="h-7 min-w-0 flex-1 border bg-background px-2 text-left text-xs shadow-sm focus:ring-1 [&>span]:text-left" aria-label="Contexto atual da IA">
+                  <SelectValue placeholder={secaoTitulo || 'Escolha uma seção'} />
+                </SelectTrigger>
+                <SelectContent>
+                  {opcoesEscopo.map(opcao => (
+                    <SelectItem key={opcao.id} value={String(opcao.id)} className="text-xs">
+                      {opcao.titulo}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
             {opcoesModelo.length > 0 && (
               <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
                 <span className="w-24 shrink-0 whitespace-nowrap">Modelo:</span>
@@ -344,7 +341,7 @@ export const AssistenteIaPanel: React.FC<AssistenteIaPanelProps> = ({
           className="min-h-0 flex-1 overflow-y-auto px-4 py-4"
         >
           <div className="space-y-4">
-            {(editorId || imagemSelecionada) && messages.length === 0 && !loading && (
+            {(editorId || rotuloFigura) && messages.length === 0 && !loading && (
               <div className="space-y-5 py-4">
                 <div className="text-center text-muted-foreground text-sm">
                   <p>Escolha uma ação ou descreva o que deseja inserir.</p>
@@ -360,12 +357,7 @@ export const AssistenteIaPanel: React.FC<AssistenteIaPanelProps> = ({
                       </div>
                     </div>
                   )}
-                  <div>
-                    <p className="mb-2 text-xs font-medium text-muted-foreground">Imagem</p>
-                    <div className="flex justify-end">
-                      <Button type="button" size="sm" disabled={controlesBloqueados || !imagemSelecionada} onClick={onDescreverImagens}>{imagemSelecionada ? 'Descrever imagem selecionada' : 'Selecione uma imagem no laudo'}</Button>
-                    </div>
-                  </div>
+                  {!rotuloFigura && <p className="text-xs text-muted-foreground">Para descrever uma imagem, clique nela no laudo.</p>}
                   {editorId && (
                     <div>
                       <p className="mb-2 text-xs font-medium text-muted-foreground">Transformar</p>
@@ -377,14 +369,6 @@ export const AssistenteIaPanel: React.FC<AssistenteIaPanelProps> = ({
                     </div>
                   )}
                 </div>
-              </div>
-            )}
-
-            {imagemSelecionada && messages.length > 0 && !loading && (
-              <div className="flex justify-end">
-                <Button type="button" size="sm" onClick={onDescreverImagens}>
-                  Descrever novamente
-                </Button>
               </div>
             )}
 
@@ -597,62 +581,70 @@ export const AssistenteIaPanel: React.FC<AssistenteIaPanelProps> = ({
 
         {/* Input de pergunta */}
         <div className="border-t px-4 py-3 shrink-0 bg-background">
-          {imagemSelecionada ? (
-            <p className="text-xs text-muted-foreground">
-              A descrição não será inserida automaticamente. Use o botão de copiar e cole o texto onde desejar.
-            </p>
-          ) : (
-            <div className="space-y-2">
-              <Tabs value={modoInteracao} onValueChange={valor => setModoInteracao(valor as ModoInteracaoIa)}>
-                <TabsList className="grid w-full grid-cols-3" aria-label="Modo do assistente">
-                  <TabsTrigger value="perguntar" onClick={() => setModoInteracao('perguntar')}>Perguntar</TabsTrigger>
-                  <TabsTrigger value="escrever" onClick={() => setModoInteracao('escrever')}>Escrever</TabsTrigger>
-                  <TabsTrigger value="reescrever" onClick={() => setModoInteracao('reescrever')}>Reescrever</TabsTrigger>
-                </TabsList>
-              </Tabs>
-              {modoInteracao !== 'perguntar' && <Select value={tamanhoResposta} onValueChange={(valor: 'automatico' | 'curta' | 'media' | 'longa') => setTamanhoResposta(valor)} disabled={controlesBloqueados}>
-                <SelectTrigger className="h-8 text-xs" aria-label="Tamanho da resposta"><SelectValue placeholder="Tamanho da resposta" /></SelectTrigger>
-                <SelectContent><SelectItem value="automatico">Tamanho automático</SelectItem><SelectItem value="curta">Curta</SelectItem><SelectItem value="media">Média</SelectItem><SelectItem value="longa">Longa</SelectItem></SelectContent>
-              </Select>}
-              <div className="flex gap-2">
-                <Textarea
-                  ref={textareaRef}
-                  value={input}
-                  onChange={(e) => setInput(e.target.value)}
-                  onKeyDown={handleKeyDown}
-                  placeholder={modoInteracao === 'perguntar' ? 'Pergunte sobre o escopo selecionado... (Shift+Enter para nova linha)' : modoInteracao === 'escrever' ? 'Descreva o texto que deseja inserir... (Shift+Enter para nova linha)' : 'Descreva como o escopo selecionado deve ser reescrito... (Shift+Enter para nova linha)'}
-                  className="min-h-[60px] resize-none text-sm"
-                  disabled={!editorId || controlesBloqueados}
-                  aria-label="Pedido livre ao assistente IA"
-                />
-                <div className="flex w-10 shrink-0 flex-col gap-2">
-                  {messages.length > 0 && onLimparConversa && (
-                    <Button
-                      type="button"
-                      size="icon"
-                      variant="outline"
-                      className="min-h-0 flex-1"
-                      onClick={onLimparConversa}
-                      disabled={loading}
-                      aria-label="Limpar conversa"
-                      title="Limpar conversa"
-                    >
-                      <Trash2 size={16} />
-                    </Button>
-                  )}
-                  <Button
-                    size="icon"
-                    onClick={handleSend}
-                    disabled={!editorId || !input.trim() || controlesBloqueados}
-                    className="min-h-0 flex-1"
-                    aria-label="Enviar pedido livre"
-                  >
-                    <Send size={16} />
-                  </Button>
-                </div>
-              </div>
+          {rotuloFigura && (
+            <div className="mb-2 flex min-w-0 items-center gap-2 rounded-md border bg-muted/40 py-1 pl-3 pr-1 text-xs">
+              <span className="min-w-0 flex-1 truncate font-medium">{rotuloFigura}</span>
+              <Button type="button" variant="outline" size="sm" className="h-7 text-xs" disabled={controlesBloqueados} onClick={onDescreverImagens}>Descrever</Button>
+              <Button type="button" variant="ghost" size="icon" className="size-7" onClick={onRemoverFigura} aria-label={`Remover indicação da ${rotuloFigura}`}>
+                <X className="size-3.5" />
+              </Button>
             </div>
           )}
+          {rotuloFigura && (
+            <p className="mb-2 text-xs text-muted-foreground">
+              A descrição não será inserida automaticamente. Use o botão de copiar e cole o texto onde desejar.
+            </p>
+          )}
+          <div className="space-y-2">
+            <Tabs value={modoInteracao} onValueChange={valor => setModoInteracao(valor as ModoInteracaoIa)}>
+              <TabsList className="grid w-full grid-cols-3" aria-label="Modo do assistente">
+                <TabsTrigger value="perguntar" onClick={() => setModoInteracao('perguntar')}>Perguntar</TabsTrigger>
+                <TabsTrigger value="escrever" onClick={() => setModoInteracao('escrever')}>Escrever</TabsTrigger>
+                <TabsTrigger value="reescrever" onClick={() => setModoInteracao('reescrever')}>Reescrever</TabsTrigger>
+              </TabsList>
+            </Tabs>
+            {modoInteracao !== 'perguntar' && <Select value={tamanhoResposta} onValueChange={(valor: 'automatico' | 'curta' | 'media' | 'longa') => setTamanhoResposta(valor)} disabled={controlesBloqueados}>
+              <SelectTrigger className="h-8 text-xs" aria-label="Tamanho da resposta"><SelectValue placeholder="Tamanho da resposta" /></SelectTrigger>
+              <SelectContent><SelectItem value="automatico">Tamanho automático</SelectItem><SelectItem value="curta">Curta</SelectItem><SelectItem value="media">Média</SelectItem><SelectItem value="longa">Longa</SelectItem></SelectContent>
+            </Select>}
+            <div className="flex gap-2">
+              <Textarea
+                ref={textareaRef}
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                onKeyDown={handleKeyDown}
+                placeholder={modoInteracao === 'perguntar' ? 'Pergunte sobre o escopo selecionado... (Shift+Enter para nova linha)' : modoInteracao === 'escrever' ? 'Descreva o texto que deseja inserir... (Shift+Enter para nova linha)' : 'Descreva como o escopo selecionado deve ser reescrito... (Shift+Enter para nova linha)'}
+                className="min-h-[60px] resize-none text-sm"
+                disabled={!editorId || controlesBloqueados}
+                aria-label="Pedido livre ao assistente IA"
+              />
+              <div className="flex w-10 shrink-0 flex-col gap-2">
+                {messages.length > 0 && onLimparConversa && (
+                  <Button
+                    type="button"
+                    size="icon"
+                    variant="outline"
+                    className="min-h-0 flex-1"
+                    onClick={onLimparConversa}
+                    disabled={loading}
+                    aria-label="Limpar conversa"
+                    title="Limpar conversa"
+                  >
+                    <Trash2 size={16} />
+                  </Button>
+                )}
+                <Button
+                  size="icon"
+                  onClick={handleSend}
+                  disabled={!editorId || !input.trim() || controlesBloqueados}
+                  className="min-h-0 flex-1"
+                  aria-label="Enviar pedido livre"
+                >
+                  <Send size={16} />
+                </Button>
+              </div>
+            </div>
+          </div>
           <p className="text-[10px] text-muted-foreground mt-1.5">
             A IA pode cometer erros. Sempre revise antes de aplicar ao laudo.
           </p>
