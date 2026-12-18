@@ -4,6 +4,43 @@ O perito poderá gerar legendas e descrições de figuras, fazer perguntas sobre
 
 Este documento orienta a implementação futura. A análise do código tomou como base a revisão `f76ef2dd`, por leitura estática: os defeitos da seção 2 ainda precisam ser reproduzidos no aplicativo. As informações sobre provedores foram consultadas em 18/12/2026 e devem ser conferidas novamente no início da etapa 0. Nenhum ensaio com provedores ou dados periciais fundamenta estimativas de qualidade ou desempenho.
 
+## Progresso
+
+Situação em 18/12/2026, na branch `feature/assistente-ia-painel`. A seção 2 continua descrevendo a revisão `f76ef2dd`, anterior à implementação.
+
+| Etapa | Situação |
+| --- | --- |
+| 0 | Implementada no commit `ee519902`. **Aceite incompleto.** |
+| 1 a 6 | Não iniciadas. |
+
+### Etapa 0
+
+**Implementado**
+
+- Catálogo atualizado. Preferência com modelo removido passa a usar o substituto do mesmo provedor.
+- Temperatura enviada somente aos modelos da Groq. Nos demais, o controle fica oculto.
+- Canais de IA exigem sessão. Os três canais antigos foram removidos.
+- No modo protegido, o processo principal mascara o que é enviado, os campos não são preenchidos e as imagens ficam bloqueadas. Se a proteção não puder ser aplicada, o envio é interrompido.
+- O cancelamento encerra todas as chamadas paralelas da operação.
+- Modelos de IA traz o aviso da seção 2.2.
+
+**Decisão posterior ao plano.** Uma preferência de privacidade salva e ilegível bloqueia os envios até ser salva de novo. Sem preferência salva, vale o conteúdo integral, como antes.
+
+**Verificado.** `type-check`, `lint` e `npm test` sem falhas, com provedor simulado.
+
+**Falta para o aceite**
+
+- Testar cada modelo com chave real, usando texto e imagens fictícios. Conferir o teste de conexão com `max_tokens: 1`, o limite por minuto da cota gratuita da Groq em consultas grandes, se o Qwen devolve o raciocínio junto da resposta e como o endpoint compatível do Gemini trata a temperatura.
+- Depois desse teste, fixar no catálogo os limites de imagem e contexto, hoje provisórios.
+- Registrar a referência de desempenho.
+- Conferir no aplicativo as quatro combinações de editor e painel.
+
+**Limites conhecidos**
+
+- O mascaramento reconhece padrões: nomes digitados no texto e números colados à unidade, como `10cm`, não são ocultados.
+- Somente a descrição de imagem é conferida contra o laudo. Consulta e reescrita não informam o laudo ao processo principal, e o aplicativo não tem posse de laudo por usuário. O item "acesso a outro laudo" do aceite está atendido apenas para imagens.
+- A escolha entre contexto protegido e integral é testada na função `prepararHtmlContextoIa`, não na tela de Laudos.
+
 ## 1. Experiência acordada
 
 As mesmas regras valem para **documento único** e **por seções**, com o **painel integrado** ou a **janela destacada**. Alternar a visualização mantém a conversa e o contexto escolhido. A seleção de texto, a figura escolhida e o contexto das perguntas são independentes entre si.
