@@ -13,7 +13,7 @@ Situação em 19/12/2026, na branch `feature/assistente-ia-painel`. A seção 2 
 | 0 | Implementada no commit `ee519902`. **Aceite incompleto.** |
 | 1 | Implementada no commit `cefe5f6f`. Aceite conferido com IA simulada. |
 | 2 | Implementada no commit `1f8e5f26`. Aceite conferido com IA simulada. |
-| 3 | Implementada. Aceite conferido com IA simulada. |
+| 3 | Implementada no commit `aaeeee36`. Aceite conferido com IA simulada. |
 | 4 a 6 | Não iniciadas. A próxima é a etapa 4, perguntas em texto. |
 
 Antes do PR para a `main`, falta a auditoria `/spec` das specs afetadas pelas etapas já implementadas.
