@@ -4,6 +4,8 @@ const configuracaoObterMock = vi.fn()
 const configuracaoSalvarMock = vi.fn()
 const obterImagemLaudoPorIdMock = vi.fn()
 const obterMiniaturasImagensLaudoMock = vi.fn()
+const listarIdsImagensVinculadasLaudoMock = vi.fn()
+const cancelarProcessamentoImagensMock = vi.fn()
 const fetchMock = vi.fn()
 const logInfoMock = vi.fn()
 const logWarnMock = vi.fn()
@@ -23,6 +25,12 @@ vi.mock('../../main/services/configuracao.service.js', () => ({
 vi.mock('../../main/services/imagem-laudo.service.js', () => ({
   obterImagemLaudoPorId: (...args: unknown[]) => obterImagemLaudoPorIdMock(...args),
   obterMiniaturasImagensLaudo: (...args: unknown[]) => obterMiniaturasImagensLaudoMock(...args),
+  listarIdsImagensVinculadasLaudo: (...args: unknown[]) => listarIdsImagensVinculadasLaudoMock(...args),
+}))
+
+vi.mock('../../main/services/processador-imagens.service.js', () => ({
+  comContextoImagens: (_identificador: string, operacao: () => unknown) => operacao(),
+  cancelarProcessamentoImagens: (...args: unknown[]) => cancelarProcessamentoImagensMock(...args),
 }))
 
 vi.mock('../../main/utils/logger.js', () => ({
@@ -1364,5 +1372,163 @@ describe('ia-execucao.service — proteção, modelos e cancelamento', () => {
       expect(corpo.model).toBe(novo)
       expect('temperature' in corpo).toBe(usaTemperatura)
     }
+  })
+})
+
+describe('ia-execucao.service — consulta com figuras', () => {
+  let privacidade: boolean[]
+  let provedor: 'groq' | 'gemini'
+  let modeloGroq: string
+
+  const miniatura = 'data:image/jpeg;base64,bWluaWF0dXJh'
+  const blocoFigura = {
+    id: 'figura-1', tipo: 'figura' as const, ordem: 1, secaoId: 'secao-1', secaoTitulo: 'Exames', titulo: 'Figura 1',
+    ancora: 'oc-1', texto: 'Vista frontal', imagemId: 'img-1',
+  }
+  const comFiguras = {
+    ...solicitacaoConsulta,
+    blocos: [...solicitacaoConsulta.blocos, blocoFigura],
+    figuras: { laudoId: 'laudo-1', itens: [{ blocoId: 'figura-1', imagemId: 'img-1' }] },
+  }
+  const semFiguras = { ...comFiguras, blocos: solicitacaoConsulta.blocos, figuras: { laudoId: 'laudo-1', itens: [] } }
+
+  const responder = (...evidencias: string[]) => new Response(JSON.stringify({
+    choices: [{ message: { content: JSON.stringify({ estado: 'respondida', resposta: 'Há três armas.', evidencias }) } }],
+  }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+  const corpos = () => fetchMock.mock.calls.map(chamada => String((chamada[1] as RequestInit).body))
+  const lerCorpo = (corpo: string) => JSON.parse(corpo) as {
+    messages: Array<{ role: string; content: string | Array<{ type: string; text?: string; image_url?: { url: string } }> }>
+  }
+
+  beforeEach(() => {
+    privacidade = [true]
+    provedor = 'gemini'
+    modeloGroq = 'qwen/qwen3.8-27b'
+    for (const mock of [configuracaoObterMock, fetchMock, obterMiniaturasImagensLaudoMock, listarIdsImagensVinculadasLaudoMock, cancelarProcessamentoImagensMock]) {
+      mock.mockReset()
+    }
+    listarIdsImagensVinculadasLaudoMock.mockImplementation(async (_laudo: string, ids: string[]) => new Set(ids))
+    obterMiniaturasImagensLaudoMock.mockResolvedValue([{ id: 'img-1', thumbnailDataUri: miniatura }])
+    fetchMock.mockImplementation(async () => responder())
+    configuracaoObterMock.mockImplementation(async (chave: string) => {
+      // Cada leitura consome um estado: a preferência pode mudar durante a operação.
+      if (chave === 'privacidade_ia') {
+        const integral = privacidade.length > 1 ? privacidade.shift() : privacidade[0]
+        return JSON.stringify({ versao: 1, enviarConteudoIntegral: integral })
+      }
+      const configuracoes: Record<string, string> = {
+        provedor_ia: provedor,
+        api_key_gemini: 'chave-teste',
+        api_key_groq: 'chave-teste',
+        modelo_gemini_padrao: 'gemini-3.5-flash-lite',
+        modelo_ia_padrao: modeloGroq,
+      }
+      return configuracoes[chave] ?? null
+    })
+  })
+
+  it('faz uma única chamada com o rótulo antes de cada imagem', async () => {
+    fetchMock.mockImplementation(async () => responder('figura-1'))
+
+    await expect(new IaExecucaoService().consultar(comFiguras)).resolves.toMatchObject({ evidencias: [{ blocoId: 'figura-1' }] })
+
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    const conteudo = lerCorpo(corpos()[0]).messages[1].content as Array<{ type: string; text?: string; image_url?: { url: string } }>
+    expect(conteudo.map(parte => parte.type)).toEqual(['text', 'text', 'image_url'])
+    expect(conteudo[1].text).toBe('Imagem de Figura 1 (id figura-1):')
+    expect(conteudo[2].image_url?.url).toBe(miniatura)
+  })
+
+  it('recusa figuras no modo protegido sem ler imagem nem chamar o provedor', async () => {
+    privacidade = [false]
+
+    await expect(new IaExecucaoService().consultar({ ...comFiguras, conteudoProtegido: true })).rejects.toThrow('IMAGEM_PROTEGIDA')
+
+    expect(listarIdsImagensVinculadasLaudoMock).not.toHaveBeenCalled()
+    expect(obterMiniaturasImagensLaudoMock).not.toHaveBeenCalled()
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('não envia nada quando o modo protegido é ligado durante a preparação das imagens', async () => {
+    privacidade = [true, false]
+
+    await expect(new IaExecucaoService().consultar(comFiguras)).rejects.toThrow('IMAGEM_PROTEGIDA')
+
+    expect(obterMiniaturasImagensLaudoMock).toHaveBeenCalled()
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('segue só com texto no modo protegido, sem bytes de imagem no corpo', async () => {
+    privacidade = [false]
+
+    await new IaExecucaoService().consultar({ ...semFiguras, conteudoProtegido: true })
+
+    expect(corpos()).toHaveLength(1)
+    expect(corpos()[0]).not.toContain('data:image')
+    expect(corpos()[0]).toContain('As imagens das figuras não foram enviadas')
+  })
+
+  it('recusa figuras em modelo sem visão antes de ler imagem', async () => {
+    provedor = 'groq'
+    modeloGroq = 'openai/gpt-oss-120b'
+
+    await expect(new IaExecucaoService().consultar(comFiguras)).rejects.toThrow('MODELO_INCOMPATIVEL')
+
+    expect(listarIdsImagensVinculadasLaudoMock).not.toHaveBeenCalled()
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['HTTP 413', () => new Response('', { status: 413 })],
+    ['HTTP 400 por tamanho', () => new Response('{"error":{"message":"Request payload size exceeds the limit"}}', { status: 400 })],
+  ])('não repete o mesmo corpo recusado com %s', async (_cenario, criarResposta) => {
+    fetchMock.mockImplementation(async () => criarResposta())
+
+    await expect(new IaExecucaoService().consultar(comFiguras)).rejects.toThrow('REQUISICAO_GRANDE')
+
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('não transmite corpo acima do teto do modelo', async () => {
+    obterMiniaturasImagensLaudoMock.mockResolvedValue([{ id: 'img-1', thumbnailDataUri: `data:image/jpeg;base64,${'a'.repeat(19 * 1024 * 1024)}` }])
+
+    await expect(new IaExecucaoService().consultar(comFiguras)).rejects.toThrow('REQUISICAO_GRANDE')
+
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  const contextoLongo = [0, 1].map(indice => ({
+    ...solicitacaoConsulta.blocos[0], id: `secao-1:${indice + 1}`, ordem: indice, texto: 'a'.repeat(40_000),
+  }))
+
+  it('recusa figuras quando o texto precisa ser dividido em partes', async () => {
+    await expect(new IaExecucaoService().consultar({ ...comFiguras, blocos: [...contextoLongo, blocoFigura] }))
+      .rejects.toThrow('FIGURAS_CONTEXTO_GRANDE')
+
+    expect(listarIdsImagensVinculadasLaudoMock).not.toHaveBeenCalled()
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('não anexa imagens aos lotes nem à consolidação', async () => {
+    await new IaExecucaoService().consultar({ ...semFiguras, blocos: contextoLongo })
+
+    expect(fetchMock.mock.calls.length).toBeGreaterThan(1)
+    for (const corpo of corpos()) {
+      expect(typeof lerCorpo(corpo).messages[1].content).toBe('string')
+      expect(corpo).toContain('As imagens das figuras não foram enviadas')
+    }
+  })
+
+  it('cancela a preparação das imagens sem chamar o provedor', async () => {
+    const servico = new IaExecucaoService()
+    obterMiniaturasImagensLaudoMock.mockImplementation(async () => {
+      servico.cancelar(comFiguras.operationId)
+      return [{ id: 'img-1', thumbnailDataUri: miniatura }]
+    })
+
+    await expect(servico.consultar(comFiguras)).rejects.toThrow('CANCELADO')
+
+    expect(cancelarProcessamentoImagensMock).toHaveBeenCalledWith(comFiguras.operationId)
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 })

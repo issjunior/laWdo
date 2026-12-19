@@ -340,7 +340,10 @@ describe('conversa do assistente de IA na transferência de um laudo', () => {
       [`<h2 data-secao-id="secao">Seção</h2><figure data-image-id="foto"><img src="data:image/png;base64,${bytes.toString('base64')}"></figure>`]);
     await gravar('Do pacote', {
       contexto: { chave: 'secao', rotulo: 'Seção' },
-      evidencias: [{ id: 'b1', tipo: 'paragrafo', ordem: 0, secaoId: 'secao', secaoTitulo: 'Seção', titulo: 'Seção', texto: 'Trecho', ancora: 'secao-1' }],
+      evidencias: [
+        { id: 'b1', tipo: 'paragrafo', ordem: 0, secaoId: 'secao', secaoTitulo: 'Seção', titulo: 'Seção', texto: 'Trecho', ancora: 'secao-1' },
+        { id: 'figura-1', tipo: 'figura', ordem: 1, secaoId: 'secao', secaoTitulo: 'Seção', titulo: 'Figura 1', texto: 'Sem legenda', ancora: 'oc-1', imagemId: 'foto' },
+      ],
       figura: { imagemId: 'foto', ocorrenciaId: null },
     });
     await servico.exportarBkpLaudo('laudo', arquivo, { incluirConversa: true });
@@ -357,7 +360,10 @@ describe('conversa do assistente de IA na transferência de um laudo', () => {
     expect(mensagens).toEqual([expect.objectContaining({
       content: 'Do pacote',
       contexto: { chave: secaoNova, rotulo: 'Seção' },
-      evidencias: [expect.objectContaining({ secaoId: secaoNova, ancora: `${secaoNova}-1` })],
+      evidencias: [
+        expect.objectContaining({ secaoId: secaoNova, ancora: `${secaoNova}-1` }),
+        expect.objectContaining({ secaoId: secaoNova, ancora: 'oc-1', imagemId: imagem.id }),
+      ],
       figura: { imagemId: imagem.id, ocorrenciaId: null },
     })]);
   });

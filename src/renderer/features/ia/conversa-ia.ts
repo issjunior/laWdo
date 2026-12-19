@@ -2,6 +2,7 @@
 import type { ChatMessage } from '@/components/ai/tipos-conversa';
 import { normalizarTituloSecao } from '@/lib/estrutura-laudo';
 import { ESCOPO_DOCUMENTO } from './adaptador-editor-laudo';
+import { assinaturaFigura } from './figuras-consulta';
 
 export const ROTULO_DOCUMENTO = 'Laudo inteiro';
 const LIMITE_MEMORIA = 3;
@@ -83,7 +84,9 @@ export function marcarValidadeMensagens(
     const indisponivel = Boolean(mensagem.contexto
       && mensagem.contexto.chave !== ESCOPO_DOCUMENTO && !chaves.has(mensagem.contexto.chave));
     const desatualizadas = (mensagem.evidencias ?? [])
-      .filter(evidencia => !textosDaSecao(evidencia.secaoId, Boolean(mensagem.protegido)).has(evidencia.texto))
+      .filter(evidencia => !textosDaSecao(evidencia.secaoId, Boolean(mensagem.protegido)).has(evidencia.imagemId
+        ? assinaturaFigura(evidencia.ancora, evidencia.imagemId, evidencia.texto)
+        : evidencia.texto))
       .map(evidencia => evidencia.id);
     if (indisponivel === Boolean(mensagem.contextoIndisponivel)
       && desatualizadas.join('\n') === (mensagem.evidenciasDesatualizadas ?? []).join('\n')) return mensagem;

@@ -4,6 +4,7 @@ import { configuracaoService } from '../../services/configuracao.service.js';
 import { safeStorageService } from '../../services/safe-storage.service.js';
 import { authSessaoService } from '../../services/auth-sessao.service.js';
 import { ErroExecucaoIa, iaExecucaoService } from '../../services/ia-execucao.service.js';
+import { ErroFigurasIlegiveis } from '../../services/ia-consulta-figuras.service.js';
 import { conversaIaService, ERRO_CONVERSA_ENCERRADA, ERRO_CONVERSA_GRANDE } from '../../services/conversa-ia.service.js';
 import { esquemaMensagensConversaIa } from '../../../shared/types/conversa-ia.types.js';
 import { carregarDimensoesJanela, observarDimensoesJanela } from '../../utils/dimensoes-janela.js';
@@ -364,6 +365,7 @@ export const registerIAHandlers = (opcoes: IaHandlerOptions): void => {
         success: false,
         error: mensagem,
         ...(error instanceof ErroExecucaoIa && error.limiteRequisicoes ? { limiteRequisicoes: error.limiteRequisicoes } : {}),
+        ...(error instanceof ErroFigurasIlegiveis ? { figurasIlegiveis: error.blocos } : {}),
       };
     }
   });

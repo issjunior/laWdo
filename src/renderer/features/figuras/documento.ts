@@ -13,7 +13,7 @@ import {
   normalizarAjusteVisualParFiguras,
   type AjusteVisualParFiguras,
 } from '@shared/figura/enquadramento';
-import { criarHtmlFigura } from '@shared/figura/html';
+import { criarHtmlFigura, PREFIXO_LEGENDA_FIGURA } from '@shared/figura/html';
 
 export function criarFiguraLaudoHtml(
   url: string,
@@ -29,8 +29,6 @@ export function criarFiguraLaudoHtml(
 export function criarFigurasLaudoHtml(imagens: Array<{ url: string; id: string; legenda: string; previa?: boolean }>): string {
   return imagens.map(imagem => criarFiguraLaudoHtml(imagem.url, imagem.id, imagem.legenda, { previa: imagem.previa, quebraFinal: true })).join('');
 }
-
-const PREFIXO_FIGURA = /^\s*Fig(?:ura|\.)\s*(?:\d+|XX)\s*:?\s*/i;
 
 function prepararIdentidadesFiguras(raiz: ParentNode): void {
   const identidades = new Set<string>();
@@ -491,7 +489,7 @@ export function corrigirMolduraVaziaLocalNecropsia(html: string): string {
 }
 
 export function extrairDescricaoFigura(texto: string): string {
-  return texto.replace(PREFIXO_FIGURA, '').trim();
+  return texto.replace(PREFIXO_LEGENDA_FIGURA, '').trim();
 }
 
 export function legendaFiguraAusente(figura: Element): boolean {
@@ -518,7 +516,7 @@ export function atualizarNumeroFigura(figura: Element, numero: number): boolean 
   if (!legenda?.textContent?.trim()) return false;
 
   const texto = legenda.textContent;
-  const prefixoAtual = texto.match(PREFIXO_FIGURA)?.[0] || '';
+  const prefixoAtual = texto.match(PREFIXO_LEGENDA_FIGURA)?.[0] || '';
   const descricao = extrairDescricaoFigura(texto);
   const prefixoNovo = `Figura ${String(numero).padStart(2, '0')}${descricao ? ': ' : ''}`;
   const textoNovo = `${prefixoNovo}${descricao}`;

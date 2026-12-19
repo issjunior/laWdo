@@ -4,18 +4,21 @@ import { Badge } from '@/components/ui/badge';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { tabelaMarkdownParaHtmlSeguro, tabelaMarkdownParaTexto } from '@/lib/ia-resposta-formatada';
 import { Bot, Loader2, ExternalLink, PanelRightOpen, Trash2, X } from 'lucide-react';
-import type { AcaoIa, BlocoContextoIa, ProgressoConsultaIa, ProgressoIa, RetomadaIa, SelecaoPainelIa } from '@shared/types/ia.types';
+import type { AcaoIa, BlocoContextoIa, FigurasPerguntaIa, ProgressoConsultaIa, ProgressoIa, RetomadaIa, SelecaoPainelIa } from '@shared/types/ia.types';
 import type { DestinoDescricaoIa } from '@shared/types/ia-figuras.types';
 import { BotaoConfigurarProxy } from '@/components/rede/BotaoConfigurarProxy';
 import { MENSAGEM_PROXY_AUTENTICACAO } from '@shared/types/rede.types';
 import type { OpcaoModeloIa } from '@shared/catalogos/modelos-ia.catalogo';
 import { CompositorIa } from './CompositorIa';
+import type { AcoesFigurasPergunta } from './FigurasPergunta';
 import { HistoricoIa } from './HistoricoIa';
 import type { AcoesMensagemIa } from './MensagemIa';
 import { sugerirPergunta } from './sugestoes-pergunta';
 import type { ChatMessage } from './tipos-conversa';
 
-interface AssistenteIaPanelProps {
+interface AssistenteIaPanelProps extends AcoesFigurasPergunta {
+  /** Figuras do contexto escolhido; `null` quando não há nenhuma. */
+  figurasPergunta?: FigurasPerguntaIa | null;
   secaoTitulo: string;
   editorId: string;
   messages: ChatMessage[];
@@ -49,7 +52,7 @@ interface AssistenteIaPanelProps {
   onDescreverImagens?: () => void;
   onInserirDescricao?: (mensagemId: string, destino: DestinoDescricaoIa, texto: string) => void;
   onLiberarInsercao?: (mensagemId: string) => void;
-  onReenviarMensagem?: (mensagemId: string) => void;
+  onReenviarMensagem?: (mensagemId: string, semIlegiveis?: boolean) => void;
   /** Figura indicada no editor, como "Figura 3". Não substitui o contexto das perguntas. */
   rotuloFigura?: string | null;
   onRemoverFigura?: () => void;
@@ -194,6 +197,9 @@ export const AssistenteIaPanel: React.FC<AssistenteIaPanelProps> = (props) => {
     rascunho = '',
     onRascunho,
     memoriaConsiderada = 0,
+    figurasPergunta = null,
+    onDefinirFiguras,
+    onDefinirQualidadeFiguras,
   } = props;
 
   // As ações das mensagens não mudam de identidade: elas leem as propriedades mais recentes.
@@ -207,7 +213,9 @@ export const AssistenteIaPanel: React.FC<AssistenteIaPanelProps> = (props) => {
   const acoes = useMemo<AcoesMensagemIa>(() => ({
     copiar: copiarResposta,
     aplicar: mensagem => propsRef.current.onApplyResponse(mensagem),
-    reenviar: podeReenviar ? mensagemId => propsRef.current.onReenviarMensagem?.(mensagemId) : undefined,
+    reenviar: podeReenviar
+      ? (...pedido: [mensagemId: string, semIlegiveis?: boolean]) => propsRef.current.onReenviarMensagem?.(...pedido)
+      : undefined,
     navegar: podeNavegar ? (evidencia: BlocoContextoIa) => propsRef.current.onNavegarEvidencia?.(evidencia) : undefined,
     perguntarLaudoInteiro: podeAmpliar ? pergunta => propsRef.current.onPerguntarDocumentoCompleto?.(pergunta) : undefined,
     inserirDescricao: podeInserir
@@ -314,6 +322,9 @@ export const AssistenteIaPanel: React.FC<AssistenteIaPanelProps> = (props) => {
         opcoesModelo={opcoesModelo}
         modeloSelecionado={modeloSelecionado}
         onSelecionarModelo={onSelecionarModelo}
+        figurasPergunta={figurasPergunta}
+        onDefinirFiguras={onDefinirFiguras}
+        onDefinirQualidadeFiguras={onDefinirQualidadeFiguras}
       />
     </div>
   );

@@ -18,6 +18,7 @@ const evidencia = z.object({
   titulo: z.string().max(20_000),
   texto: z.string().max(100_000),
   ancora: z.string().max(2000),
+  imagemId: identificador.optional(),
 }).strict();
 
 export const esquemaMensagemConversaIa = z.object({
@@ -39,6 +40,11 @@ export const esquemaMensagemConversaIa = z.object({
   permiteAplicacao: z.boolean().optional(),
   inseridaEm: z.enum(['cursor', 'abaixo']).optional(),
   figura: z.object({ imagemId: identificador, ocorrenciaId: z.string().max(200).nullable() }).strict().optional(),
+  figurasConsulta: z.object({
+    enviadas: z.array(z.number().int()).max(5000),
+    fora: z.array(z.number().int()).max(5000),
+    qualidade: z.enum(['original', 'alta', 'equilibrada', 'economica', 'muito_economica']).optional(),
+  }).strict().optional(),
 }).strict();
 
 export const esquemaMensagensConversaIa = z.array(esquemaMensagemConversaIa).max(2000);

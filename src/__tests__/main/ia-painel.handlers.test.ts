@@ -53,6 +53,10 @@ vi.mock('electron', () => {
   };
 });
 
+vi.mock('../../main/services/ia-consulta-figuras.service.js', () => ({
+  ErroFigurasIlegiveis: class ErroFigurasIlegiveis extends Error {},
+}));
+
 vi.mock('../../main/services/configuracao.service.js', () => ({
   configuracaoService: { obter: mocks.configuracaoObter, salvar: mocks.configuracaoSalvar },
 }));

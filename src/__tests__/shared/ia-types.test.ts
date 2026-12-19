@@ -10,6 +10,7 @@ import {
   perfilRespostaIaValido,
   qualidadeImagemIaValida,
   progressoConsultaIaValido,
+  solicitacaoConsultaIaValida,
   progressoIaValido,
   solicitacaoIaValida,
   type EstadoPainelIa,
@@ -143,5 +144,69 @@ describe('contratos compartilhados de IA', () => {
       revisao: 3,
       alteracoes: { carregando: true },
     }).requerRessincronizacao).toBe(true);
+  });
+});
+
+describe('contratos das figuras nas perguntas', () => {
+  const figuras = {
+    itens: [{ chave: 'oc-1', numero: 1, legenda: 'Vista', imagemId: 'img-1' }],
+    incluir: true,
+    incluidas: ['oc-1'],
+    limite: 3,
+    cabemTodas: true,
+    motivo: null,
+    qualidade: 'economica',
+    qualidadeSalva: 'original',
+    modeloCompativel: null,
+  };
+  const delta = (alteracoes: object) => atualizacaoPainelIaValida({ tipo: 'delta', revisao: 2, alteracoes });
+
+  it('leva as figuras e o resultado do envio à janela destacada', () => {
+    expect(delta({ figurasPergunta: figuras })).toBe(true);
+    expect(delta({ figurasPergunta: null })).toBe(true);
+    expect(delta({ figurasPergunta: { ...figuras, motivo: 'outro' } })).toBe(false);
+    expect(delta({ figurasPergunta: { ...figuras, itens: [{ chave: 'oc-1' }] } })).toBe(false);
+
+    const mensagem = {
+      id: 'm-1', role: 'assistant', content: 'Resposta', timestamp: 1,
+      figurasConsulta: { enviadas: [1], fora: [2], qualidade: 'economica' },
+      figurasIlegiveis: [3],
+      permiteReenvio: true,
+    };
+    const estado = {
+      revisao: 1, titulo: 'Laudo', carregando: false, erro: null, editorDisponivel: true, rotuloFigura: null,
+      modoAplicacao: 'inserir', progresso: null, planoPendente: null, retomada: null, mensagens: [mensagem], escopos: [],
+      figurasPergunta: figuras,
+    };
+    expect(estadoPainelIaValido(estado)).toBe(true);
+    expect(estadoPainelIaValido({ ...estado, mensagens: [{ ...mensagem, figurasConsulta: { enviadas: ['1'], fora: [] } }] })).toBe(false);
+  });
+
+  it('valida os comandos de figuras', () => {
+    expect(comandoPainelIaValido({ tipo: 'definir_figuras', incluir: true, chaves: ['oc-1'] })).toBe(true);
+    expect(comandoPainelIaValido({ tipo: 'definir_figuras', incluir: false })).toBe(true);
+    expect(comandoPainelIaValido({ tipo: 'definir_figuras', incluir: true, chaves: [1] })).toBe(false);
+    expect(comandoPainelIaValido({ tipo: 'definir_qualidade_figuras', manterOriginal: true })).toBe(true);
+    expect(comandoPainelIaValido({ tipo: 'definir_qualidade_figuras' })).toBe(false);
+    expect(comandoPainelIaValido({ tipo: 'reenviar_mensagem', mensagemId: 'm-1', semIlegiveis: true })).toBe(true);
+    expect(comandoPainelIaValido({ tipo: 'reenviar_mensagem', mensagemId: 'm-1', semIlegiveis: 'sim' })).toBe(false);
+  });
+
+  it('só aceita figura que corresponda a um bloco da própria pergunta', () => {
+    const bloco = {
+      id: 'figura-1', tipo: 'figura', ordem: 0, secaoId: 'secao-0', secaoTitulo: 'Exames', titulo: 'Figura 1',
+      texto: 'Vista', ancora: 'oc-1', imagemId: 'img-1',
+    };
+    const item = { blocoId: 'figura-1', imagemId: 'img-1' };
+    const pedido = (itens: unknown[]) => ({
+      operationId: 'c-1', pergunta: 'O que aparece?', escopo: 'secao', fingerprint: 'a'.repeat(64), memoria: [],
+      blocos: [bloco], figuras: { laudoId: 'laudo-1', itens },
+    });
+
+    expect(solicitacaoConsultaIaValida(pedido([item]))).toBe(true);
+    expect(solicitacaoConsultaIaValida(pedido([]))).toBe(true);
+    expect(solicitacaoConsultaIaValida(pedido([{ ...item, imagemId: 'img-de-outro-bloco' }]))).toBe(false);
+    expect(solicitacaoConsultaIaValida(pedido([{ ...item, blocoId: 'ausente' }]))).toBe(false);
+    expect(solicitacaoConsultaIaValida(pedido([item, item]))).toBe(false);
   });
 });

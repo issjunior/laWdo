@@ -145,6 +145,18 @@ export async function listarResumosImagensLaudo(laudoIdEntrada: string): Promise
   return registros.map(criarResumoImagem)
 }
 
+/** Só fotos já gravadas no laudo: as que ainda aguardam inserção ficam de fora. */
+export async function listarIdsImagensVinculadasLaudo(laudoIdEntrada: string, idsEntrada: string[]): Promise<Set<string>> {
+  const laudoId = validarIdentificador(laudoIdEntrada, 'Laudo')
+  const ids = idsEntrada.map(id => validarIdentificador(id, 'Imagem'))
+  if (ids.length === 0) return new Set()
+  const registros = await executeQuery<Pick<ImagemLaudoRow, 'id'>>(
+    `SELECT id FROM imagens_laudo WHERE laudo_id = ? AND id IN (${ids.map(() => '?').join(', ')})`,
+    [laudoId, ...ids],
+  )
+  return new Set(registros.map(registro => registro.id))
+}
+
 export async function listarHashesImagensLaudo(laudoIdEntrada: string): Promise<Set<string>> {
   const laudoId = validarIdentificador(laudoIdEntrada, 'Laudo')
   const registros = await executeQuery<Pick<ImagemLaudoRow, 'sha256'>>(

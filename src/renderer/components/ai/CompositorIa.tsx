@@ -19,11 +19,14 @@ import {
 import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
 import type { OpcaoModeloIa } from '@shared/catalogos/modelos-ia.catalogo';
-import type { AcaoIa, SelecaoPainelIa } from '@shared/types/ia.types';
+import { perguntaTrataDeImagens } from '@shared/ia-figuras-consulta';
+import type { AcaoIa, FigurasPerguntaIa, SelecaoPainelIa } from '@shared/types/ia.types';
+import { FigurasPergunta, type AcoesFigurasPergunta } from './FigurasPergunta';
 import { SeletorModeloIa } from './SeletorModeloIa';
 import { ATALHOS_REESCRITA, rotulosAcaoIa } from './tipos-conversa';
 
-interface CompositorIaProps {
+interface CompositorIaProps extends AcoesFigurasPergunta {
+  figurasPergunta: FigurasPerguntaIa | null;
   loading: boolean;
   podeEnviar: boolean;
   onSendMessage: (pergunta: string) => void;
@@ -72,6 +75,9 @@ export function CompositorIa({
   opcoesModelo,
   modeloSelecionado,
   onSelecionarModelo,
+  figurasPergunta,
+  onDefinirFiguras,
+  onDefinirQualidadeFiguras,
 }: CompositorIaProps) {
   // O texto digitado fica aqui: cada tecla não redesenha a conversa nem a página do laudo.
   const [pergunta, setPergunta] = useState(rascunho);
@@ -155,6 +161,16 @@ export function CompositorIa({
             <X className="size-3.5" />
           </Button>
         </div>
+      )}
+      {figurasPergunta && (
+        <FigurasPergunta
+          figuras={figurasPergunta}
+          sobreImagens={perguntaTrataDeImagens(pergunta)}
+          desabilitado={loading}
+          onDefinirFiguras={onDefinirFiguras}
+          onDefinirQualidadeFiguras={onDefinirQualidadeFiguras}
+          onSelecionarModelo={onSelecionarModelo}
+        />
       )}
       <div className="rounded-xl border bg-card p-1.5 shadow-sm transition-shadow focus-within:ring-1 focus-within:ring-ring">
         <Select

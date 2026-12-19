@@ -3,7 +3,6 @@ import type { AcaoIa, AcaoPainelIa, MensagemPainelIa } from '@shared/types/ia.ty
 export interface ChatMessage extends MensagemPainelIa {
   alvo?: { id: string; conteudo: string; tipo: 'selecao' };
   conteudoProposto?: string;
-  permiteReenvio?: boolean;
   /** Ocorrência descrita, para inserir o texto abaixo dela. */
   figura?: { imagemId: string; ocorrenciaId: string | null };
   /** A resposta foi obtida com os dados protegidos. */

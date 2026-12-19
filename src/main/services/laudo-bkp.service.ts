@@ -176,7 +176,7 @@ function remapearConversa(mensagens: MensagemConversaIa[], ids: Map<string, stri
       const ancora = evidencia.ancora.startsWith(`${evidencia.secaoId}-`)
         ? `${secaoId}${evidencia.ancora.slice(evidencia.secaoId.length)}`
         : ids.get(evidencia.ancora) ?? evidencia.ancora;
-      return { ...evidencia, secaoId, ancora };
+      return { ...evidencia, secaoId, ancora, ...(evidencia.imagemId ? { imagemId: ids.get(evidencia.imagemId) ?? evidencia.imagemId } : {}) };
     }) } : {}),
     ...(mensagem.figura ? { figura: { ...mensagem.figura, imagemId: ids.get(mensagem.figura.imagemId) ?? mensagem.figura.imagemId } } : {}),
   }));

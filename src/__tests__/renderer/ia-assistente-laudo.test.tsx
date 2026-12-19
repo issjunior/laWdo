@@ -3,6 +3,12 @@ import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Editor } from 'tinymce'
 import { useAssistenteIaLaudo, type EntradaAssistenteIaLaudo } from '@/features/ia/useAssistenteIaLaudo'
+import {
+  aplicarAtualizacaoPainelIa,
+  atualizacaoPainelIaValida,
+  type AtualizacaoPainelIa,
+  type EstadoPainelIa,
+} from '@shared/types/ia.types'
 import type { SecaoEstruturalLaudo } from '@/lib/estrutura-laudo'
 
 interface PedidoConsulta {
@@ -358,5 +364,128 @@ describe('reescrita sem trecho selecionado', () => {
     await act(async () => comandar({ tipo: 'executar_acao', acao: 'clareza' }))
 
     await esperarRecusa(assistente)
+  })
+})
+
+describe('figuras nas perguntas', () => {
+  interface PedidoComFiguras extends PedidoConsulta {
+    blocos: Array<{ id: string; tipo: string; texto: string }>
+    figuras?: { itens: Array<{ blocoId: string; imagemId: string }> }
+  }
+
+  const figura = (numero: number) => (
+    `<figure class="laudo-figure" data-image-id="foto-${numero}" data-figure-id="f${numero}"><img><figcaption>Figura 0${numero}: Vista ${numero}</figcaption></figure>`
+  )
+  const pedido = (indice: number) => consultar.mock.calls[indice][0] as PedidoComFiguras
+  const enviadas = (indice: number) => pedido(indice).figuras?.itens.map(item => item.imagemId)
+
+  beforeEach(() => {
+    Object.assign(window.ipcAPI.ia, {
+      obterContexto: vi.fn(async () => ({ success: true, data: { provedor: 'gemini', modelo: 'gemini-3.5-flash-lite' } })),
+    })
+  })
+
+  const comFiguras = async () => {
+    const assistente = montar()
+    assistente.falso.editor.getBody().insertAdjacentHTML('beforeend', figura(1) + figura(2))
+    abrirNaSecaoDoCursor(assistente)
+    await waitFor(() => expect(assistente.painel().figurasPergunta?.incluidas).toEqual(['f1', 'f2']))
+    return assistente
+  }
+
+  const falhar = (error: string, extras: object = {}) => consultar.mockResolvedValueOnce({ success: false, error, ...extras })
+  const perguntas = (assistente: ReturnType<typeof montar>) => assistente.painel().messages.filter(item => item.role === 'user')
+
+  it('envia as figuras do contexto e registra o envio na resposta', async () => {
+    const assistente = await comFiguras()
+
+    perguntar(assistente)
+    await aguardarResposta(assistente)
+
+    expect(enviadas(0)).toEqual(['foto-1', 'foto-2'])
+    expect(pedido(0).blocos.filter(bloco => bloco.tipo === 'figura').map(bloco => bloco.texto)).toEqual(['Vista 1', 'Vista 2'])
+    expect(assistente.painel().messages[1].figurasConsulta).toEqual({ enviadas: [1, 2], fora: [], qualidade: 'economica' })
+    expect(assistente.registrarAlteracao).not.toHaveBeenCalled()
+  })
+
+  it('diz que respondeu só com texto quando o perito desliga as figuras', async () => {
+    const assistente = await comFiguras()
+
+    act(() => assistente.painel().onDefinirFiguras(false))
+    perguntar(assistente)
+    await aguardarResposta(assistente)
+
+    expect(enviadas(0)).toEqual([])
+    expect(assistente.painel().messages[1].figurasConsulta).toEqual({ enviadas: [], fora: [1, 2] })
+  })
+
+  it('identifica a figura ilegível e a deixa de fora no reenvio, sem repetir a pergunta', async () => {
+    const assistente = await comFiguras()
+    falhar('FIGURA_ILEGIVEL', { figurasIlegiveis: ['figura-2'] })
+
+    perguntar(assistente)
+    await waitFor(() => expect(perguntas(assistente)[0]?.figurasIlegiveis).toEqual([2]))
+    expect(assistente.painel().error).toContain('Figura 2')
+
+    await act(async () => assistente.painel().onReenviarMensagem(perguntas(assistente)[0].id, true))
+    await aguardarResposta(assistente)
+
+    expect(enviadas(1)).toEqual(['foto-1'])
+    expect(perguntas(assistente)).toHaveLength(1)
+    expect(perguntas(assistente)[0].permiteReenvio).toBe(false)
+    expect(assistente.painel().messages[1].figurasConsulta).toMatchObject({ enviadas: [1], fora: [2] })
+  })
+
+  it('oferece nova tentativa só para falha transitória', async () => {
+    const assistente = await comFiguras()
+    falhar('SEM_CONEXAO')
+
+    perguntar(assistente)
+    await waitFor(() => expect(perguntas(assistente)[0]?.permiteReenvio).toBe(true))
+    await act(async () => assistente.painel().onReenviarMensagem(perguntas(assistente)[0].id))
+    await aguardarResposta(assistente)
+
+    expect(enviadas(1)).toEqual(['foto-1', 'foto-2'])
+    expect(perguntas(assistente)).toHaveLength(1)
+
+    falhar('REQUISICAO_GRANDE')
+    act(() => assistente.painel().onSendMessage('E as fotos?'))
+    await waitFor(() => expect(assistente.painel().error).toContain('excede o tamanho'))
+    expect(perguntas(assistente)[1].permiteReenvio).toBeFalsy()
+  })
+
+  it('publica à janela destacada atualizações que ela aceita, e obedece aos seus comandos', async () => {
+    let comandar: (comando: unknown) => void = () => undefined
+    let pronto: (sessionId: string) => void = () => undefined
+    let sessao = ''
+    const publicadas: AtualizacaoPainelIa[] = []
+    Object.assign(window.ipcAPI.ia, {
+      onPainelComando: (acao: typeof comandar) => { comandar = acao; return () => undefined },
+      onPainelPronto: (acao: typeof pronto) => { pronto = acao; return () => undefined },
+      painelAbrir: (id: string) => { sessao = id },
+      painelPublicar: (_id: string, atualizacao: AtualizacaoPainelIa) => publicadas.push(structuredClone(atualizacao)),
+    })
+    const assistente = await comFiguras()
+    act(() => assistente.painel().onDestacar())
+    act(() => pronto(sessao))
+
+    await act(async () => comandar({ tipo: 'definir_figuras', incluir: true, chaves: ['f2'] }))
+    await act(async () => comandar({ tipo: 'enviar_pedido_livre', mensagem: 'O que aparece?' }))
+    await aguardarResposta(assistente)
+
+    expect(enviadas(0)).toEqual(['foto-2'])
+    let recebido: EstadoPainelIa | null = null
+    await waitFor(() => {
+      recebido = null
+      for (const atualizacao of publicadas) {
+        // A janela descarta em silêncio o que não passa na validação.
+        expect(atualizacaoPainelIaValida(atualizacao)).toBe(true)
+        const resultado = aplicarAtualizacaoPainelIa(recebido, atualizacao)
+        expect(resultado.requerRessincronizacao).toBe(false)
+        recebido = resultado.estado
+      }
+      expect(recebido!.mensagens[1]?.figurasConsulta).toMatchObject({ enviadas: [2], fora: [1] })
+      expect(recebido!.figurasPergunta?.incluidas).toEqual(['f2'])
+    })
   })
 })

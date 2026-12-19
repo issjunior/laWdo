@@ -39,6 +39,47 @@ export interface BlocoContextoIa {
   titulo: string;
   texto: string;
   ancora: string;
+  /** Presente nas figuras enviadas: identifica a imagem citada, para navegar e notar a troca. */
+  imagemId?: string;
+}
+
+/** Ocorrência cuja imagem acompanha a pergunta. */
+export interface FiguraConsultaIa {
+  blocoId: string;
+  imagemId: string;
+}
+
+export interface SolicitacaoFigurasConsultaIa {
+  laudoId: string;
+  /** Vazia quando o contexto tem figuras e nenhuma imagem segue. */
+  itens: FiguraConsultaIa[];
+  /** O perito recusou a troca da qualidade Original pela Econômica. */
+  manterOriginal?: boolean;
+}
+
+/** O que a resposta levou em conta, em números de figura. */
+export interface FigurasRespostaIa {
+  enviadas: number[];
+  fora: number[];
+  qualidade?: QualidadeImagemIa;
+}
+
+export type MotivoFigurasIa = 'sem_visao' | 'protegido' | 'contexto_grande';
+
+/** Figuras do contexto escolhido e o que seguirá com a próxima pergunta. */
+export interface FigurasPerguntaIa {
+  itens: Array<{ chave: string; numero: number; legenda: string; imagemId: string }>;
+  incluir: boolean;
+  /** Chaves das ocorrências que seguirão. */
+  incluidas: string[];
+  /** Máximo de imagens diferentes por pergunta no modelo escolhido. */
+  limite: number;
+  cabemTodas: boolean;
+  motivo: MotivoFigurasIa | null;
+  qualidade: QualidadeImagemIa;
+  qualidadeSalva: QualidadeImagemIa;
+  /** Oferecido quando o modelo escolhido não analisa imagens. */
+  modeloCompativel: { id: string; rotulo: string } | null;
 }
 
 export interface EvidenciaConsultaIa {
@@ -55,6 +96,8 @@ export interface SolicitacaoConsultaIa {
   memoria: Array<{ pergunta: string; resposta: string }>;
   /** Os campos resolvidos foram retirados dos blocos antes do envio. */
   conteudoProtegido?: boolean;
+  /** Presente quando o contexto tem figuras. */
+  figuras?: SolicitacaoFigurasConsultaIa;
 }
 
 export interface RespostaConsultaIa {
@@ -88,7 +131,26 @@ function blocoContextoIaValido(valor: unknown): valor is BlocoContextoIa {
   return typeof bloco.id === 'string' && Boolean(bloco.id)
     && ['titulo', 'paragrafo', 'lista', 'tabela', 'figura', 'legenda', 'bloco'].includes(String(bloco.tipo))
     && Number.isInteger(bloco.ordem) && (bloco.ordem as number) >= 0
-    && ['secaoId', 'secaoTitulo', 'titulo', 'texto', 'ancora'].every(campo => typeof bloco[campo] === 'string');
+    && ['secaoId', 'secaoTitulo', 'titulo', 'texto', 'ancora'].every(campo => typeof bloco[campo] === 'string')
+    && (bloco.imagemId === undefined || (typeof bloco.imagemId === 'string' && Boolean(bloco.imagemId)));
+}
+
+/** Cada imagem enviada precisa corresponder a um bloco de figura, sem repetição. */
+function figurasConsultaIaValidas(valor: unknown, blocos: BlocoContextoIa[]): boolean {
+  if (!valor || typeof valor !== 'object') return false;
+  const figuras = valor as Record<string, unknown>;
+  if (typeof figuras.laudoId !== 'string' || !figuras.laudoId || !Array.isArray(figuras.itens)
+    || (figuras.manterOriginal !== undefined && typeof figuras.manterOriginal !== 'boolean')) return false;
+  const imagens = new Map(blocos.filter(bloco => bloco.tipo === 'figura').map(bloco => [bloco.id, bloco.imagemId]));
+  const vistos = new Set<string>();
+  return figuras.itens.every(item => {
+    if (!item || typeof item !== 'object') return false;
+    const { blocoId, imagemId } = item as Record<string, unknown>;
+    if (typeof blocoId !== 'string' || typeof imagemId !== 'string' || !imagemId
+      || vistos.has(blocoId) || imagens.get(blocoId) !== imagemId) return false;
+    vistos.add(blocoId);
+    return true;
+  });
 }
 
 export function solicitacaoConsultaIaValida(valor: unknown): valor is SolicitacaoConsultaIa {
@@ -101,7 +163,8 @@ export function solicitacaoConsultaIaValida(valor: unknown): valor is Solicitaca
     && typeof solicitacao.fingerprint === 'string' && Boolean(solicitacao.fingerprint)
     && Array.isArray(solicitacao.blocos) && solicitacao.blocos.length > 0 && solicitacao.blocos.every(blocoContextoIaValido)
     && Array.isArray(solicitacao.memoria) && solicitacao.memoria.length <= 3
-    && solicitacao.memoria.every(item => item && typeof item === 'object' && typeof item.pergunta === 'string' && typeof item.resposta === 'string');
+    && solicitacao.memoria.every(item => item && typeof item === 'object' && typeof item.pergunta === 'string' && typeof item.resposta === 'string')
+    && (solicitacao.figuras === undefined || figurasConsultaIaValidas(solicitacao.figuras, solicitacao.blocos));
 }
 
 export function respostaConsultaIaValida(valor: unknown, blocos?: BlocoContextoIa[]): valor is RespostaConsultaIa {
@@ -312,6 +375,9 @@ export interface ErroIa {
     | 'FORMATO_IMAGEM_NAO_SUPORTADO'
     | 'IMAGEM_MUITO_GRANDE'
     | 'IMAGEM_PROTEGIDA'
+    | 'FIGURA_ILEGIVEL'
+    | 'FIGURAS_CONTEXTO_GRANDE'
+    | 'REQUISICAO_GRANDE'
     | 'CANCELADO'
     | 'TIMEOUT'
     | 'SEM_CONEXAO'
@@ -479,6 +545,10 @@ export interface MensagemPainelIa {
   contextoIndisponivel?: boolean;
   /** Ids das evidências cujo trecho mudou depois da resposta. */
   evidenciasDesatualizadas?: string[];
+  figurasConsulta?: FigurasRespostaIa;
+  /** A pergunta não foi enviada porque estas figuras não puderam ser lidas. */
+  figurasIlegiveis?: number[];
+  permiteReenvio?: boolean;
 }
 
 export interface SelecaoPainelIa {
@@ -515,6 +585,8 @@ export interface EstadoPainelIa {
   rascunho?: string;
   /** A conversa não pôde ser carregada ou salva no computador. */
   falhaConversa?: string | null;
+  /** Ausente quando o contexto não tem figuras. */
+  figurasPergunta?: FigurasPerguntaIa | null;
 }
 
 export type CamposEstadoPainelIa = Omit<EstadoPainelIa, 'revisao'>;
@@ -561,6 +633,7 @@ const CAMPOS_ESTADO_PAINEL_IA: Array<keyof CamposEstadoPainelIa> = [
   'memoriaConsiderada',
   'rascunho',
   'falhaConversa',
+  'figurasPergunta',
 ];
 
 function mensagensPainelIaValidas(valor: unknown): valor is MensagemPainelIa[] {
@@ -583,8 +656,40 @@ function mensagensPainelIaValidas(valor: unknown): valor is MensagemPainelIa[] {
       && (item.recomendacao === undefined || typeof item.recomendacao === 'string')
       && (item.contexto === undefined || contextoMensagemIaValido(item.contexto))
       && (item.contextoIndisponivel === undefined || typeof item.contextoIndisponivel === 'boolean')
-      && (item.evidenciasDesatualizadas === undefined || textosValidos(item.evidenciasDesatualizadas));
+      && (item.evidenciasDesatualizadas === undefined || textosValidos(item.evidenciasDesatualizadas))
+      && (item.figurasConsulta === undefined || figurasRespostaIaValidas(item.figurasConsulta))
+      && (item.figurasIlegiveis === undefined || numerosValidos(item.figurasIlegiveis))
+      && (item.permiteReenvio === undefined || typeof item.permiteReenvio === 'boolean');
   });
+}
+
+function numerosValidos(valor: unknown): valor is number[] {
+  return Array.isArray(valor) && valor.every(item => Number.isInteger(item));
+}
+
+function figurasRespostaIaValidas(valor: unknown): valor is FigurasRespostaIa {
+  if (!valor || typeof valor !== 'object') return false;
+  const figuras = valor as Record<string, unknown>;
+  return numerosValidos(figuras.enviadas) && numerosValidos(figuras.fora)
+    && (figuras.qualidade === undefined || qualidadeImagemIaValida(figuras.qualidade));
+}
+
+function figurasPerguntaIaValidas(valor: unknown): valor is FigurasPerguntaIa {
+  if (!valor || typeof valor !== 'object') return false;
+  const figuras = valor as Record<string, unknown>;
+  return Array.isArray(figuras.itens) && figuras.itens.every(item => Boolean(item) && typeof item === 'object'
+    && typeof item.chave === 'string' && Number.isInteger(item.numero)
+    && typeof item.legenda === 'string' && typeof item.imagemId === 'string')
+    && typeof figuras.incluir === 'boolean'
+    && textosValidos(figuras.incluidas)
+    && Number.isInteger(figuras.limite)
+    && typeof figuras.cabemTodas === 'boolean'
+    && (figuras.motivo === null || ['sem_visao', 'protegido', 'contexto_grande'].includes(String(figuras.motivo)))
+    && qualidadeImagemIaValida(figuras.qualidade)
+    && qualidadeImagemIaValida(figuras.qualidadeSalva)
+    && (figuras.modeloCompativel === null || (typeof figuras.modeloCompativel === 'object'
+      && typeof (figuras.modeloCompativel as { id?: unknown }).id === 'string'
+      && typeof (figuras.modeloCompativel as { rotulo?: unknown }).rotulo === 'string'));
 }
 
 function textosValidos(valor: unknown): valor is string[] {
@@ -658,6 +763,7 @@ function campoEstadoPainelIaValido(campo: keyof CamposEstadoPainelIa, valor: unk
     case 'memoriaConsiderada': return valor === undefined || Number.isInteger(valor);
     case 'rascunho': return valor === undefined || (typeof valor === 'string' && valor.length <= 10_000);
     case 'falhaConversa': return valor === undefined || valor === null || typeof valor === 'string';
+    case 'figurasPergunta': return valor === undefined || valor === null || figurasPerguntaIaValidas(valor);
   }
 }
 
@@ -721,7 +827,9 @@ export type ComandoPainelIa =
   | { tipo: 'executar_acao'; acao: AcaoIa; complemento?: string }
   | { tipo: 'enviar_pedido_livre'; mensagem: string }
   | { tipo: 'perguntar_documento_completo'; pergunta: string }
-  | { tipo: 'reenviar_mensagem'; mensagemId: string }
+  | { tipo: 'reenviar_mensagem'; mensagemId: string; semIlegiveis?: boolean }
+  | { tipo: 'definir_figuras'; incluir: boolean; chaves?: string[] }
+  | { tipo: 'definir_qualidade_figuras'; manterOriginal: boolean }
   | { tipo: 'limpar_conversa' }
   | { tipo: 'repetir_conversa' }
   | { tipo: 'aplicar_resposta'; mensagemId: string }
@@ -748,7 +856,15 @@ export function comandoPainelIaValido(valor: unknown): valor is ComandoPainelIa 
   }
   if (comando.tipo === 'enviar_pedido_livre') return typeof comando.mensagem === 'string' && comando.mensagem.trim().length > 0;
   if (comando.tipo === 'perguntar_documento_completo') return typeof comando.pergunta === 'string' && Boolean(comando.pergunta.trim());
-  if (comando.tipo === 'aplicar_resposta' || comando.tipo === 'reenviar_mensagem' || comando.tipo === 'liberar_insercao') return typeof comando.mensagemId === 'string' && Boolean(comando.mensagemId);
+  if (comando.tipo === 'reenviar_mensagem') {
+    return typeof comando.mensagemId === 'string' && Boolean(comando.mensagemId)
+      && (comando.semIlegiveis === undefined || typeof comando.semIlegiveis === 'boolean');
+  }
+  if (comando.tipo === 'aplicar_resposta' || comando.tipo === 'liberar_insercao') return typeof comando.mensagemId === 'string' && Boolean(comando.mensagemId);
+  if (comando.tipo === 'definir_figuras') {
+    return typeof comando.incluir === 'boolean' && (comando.chaves === undefined || textosValidos(comando.chaves));
+  }
+  if (comando.tipo === 'definir_qualidade_figuras') return typeof comando.manterOriginal === 'boolean';
   if (comando.tipo === 'inserir_descricao') {
     return typeof comando.mensagemId === 'string' && Boolean(comando.mensagemId)
       && (comando.destino === 'cursor' || comando.destino === 'abaixo')

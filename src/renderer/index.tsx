@@ -49,6 +49,7 @@ interface IpcRespostaLegada {
   error: string;
   falhaPdf?: unknown;
   limiteRequisicoes?: LimiteUsoIa;
+  figurasIlegiveis?: string[];
   message?: string;
   total?: number;
   temProxima?: boolean;

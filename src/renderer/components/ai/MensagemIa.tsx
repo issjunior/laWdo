@@ -8,6 +8,7 @@ import { extrairTabelaMarkdownIa } from '@/lib/ia-resposta-formatada';
 import type { BlocoContextoIa } from '@shared/types/ia.types';
 import type { DestinoDescricaoIa } from '@shared/types/ia-figuras.types';
 import { nomeModeloIa } from '@shared/catalogos/modelos-ia.catalogo';
+import { formatarNumerosFiguras, ROTULOS_QUALIDADE_IMAGEM_IA } from '@shared/ia-figuras-consulta';
 import { AvisoInsercaoIa } from './AvisoInsercaoIa';
 import { MensagemEmAndamento } from './MensagemEmAndamento';
 import { PropostaDescricaoFigura } from './PropostaDescricaoFigura';
@@ -17,7 +18,7 @@ import { rotulosAcaoIa, type ChatMessage } from './tipos-conversa';
 export interface AcoesMensagemIa {
   copiar: (texto: string) => void;
   aplicar: (mensagem: ChatMessage) => void;
-  reenviar?: (mensagemId: string) => void;
+  reenviar?: (mensagemId: string, semIlegiveis?: boolean) => void;
   navegar?: (evidencia: BlocoContextoIa) => void;
   perguntarLaudoInteiro?: (pergunta: string) => void;
   inserirDescricao?: (mensagemId: string, destino: DestinoDescricaoIa, texto: string) => void;
@@ -132,6 +133,17 @@ const AVISOS_ESTADO = {
   conflitante: 'Há informações conflitantes. Revise as evidências antes de usar.',
 } as const;
 
+/** Toda resposta sobre um contexto com figuras diz o que foi enviado e o que ficou de fora. */
+function descricaoFiguras({ enviadas, fora, qualidade }: NonNullable<ChatMessage['figurasConsulta']>): string {
+  const total = enviadas.length + fora.length;
+  const figuras = (numeros: number[]) => `${numeros.length === 1 ? 'Figura' : 'Figuras'} ${formatarNumerosFiguras(numeros)}`;
+  if (!enviadas.length) {
+    return `Respondida só com texto e legendas: ${total === 1 ? 'a figura não foi enviada' : `as ${total} figuras não foram enviadas`}.`;
+  }
+  const envio = `Enviadas ${enviadas.length} de ${total} figuras${qualidade ? ` (${ROTULOS_QUALIDADE_IMAGEM_IA[qualidade]})` : ''}.`;
+  return fora.length ? `${envio} Ficaram de fora: ${figuras(fora)}.` : envio;
+}
+
 export const MensagemIa = memo(function MensagemIa({
   mensagem,
   acoes,
@@ -179,6 +191,11 @@ export const MensagemIa = memo(function MensagemIa({
           </p>
         )}
       </div>
+      {assistente && mensagem.figurasConsulta && (
+        <p className="mt-1 max-w-[90%] break-words px-1.5 text-xs text-muted-foreground">
+          {descricaoFiguras(mensagem.figurasConsulta)}
+        </p>
+      )}
       {aviso && (
         <p className="mt-1 flex max-w-[90%] items-start gap-1.5 px-1.5 text-xs text-muted-foreground">
           <CircleAlert className="mt-0.5 size-3.5 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden="true" />
@@ -228,9 +245,14 @@ export const MensagemIa = memo(function MensagemIa({
             disabled={loading}
             title="Reenviar esta solicitação"
           >
-            Reenviar
+            {mensagem.acao ? 'Reenviar' : 'Tentar novamente'}
           </Button>
         )}
+        {!assistente && mensagem.permiteReenvio && reenviar && mensagem.figurasIlegiveis?.length ? (
+          <Button variant="ghost" size="sm" className="h-5 px-1.5 text-[10px]" onClick={() => reenviar(mensagem.id, true)} disabled={loading}>
+            Enviar sem {mensagem.figurasIlegiveis.length === 1 ? 'a Figura' : 'as Figuras'} {formatarNumerosFiguras(mensagem.figurasIlegiveis)}
+          </Button>
+        ) : null}
         {assistente && mensagem.acao !== 'descrever_imagem' && estado !== 'conversa' && (
           <Button
             variant="ghost"

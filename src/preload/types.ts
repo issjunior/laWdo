@@ -93,6 +93,8 @@ export interface UserResponse<T = unknown> {
   error?: string
   falhaPdf?: FalhaPdf
   limiteRequisicoes?: LimiteUsoIaResposta
+  /** Blocos das figuras que a consulta de IA não conseguiu ler. */
+  figurasIlegiveis?: string[]
   total?: number
 }
 

@@ -26,6 +26,7 @@ export function paraArquivo(mensagem: ChatMessage): MensagemConversaIa {
     protegido: mensagem.protegido,
     inseridaEm: mensagem.inseridaEm,
     figura: mensagem.figura,
+    figurasConsulta: mensagem.figurasConsulta,
     // A substituição depende do trecho capturado nesta sessão e não volta com o arquivo.
     aplicacao: mensagem.aplicacao === 'inserir' ? 'inserir' : undefined,
     permiteAplicacao: mensagem.aplicacao === 'substituir' ? false : mensagem.permiteAplicacao,

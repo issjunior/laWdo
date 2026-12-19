@@ -15,9 +15,12 @@ import { tabelaMarkdownParaHtmlSeguro } from '@/lib/ia-resposta-formatada';
 import { chaveSecao } from '@/lib/identidade-secao';
 import type { SecaoEstruturalLaudo } from '@/lib/estrutura-laudo';
 import { lerConteudoAtualEditorLaudo } from '@/lib/sincronizacao-editor-laudo';
-import { listarModelosIa, obterModeloPadraoIa, opcoesModelosIa } from '@shared/catalogos/modelos-ia.catalogo';
+import { calcularOrcamentoEntradaIa, listarModelosIa, obterModeloIa, obterModeloPadraoIa, opcoesModelosIa } from '@shared/catalogos/modelos-ia.catalogo';
+import { consultaIaExigeDivisao, formatarNumerosFiguras } from '@shared/ia-figuras-consulta';
 import type { MapaPlaceholdersResolvidos } from '@shared/placeholders/tipos';
 import {
+  CONFIGURACAO_IMAGEM_IA_PADRAO,
+  configuracaoImagemIaValida,
   respostaConsultaIaValida,
   type AcaoIa,
   type AtualizacaoPainelIa,
@@ -30,6 +33,7 @@ import {
   type MensagemPainelIa,
   type ProgressoConsultaIa,
   type ProgressoIa,
+  type QualidadeImagemIa,
   type RetomadaIa,
   type SelecaoPainelIa,
   type SolicitacaoIa,
@@ -38,6 +42,7 @@ import {
   criarAdaptadorEditorLaudo,
   ESCOPO_DOCUMENTO,
   type AlvoEdicaoIa,
+  type EscopoSecaoIa,
   type ImpedimentoSelecaoIa,
   type ModoAdaptadorEditor,
 } from './adaptador-editor-laudo';
@@ -49,8 +54,15 @@ import {
   ordenarEmArvore,
   ROTULO_DOCUMENTO,
   rotuloSecao,
-  type NoSecaoIa,
 } from './conversa-ia';
+import {
+  assinaturaFigura,
+  avaliarFiguras,
+  blocoDaFigura,
+  inventariarFiguras,
+  type FiguraInventariada,
+  type PreferenciaFiguras,
+} from './figuras-consulta';
 import { useConversaPersistida } from './useConversaPersistida';
 import {
   assinaturaEstruturalIa,
@@ -96,6 +108,23 @@ export interface FallbackModeloIaPendente {
   escopo?: string;
   /** Presente quando o pedido recusado era a descrição de uma figura. */
   figura?: FiguraIndicada;
+}
+
+/** O que é preciso para repetir uma pergunta que falhou, sem duplicá-la na conversa. */
+interface ConsultaReenviavel {
+  pergunta: string;
+  escopo: string;
+  modelo: string | null;
+  preferencia: PreferenciaFiguras | null;
+  semFiguras: string[];
+  ilegiveis: string[];
+}
+
+interface OpcoesConsulta {
+  /** Pergunta já presente na conversa, num reenvio. */
+  mensagemId?: string;
+  semFiguras?: string[];
+  preferencia?: PreferenciaFiguras | null;
 }
 
 /** Reescrita aguardando comparação e confirmação do perito. */
@@ -149,6 +178,26 @@ const ERROS_REENVIAVEIS = ['SEM_CONEXAO', 'DNS_INDISPONIVEL', 'REDE_INDISPONIVEL
 
 const MENSAGEM_POSICAO_DESCRICAO = 'Clique no ponto do texto, fora de figuras e sem trecho selecionado, antes de inserir a descrição.';
 const MENSAGEM_FIGURA_AUSENTE = 'A figura mudou ou não está mais no laudo. Copie a descrição ou insira-a no cursor.';
+
+const obterQualidadeImagemIa = async (): Promise<QualidadeImagemIa> => {
+  try {
+    const resposta = await window.ipcAPI.configuracao.obter('qualidade_imagem_ia');
+    const salva: unknown = resposta.success && typeof resposta.data === 'string' ? JSON.parse(resposta.data) : null;
+    return configuracaoImagemIaValida(salva) ? salva.qualidade : CONFIGURACAO_IMAGEM_IA_PADRAO.qualidade;
+  } catch {
+    return CONFIGURACAO_IMAGEM_IA_PADRAO.qualidade;
+  }
+};
+
+const inventariar = (
+  escopos: EscopoSecaoIa[],
+  chaves: ReadonlySet<string>,
+  mapa: Parameters<typeof resolverTextoContextoIa>[1],
+) => inventariarFiguras(escopos, chaves, html => resolverTextoContextoIa(html, mapa));
+
+const secoesConsultadas = (escopos: EscopoSecaoIa[], contexto: string) => (
+  contexto === ESCOPO_DOCUMENTO ? ordenarEmArvore(escopos) : comSubsecoes(escopos, contexto)
+);
 
 const modeloComVisao = (provedor: 'groq' | 'gemini' | null) => (
   provedor ? listarModelosIa(provedor).find(modelo => modelo.suportaVisao) ?? null : null
@@ -209,6 +258,9 @@ const projetarMensagem = (mensagem: ChatMessage): MensagemPainelIa => ({
   proximaPergunta: mensagem.proximaPergunta,
   evidencias: mensagem.evidencias,
   evidenciasDesatualizadas: mensagem.evidenciasDesatualizadas,
+  figurasConsulta: mensagem.figurasConsulta,
+  figurasIlegiveis: mensagem.figurasIlegiveis,
+  permiteReenvio: mensagem.permiteReenvio,
   contexto: mensagem.contexto,
   contextoIndisponivel: mensagem.contextoIndisponivel,
   permiteAplicacao: mensagem.role === 'assistant' && mensagem.acao !== 'descrever_imagem' && mensagem.permiteAplicacao !== false,
@@ -227,6 +279,10 @@ export function useAssistenteIaLaudo(entrada: EntradaAssistenteIaLaudo) {
   const [selecao, setSelecao] = useState<SelecaoPainelIa | null>(null);
   const [mensagens, setMensagens] = useState<ChatMessage[]>([]);
   const [protegido, setProtegido] = useState(false);
+  const [qualidadeImagem, setQualidadeImagem] = useState<QualidadeImagemIa>(CONFIGURACAO_IMAGEM_IA_PADRAO.qualidade);
+  const [preferenciaFiguras, setPreferenciaFiguras] = useState<PreferenciaFiguras | null>(null);
+  const [contextoFiguras, setContextoFiguras] = useState<{ escopo: string; figuras: FiguraInventariada[]; textos: string[] } | null>(null);
+  const consultasReenviaveisRef = useRef(new Map<string, ConsultaReenviavel>());
   const [carregando, setCarregando] = useState(false);
   const [estadoOperacao, setEstadoOperacao] = useState<EstadoOperacaoPainelIa>('ocioso');
   const [operacaoId, setOperacaoId] = useState<string | null>(null);
@@ -326,6 +382,9 @@ export function useAssistenteIaLaudo(entrada: EntradaAssistenteIaLaudo) {
     setFallbackModelo(null);
     alvosRef.current.clear();
     execucoesReenviaveisRef.current.clear();
+    consultasReenviaveisRef.current.clear();
+    setPreferenciaFiguras(null);
+    setContextoFiguras(null);
     rascunhoRef.current = '';
     editorAtivoRef.current = null;
   }, [laudoId]);
@@ -336,8 +395,9 @@ export function useAssistenteIaLaudo(entrada: EntradaAssistenteIaLaudo) {
   useEffect(() => {
     if (!assistenteVisivel) return;
     let ativo = true;
-    // Só serve ao contador de perguntas anteriores; o envio relê a preferência.
+    // Só servem ao que a tela mostra; o envio relê as preferências.
     void obterMascaramentoIa().then(valor => { if (ativo) setProtegido(valor); }).catch(() => undefined);
+    void obterQualidadeImagemIa().then(valor => { if (ativo) setQualidadeImagem(valor); });
     return () => { ativo = false; };
   }, [assistenteVisivel, laudoId]);
 
@@ -355,6 +415,9 @@ export function useAssistenteIaLaudo(entrada: EntradaAssistenteIaLaudo) {
           conjunto = new Set(secao && serializarBlocosContextoIa(
             prepararHtmlContextoIa(secao.conteudo, entradaRef.current.mapaPlaceholders, comProtecao), chave, secao.titulo,
           ).map(bloco => bloco.texto));
+          for (const figura of inventariar(escopos, new Set([chave]), entradaRef.current.mapaPlaceholders)) {
+            conjunto.add(assinaturaFigura(figura.chave, figura.imagemId, figura.legenda));
+          }
           textos.set(indice, conjunto);
         }
         return conjunto;
@@ -364,6 +427,44 @@ export function useAssistenteIaLaudo(entrada: EntradaAssistenteIaLaudo) {
     }, ESPERA_VALIDADE_MS);
     return () => window.clearTimeout(espera);
   }, [adaptador, assistenteVisivel, temContexto, mensagens.length, secoes, entrada.htmlDocumentoUnico, entrada.mapaPlaceholders]);
+
+  // Figuras do contexto, relidas quando ele ou o laudo mudam: o perito vê o que vai antes de enviar.
+  useEffect(() => {
+    if (!assistenteVisivel || escopo === null) return;
+    const espera = window.setTimeout(() => {
+      const escopos = adaptador.listarEscopos();
+      const consultados = secoesConsultadas(escopos, escopo);
+      const figuras = inventariar(escopos, new Set(consultados.map(item => item.chave)), entradaRef.current.mapaPlaceholders);
+      const textos = figuras.length ? consultados.flatMap(item => serializarBlocosContextoIa(
+        prepararHtmlContextoIa(item.conteudo, entradaRef.current.mapaPlaceholders, protegido), item.chave, item.titulo,
+      ).map(bloco => bloco.texto)).concat(figuras.map(item => item.legenda)) : [];
+      setContextoFiguras({ escopo, figuras, textos });
+    }, ESPERA_VALIDADE_MS);
+    return () => window.clearTimeout(espera);
+  }, [adaptador, assistenteVisivel, escopo, protegido, secoes, entrada.htmlDocumentoUnico, entrada.mapaPlaceholders]);
+
+  const modeloAtual = provedorIaSessao ? obterModeloIa(provedorIaSessao, modeloIaSessao) : null;
+  const preferenciaVigente = (contexto: string, modelo: string | null) => (
+    preferenciaFiguras?.escopo === contexto && preferenciaFiguras.modelo === modelo ? preferenciaFiguras : null
+  );
+  const figurasPergunta = !modeloAtual || escopo === null || contextoFiguras?.escopo !== escopo ? null : avaliarFiguras({
+    figuras: contextoFiguras.figuras,
+    modelo: modeloAtual,
+    modeloCompativel: modeloComVisao(provedorIaSessao),
+    protegido,
+    contextoExigeDivisao: consultaIaExigeDivisao(contextoFiguras.textos, '', [], calcularOrcamentoEntradaIa(modeloAtual)),
+    qualidadeSalva: qualidadeImagem,
+    preferencia: preferenciaVigente(escopo, modeloIaSessao),
+  });
+
+  const alterarPreferenciaFiguras = (alteracao: Partial<PreferenciaFiguras>) => {
+    if (escopo === null) return;
+    const base = preferenciaVigente(escopo, modeloIaSessao)
+      ?? { escopo, modelo: modeloIaSessao, incluir: null, chaves: null, manterOriginal: false };
+    setPreferenciaFiguras({ ...base, ...alteracao });
+  };
+  const definirFiguras = (incluir: boolean, chaves?: string[]) => alterarPreferenciaFiguras({ incluir, ...(chaves ? { chaves } : {}) });
+  const definirQualidadeFiguras = (manterOriginal: boolean) => alterarPreferenciaFiguras({ manterOriginal });
 
   useEffect(() => {
     setFigura(atual => {
@@ -876,7 +977,7 @@ export function useAssistenteIaLaudo(entrada: EntradaAssistenteIaLaudo) {
     if (!encontrada) toast.info('A seção desta evidência não está mais disponível no laudo.');
   };
 
-  const consultar = async (pergunta: string, modeloForcado?: string, escopoForcado?: string) => {
+  const consultar = async (pergunta: string, modeloForcado?: string, escopoForcado?: string, opcoes: OpcoesConsulta = {}) => {
     if (carregando || ocupado()) return;
     const contexto = escopoForcado ?? escopo;
     if (contexto === null) {
@@ -884,14 +985,14 @@ export function useAssistenteIaLaudo(entrada: EntradaAssistenteIaLaudo) {
       return;
     }
     const escopos = adaptador.listarEscopos();
-    const consultados = contexto === ESCOPO_DOCUMENTO ? ordenarEmArvore(escopos) : comSubsecoes(escopos, contexto);
+    const consultados = secoesConsultadas(escopos, contexto);
     if (!consultados.length) {
       setErro(MENSAGEM_CONTEXTO_INDISPONIVEL);
       return;
     }
     consultaEmCursoRef.current = true;
     try {
-      await enviarConsulta(pergunta, contexto, escopos, consultados, modeloForcado);
+      await enviarConsulta(pergunta, contexto, escopos, consultados, modeloForcado, opcoes);
     } finally {
       consultaEmCursoRef.current = false;
     }
@@ -900,9 +1001,10 @@ export function useAssistenteIaLaudo(entrada: EntradaAssistenteIaLaudo) {
   const enviarConsulta = async (
     pergunta: string,
     contexto: string,
-    escopos: NoSecaoIa[],
+    escopos: ReturnType<typeof adaptador.listarEscopos>,
     consultados: ReturnType<typeof adaptador.listarEscopos>,
-    modeloForcado?: string,
+    modeloForcado: string | undefined,
+    opcoes: OpcoesConsulta,
   ) => {
     const laudoNoInicio = laudoIdRef.current;
     const modeloSelecionado = modeloForcado || modeloIaSessao;
@@ -944,27 +1046,88 @@ export function useAssistenteIaLaudo(entrada: EntradaAssistenteIaLaudo) {
     const fingerprint = await calcularFingerprintIa(tipoEscopo, fontes.map(fonte => fonte.html).join(''));
     if (laudoIdRef.current !== laudoNoInicio) return;
     const memoria = memoriaPertinente(mensagens, contexto, escopos, comProtecao);
+
+    const figuras = inventariar(escopos, new Set(consultados.map(item => item.chave)), entradaRef.current.mapaPlaceholders);
+    const modelo = provedorIaSessao ? obterModeloIa(provedorIaSessao, modeloSelecionado) : null;
+    const preferencia = opcoes.preferencia !== undefined ? opcoes.preferencia : preferenciaVigente(contexto, modeloIaSessao);
+    const qualidadeSalva = figuras.length ? await obterQualidadeImagemIa() : qualidadeImagem;
+    const avaliacao = modelo && avaliarFiguras({
+      figuras,
+      modelo,
+      modeloCompativel: null,
+      protegido: comProtecao,
+      contextoExigeDivisao: consultaIaExigeDivisao(
+        blocos.map(bloco => bloco.texto).concat(figuras.map(item => item.legenda)), pergunta, memoria, calcularOrcamentoEntradaIa(modelo),
+      ),
+      qualidadeSalva,
+      preferencia,
+    });
+    const semFiguras = new Set(opcoes.semFiguras);
+    const escolhidas = new Set(avaliacao?.incluidas.filter(chave => !semFiguras.has(chave)));
+    const enviadas = figuras.filter(item => escolhidas.has(item.chave));
+    const blocosFiguras = enviadas.map((item, indice) => blocoDaFigura(
+      item, fontes.find(fonte => fonte.chave === item.secaoChave)!, blocos.length + indice,
+    ));
+    const blocosPedido = [...blocos, ...blocosFiguras];
+    if (enviadas.length) {
+      try {
+        await entradaRef.current.reconciliarImagens();
+      } catch (e: unknown) {
+        setErro(mensagemErro(e, 'Não foi possível vincular as figuras ao laudo.'));
+        return;
+      }
+      if (laudoIdRef.current !== laudoNoInicio) return;
+    }
+
     setCarregando(true);
     setEstadoOperacao('preparando');
     setProgressoConsulta({ operationId, fase: 'preparando' });
     setOperacaoId(operationId);
     setErro(null);
-    acrescentarMensagem({
-      id: crypto.randomUUID(), role: 'user', content: pergunta, timestamp: Date.now(),
-      permiteAplicacao: false, contexto: contextoMensagem,
-    });
+    const perguntaId = opcoes.mensagemId ?? crypto.randomUUID();
+    if (!opcoes.mensagemId) {
+      acrescentarMensagem({
+        id: perguntaId, role: 'user', content: pergunta, timestamp: Date.now(),
+        permiteAplicacao: false, contexto: contextoMensagem,
+      });
+    }
+    const reenvio: ConsultaReenviavel = {
+      pergunta, escopo: contexto, modelo: modeloSelecionado, preferencia,
+      semFiguras: [...semFiguras], ilegiveis: [],
+    };
+    consultasReenviaveisRef.current.set(perguntaId, reenvio);
     try {
-      const resposta = await window.ipcAPI.ia.consultar({ operationId, pergunta, escopo: tipoEscopo, modelo: modeloSelecionado || undefined, fingerprint, blocos, memoria, conteudoProtegido: comProtecao });
+      const resposta = await window.ipcAPI.ia.consultar({
+        operationId, pergunta, escopo: tipoEscopo, modelo: modeloSelecionado || undefined, fingerprint,
+        blocos: blocosPedido, memoria, conteudoProtegido: comProtecao,
+        ...(figuras.length && laudoNoInicio ? {
+          figuras: {
+            laudoId: laudoNoInicio,
+            itens: blocosFiguras.map(bloco => ({ blocoId: bloco.id, imagemId: bloco.imagemId! })),
+            ...(preferencia?.manterOriginal ? { manterOriginal: true } : {}),
+          },
+        } : {}),
+      });
       if (laudoIdRef.current !== laudoNoInicio) return;
       const dadosResposta: unknown = resposta.data;
       if (!resposta.success) {
         if (resposta.error === 'LIMITE_REQUISICOES') {
           setAvisoLimite(obterAvisoLimiteIa(resposta.limiteRequisicoes));
         }
+        const ilegiveis = new Set(resposta.figurasIlegiveis);
+        const semLeitura = blocosFiguras.flatMap((bloco, indice) => ilegiveis.has(bloco.id) ? [enviadas[indice]] : []);
+        if (semLeitura.length) {
+          const numeros = semLeitura.map(item => item.numero);
+          reenvio.ilegiveis = semLeitura.map(item => item.chave);
+          atualizarMensagem(perguntaId, { figurasIlegiveis: numeros, permiteReenvio: true });
+          setErro(`Não foi possível ler ${numeros.length === 1 ? 'a Figura' : 'as Figuras'} ${formatarNumerosFiguras(numeros)}. Nada foi enviado.`);
+          setEstadoOperacao('erro');
+          return;
+        }
         throw new Error(resposta.error || 'RESPOSTA_INVALIDA');
       }
-      if (!respostaConsultaIaValida(dadosResposta, blocos) || dadosResposta.operationId !== operationId) throw new Error('RESPOSTA_INVALIDA');
-      const evidencias = localizarEvidenciasConsultaIa(blocos, dadosResposta.evidencias.map(evidencia => evidencia.blocoId));
+      if (!respostaConsultaIaValida(dadosResposta, blocosPedido) || dadosResposta.operationId !== operationId) throw new Error('RESPOSTA_INVALIDA');
+      const evidencias = localizarEvidenciasConsultaIa(blocosPedido, dadosResposta.evidencias.map(evidencia => evidencia.blocoId));
       if (!evidencias) throw new Error('RESPOSTA_INVALIDA');
       acrescentarMensagem({
         id: crypto.randomUUID(),
@@ -982,19 +1145,32 @@ export function useAssistenteIaLaudo(entrada: EntradaAssistenteIaLaudo) {
         proximaPergunta: dadosResposta.proximaPergunta,
         contexto: contextoMensagem,
         protegido: comProtecao,
+        // Nenhuma figura fica de fora sem que a resposta diga.
+        ...(figuras.length && dadosResposta.estado !== 'conversa' ? {
+          figurasConsulta: {
+            enviadas: enviadas.map(item => item.numero),
+            fora: figuras.filter(item => !escolhidas.has(item.chave)).map(item => item.numero),
+            ...(enviadas.length ? { qualidade: avaliacao!.qualidade } : {}),
+          },
+        } : {}),
       });
       setAvisoLimite(null);
       setEstadoOperacao(dadosResposta.estado === 'insuficiente' || dadosResposta.estado === 'conflitante' ? dadosResposta.estado : 'concluido');
     } catch (e: unknown) {
       const codigo = e instanceof Error ? e.message.split(':')[0] : '';
-      if (codigo === 'MODELO_INCOMPATIVEL' || codigo === 'CONFIGURACAO_AUSENTE') {
+      if (ERROS_REENVIAVEIS.includes(codigo)) atualizarMensagem(perguntaId, { permiteReenvio: true });
+      const recusaDeImagem = enviadas.length > 0 && (codigo === 'MODELO_INCOMPATIVEL' || codigo === 'IMAGEM_PROTEGIDA');
+      if (!recusaDeImagem && (codigo === 'MODELO_INCOMPATIVEL' || codigo === 'CONFIGURACAO_AUSENTE')) {
         const recomendado = provedorIaSessao
           ? listarModelosIa(provedorIaSessao).find(modelo => modelo.id !== modeloIaSessao)?.id
             || obterModeloPadraoIa(provedorIaSessao).id
           : null;
         setFallbackModelo({ pergunta, escopo: contexto, codigo, modeloRecomendado: recomendado === modeloIaSessao ? null : recomendado });
       }
-      setErro(obterMensagemErroIa(e));
+      setErro(!recusaDeImagem ? obterMensagemErroIa(e)
+        : codigo === 'IMAGEM_PROTEGIDA'
+          ? 'O Modo protegido não envia imagens. A pergunta pode seguir só com texto e legendas.'
+          : 'O modelo escolhido não analisa imagens. Troque o modelo ou envie sem as figuras.');
       setEstadoOperacao(codigo === 'CANCELADO' ? 'cancelado' : 'erro');
     } finally {
       setCarregando(false);
@@ -1009,8 +1185,18 @@ export function useAssistenteIaLaudo(entrada: EntradaAssistenteIaLaudo) {
     void consultar(pergunta, undefined, ESCOPO_DOCUMENTO);
   };
 
-  const reenviarMensagem = async (mensagemId: string) => {
+  const reenviarMensagem = async (mensagemId: string, semIlegiveis = false) => {
     if (carregando) return;
+    const consulta = consultasReenviaveisRef.current.get(mensagemId);
+    if (consulta) {
+      atualizarMensagem(mensagemId, { permiteReenvio: false, figurasIlegiveis: undefined });
+      await consultar(consulta.pergunta, consulta.modelo ?? undefined, consulta.escopo, {
+        mensagemId,
+        preferencia: consulta.preferencia,
+        semFiguras: semIlegiveis ? [...consulta.semFiguras, ...consulta.ilegiveis] : consulta.semFiguras,
+      });
+      return;
+    }
     const execucao = execucoesReenviaveisRef.current.get(mensagemId);
     if (!execucao) return;
     atualizarMensagem(mensagemId, { permiteReenvio: false });
@@ -1071,6 +1257,7 @@ export function useAssistenteIaLaudo(entrada: EntradaAssistenteIaLaudo) {
   const fechar = useCallback(() => setAberto(false), []);
 
   const limparConversa = () => {
+    consultasReenviaveisRef.current.clear();
     setMensagens([]);
     setErro(null);
   };
@@ -1086,7 +1273,9 @@ export function useAssistenteIaLaudo(entrada: EntradaAssistenteIaLaudo) {
     if (comando.tipo === 'executar_acao') void executarAcao(comando.acao, comando.complemento);
     else if (comando.tipo === 'enviar_pedido_livre') void consultar(comando.mensagem);
     else if (comando.tipo === 'perguntar_documento_completo') perguntarDocumentoCompleto(comando.pergunta);
-    else if (comando.tipo === 'reenviar_mensagem') void reenviarMensagem(comando.mensagemId);
+    else if (comando.tipo === 'reenviar_mensagem') void reenviarMensagem(comando.mensagemId, comando.semIlegiveis);
+    else if (comando.tipo === 'definir_figuras') definirFiguras(comando.incluir, comando.chaves);
+    else if (comando.tipo === 'definir_qualidade_figuras') definirQualidadeFiguras(comando.manterOriginal);
     else if (comando.tipo === 'cancelar_operacao') void cancelarOperacao();
     else if (comando.tipo === 'retomar_operacao') void retomarOperacao();
     else if (comando.tipo === 'limpar_conversa') limparConversa();
@@ -1142,6 +1331,7 @@ export function useAssistenteIaLaudo(entrada: EntradaAssistenteIaLaudo) {
     escopos: opcoesEscopo,
     memoriaConsiderada,
     falhaConversa: conversa.falha,
+    figurasPergunta,
   };
   const estadoPainelRef = useRef({ campos: estadoPainel, mensagens });
   estadoPainelRef.current = { campos: estadoPainel, mensagens };
@@ -1266,7 +1456,10 @@ export function useAssistenteIaLaudo(entrada: EntradaAssistenteIaLaudo) {
       onInserirDescricao: (mensagemId: string, destino: DestinoDescricaoIa, texto: string) => void inserirDescricao(mensagemId, destino, texto),
       onLiberarInsercao: liberarInsercao,
       onRemoverFigura: () => removerFiguraIndicada(),
-      onReenviarMensagem: (mensagemId: string) => void reenviarMensagem(mensagemId),
+      onReenviarMensagem: (mensagemId: string, semIlegiveis?: boolean) => void reenviarMensagem(mensagemId, semIlegiveis),
+      figurasPergunta,
+      onDefinirFiguras: definirFiguras,
+      onDefinirQualidadeFiguras: definirQualidadeFiguras,
       onNavegarEvidencia: (evidencia: BlocoContextoIa) => void navegarParaEvidencia(evidencia),
       modeloSelecionado: modeloIaSessao || undefined,
       opcoesModelo: provedorIaSessao

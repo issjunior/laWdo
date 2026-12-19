@@ -127,3 +127,27 @@ describe('conversa persistida do assistente de IA', () => {
     expect(esquemaMensagemConversaIa.safeParse(salvo).success).toBe(true)
   })
 })
+
+describe('figuras na conversa gravada', () => {
+  it('grava o resumo do envio e a imagem da evidência, sem o estado de reenvio', () => {
+    const arquivo = paraArquivo({
+      ...mensagem('m'),
+      role: 'assistant',
+      figurasConsulta: { enviadas: [1, 2], fora: [3], qualidade: 'economica' },
+      figurasIlegiveis: [3],
+      permiteReenvio: true,
+      evidencias: [{
+        id: 'figura-1', tipo: 'figura', ordem: 0, secaoId: 'exames', secaoTitulo: 'Exames', titulo: 'Figura 1',
+        texto: 'Vista', ancora: 'oc-1', imagemId: 'img-1',
+      }],
+    })
+
+    const lida = esquemaMensagemConversaIa.parse(JSON.parse(JSON.stringify(arquivo)))
+
+    expect(lida.figurasConsulta).toEqual({ enviadas: [1, 2], fora: [3], qualidade: 'economica' })
+    expect(lida.evidencias?.[0].imagemId).toBe('img-1')
+    expect(lida).not.toHaveProperty('figurasIlegiveis')
+    expect(lida).not.toHaveProperty('permiteReenvio')
+    expect(JSON.stringify(lida)).not.toContain('data:image')
+  })
+})

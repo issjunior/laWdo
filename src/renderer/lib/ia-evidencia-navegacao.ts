@@ -19,6 +19,11 @@ export function localizarAlvoEvidencia(
   evidencia: BlocoContextoIa,
   preparar: (html: string) => string = html => html,
 ): HTMLElement {
+  if (evidencia.imagemId) {
+    const figuras = Array.from(raiz.querySelectorAll<HTMLElement>('.laudo-figure[data-image-id]'))
+      .filter(figura => figura.getAttribute('data-image-id') === evidencia.imagemId);
+    return figuras.find(figura => figura.getAttribute('data-figure-id') === evidencia.ancora) ?? figuras[0] ?? raiz;
+  }
   const identificado = Array.from(raiz.querySelectorAll<HTMLElement>('[id], [data-arma-chave], [data-arma-indice]'))
     .find(elemento => elemento.id === evidencia.ancora
       || elemento.getAttribute('data-arma-chave') === evidencia.ancora

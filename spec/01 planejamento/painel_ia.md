@@ -16,9 +16,47 @@ Situação em 19/12/2026, na branch `feature/assistente-ia-painel`. A seção 2 
 | 3 | Implementada no commit `aaeeee36`. Aceite conferido com IA simulada. |
 | 4 | Implementada no commit `81b3bb53`, com os ajustes de uso do painel descritos abaixo. Aceite conferido com IA simulada. |
 | 5 | Implementada nesta branch. **Aceite incompleto.** |
-| 6 | Não iniciada. |
+| 6 | Implementada nesta branch. Aceite conferido com IA simulada. |
 
 Antes do PR para a `main`, faltam a auditoria `/spec` das specs afetadas pelas etapas já implementadas e os testes de regressão dos comportamentos novos da etapa 4.
+
+### Etapa 6
+
+**Implementado**
+
+- As figuras das seções consultadas são inventariadas em ordem, com o número do laudo inteiro, inclusive as de tabelas, pares, seções recolhidas e sem legenda. Molduras de exemplo, fotos ainda não inseridas e prévias de placeholder ficam de fora.
+- O processo principal prepara as imagens antes de qualquer chamada: confere privacidade, visão do modelo, vínculo com o laudo e quantidade, reduz pela qualidade efetiva com o mesmo cache da descrição de figura e envia uma vez cada foto repetida, com os rótulos de todas as ocorrências. O pedido é uma única chamada.
+- Cada figura enviada é uma evidência própria. **Ver no laudo** a localiza, e a resposta avisa se a foto ou a legenda mudou; a renumeração sozinha não conta.
+- Uma recusa por tamanho não é repetida. Falha transitória e limite de uso oferecem **Tentar novamente**; arquivo ilegível identifica as figuras e oferece também o envio sem elas. O reenvio não duplica a pergunta.
+
+**Mudanças visíveis na interface**
+
+- Acima do campo de pergunta, **Incluir figuras** mostra quantas vão e em que qualidade, com **Escolher**, as que ficam de fora e o motivo quando não podem seguir. Começa ligado quando todas cabem no modelo; senão, desligado, com sugestão quando a pergunta fala de imagens.
+- Com a qualidade **Original** e várias figuras, o envio usa **Econômica**, com aviso e **Manter Original**. A preferência salva não muda.
+- Modelo sem visão é informado antes do envio, com o atalho para o modelo com visão do mesmo provedor. No Modo protegido não há esse atalho.
+- Toda resposta sobre um contexto com figuras diz quantas foram enviadas ou que foi respondida só com texto e legendas.
+
+**Mudança no contrato.** O estado da janela destacada envia `figurasPergunta`; há os comandos `definir_figuras` e `definir_qualidade_figuras`, e `reenviar_mensagem` aceita `semIlegiveis`. `ia:consultar` recebe `figuras` e, na falha de leitura, devolve `figurasIlegiveis`. A conversa gravada passa a incluir o resumo do envio e a imagem de cada evidência de figura, sem fotos, e o remapeamento da importação os acompanha.
+
+**Verificado**
+
+- `type-check`, `lint` e `npm test` sem falhas.
+- Testes de regressão no repositório: recusa no Modo protegido, mudança de privacidade durante a preparação, corpo sem bytes de imagem, leitura e deduplicação das fotos, recusa por tamanho, cancelamento, inventário e numeração, evidência desatualizada, conversa gravada e importada, contratos da janela destacada, reenvio e controles do painel. Foram estendidas as suítes existentes de execução, contratos, conversa gravada, controlador do assistente e transferência da conversa; a dos handlers do painel passou a simular o novo serviço.
+- No aplicativo, com o provedor simulado na camada de rede, nas quatro combinações de editor e painel, com 40 figuras sintéticas (foto repetida, retrato, recorte, par, sem legenda e seção recolhida): uma chamada em ordem com 39 imagens, início desligado e escolha com limite 3, modelo sem visão, recusa por tamanho, falha transitória, cancelamento, arquivo ilegível, mudança de privacidade antes do envio, Modo protegido, edição durante a espera, navegação até a figura, leitura sem pendência e preferência de qualidade preservada. O roteiro foi temporário e não está no repositório.
+
+**Não conferido**
+
+- Provedor real e limites reais de imagens e tamanho; o catálogo segue provisório.
+- No aplicativo: limite de uso (429) com prazo, troca de laudo durante a espera, mudança de privacidade durante a preparação das imagens e tema escuro.
+- Corretor, sugestões, dicionário e precedência do menu, que esta etapa não altera.
+- Comparação de desempenho com a referência da etapa 0, que não existe.
+
+**Limites conhecidos**
+
+- Quando o texto do contexto precisa ser dividido em partes, as figuras ficam desligadas; elas não acompanham a consolidação.
+- A estimativa de tamanho decide apenas o início; o limite em bytes é conferido no envio, e **Escolher** trava somente pela quantidade.
+- A indicação de Modo protegido e de qualidade é lida ao abrir o painel ou o laudo; o envio relê as duas.
+- A escolha de figuras vale para o contexto e o modelo atuais e não é gravada. O reenvio não é oferecido depois de fechar o laudo.
 
 ### Etapa 5
 
