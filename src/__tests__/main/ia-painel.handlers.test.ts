@@ -22,6 +22,9 @@ const mocks = vi.hoisted(() => ({
   exigirSessao: vi.fn(),
   vincularJanelaFilha: vi.fn(),
   encerrarSessao: vi.fn(),
+  carregarConversa: vi.fn(),
+  gravarConversa: vi.fn(),
+  registrarErro: vi.fn(),
 }));
 
 vi.mock('electron', () => {
@@ -82,9 +85,15 @@ vi.mock('../../main/services/ia-execucao.service.js', () => ({
   },
 }));
 
+vi.mock('../../main/services/conversa-ia.service.js', () => ({
+  conversaIaService: { carregar: mocks.carregarConversa, gravar: mocks.gravarConversa },
+  ERRO_CONVERSA_ENCERRADA: 'CONVERSA_ENCERRADA',
+  ERRO_CONVERSA_GRANDE: 'CONVERSA_GRANDE',
+}));
+
 vi.mock('../../main/utils/logger.js', () => ({
   logDebug: vi.fn(),
-  logError: vi.fn(),
+  logError: mocks.registrarErro,
 }));
 
 import { registerIAHandlers } from '../../main/ipc/handlers/ia.handlers';
@@ -289,5 +298,58 @@ describe('handlers IPC do painel de IA', () => {
 
     expect(canais).toContain('ia:consultar');
     for (const antigo of ['ia:revisarOrtografia', 'ia:adequarEscrita', 'ia:perguntar']) expect(canais).not.toContain(antigo);
+  });
+
+  it('recusa a conversa sem sessão ou com dados inválidos antes de chegar ao arquivo', async () => {
+    registerIAHandlers({ preloadPath: 'preload.js', rendererHtmlPath: 'index.html', isDev: false });
+    const handle = new Map(mocks.ipcHandle.mock.calls.map(([canal, callback]) => [canal, callback]));
+    const carregar = handle.get('ia:carregar-conversa');
+    const gravar = handle.get('ia:gravar-conversa');
+    const evento = { sender: { id: 303 } };
+    const valida = { id: 'm1', role: 'user', content: 'Pergunta', timestamp: 1 };
+
+    for (const [laudoId, geracao, mensagens] of [
+      [1, 0, [valida]],
+      ['laudo', '0', [valida]],
+      ['laudo', 0.5, [valida]],
+      ['laudo', 0, 'conversa'],
+      ['laudo', 0, [{ ...valida, miniatura: 'data:image/png;base64,AAAA' }]],
+      ['laudo', 0, [{ ...valida, role: 'system' }]],
+    ]) {
+      expect(await gravar(evento, laudoId, geracao, mensagens)).toEqual({ success: false, error: 'Não foi possível salvar a conversa neste computador.' });
+    }
+    expect(await carregar(evento, 7)).toEqual({ success: false, error: 'Não foi possível carregar a conversa salva deste laudo.' });
+
+    mocks.exigirSessao.mockImplementation(() => { throw new Error('SESSAO_AUSENTE'); });
+    expect((await carregar(evento, 'laudo')).success).toBe(false);
+    expect((await gravar(evento, 'laudo', 0, [valida])).success).toBe(false);
+    mocks.exigirSessao.mockReturnValue('usuario-1');
+
+    expect(mocks.carregarConversa).not.toHaveBeenCalled();
+    expect(mocks.gravarConversa).not.toHaveBeenCalled();
+  });
+
+  it('devolve os códigos previstos e não leva o conteúdo da conversa ao log nem ao erro', async () => {
+    registerIAHandlers({ preloadPath: 'preload.js', rendererHtmlPath: 'index.html', isDev: false });
+    const handle = new Map(mocks.ipcHandle.mock.calls.map(([canal, callback]) => [canal, callback]));
+    const gravar = handle.get('ia:gravar-conversa');
+    const evento = { sender: { id: 303 } };
+    const mensagens = [{ id: 'm1', role: 'user', content: 'Dado pericial reservado', timestamp: 1 }];
+
+    mocks.gravarConversa.mockResolvedValueOnce(undefined);
+    expect(await gravar(evento, 'laudo', 2, mensagens)).toEqual({ success: true });
+    expect(mocks.gravarConversa).toHaveBeenCalledWith('laudo', 2, mensagens);
+
+    for (const codigo of ['CONVERSA_ENCERRADA', 'CONVERSA_GRANDE']) {
+      mocks.gravarConversa.mockRejectedValueOnce(new Error(codigo));
+      expect(await gravar(evento, 'laudo', 2, mensagens)).toEqual({ success: false, error: codigo });
+    }
+    expect(mocks.registrarErro).not.toHaveBeenCalled();
+
+    mocks.gravarConversa.mockRejectedValueOnce(new Error('Falha em C:/dados com Dado pericial reservado'));
+    const resposta = await gravar(evento, 'laudo', 2, mensagens);
+    expect(resposta).toEqual({ success: false, error: 'Não foi possível salvar a conversa neste computador.' });
+    expect(mocks.registrarErro).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(mocks.registrarErro.mock.calls)).not.toContain('reservado');
   });
 });

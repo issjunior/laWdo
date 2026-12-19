@@ -28,6 +28,7 @@ import type {
   ProgressoIa,
   ProgressoConsultaIa,
 } from '../shared/types/ia.types.js';
+import type { ConversaIaCarregada, MensagemConversaIa, RespostaConversaIa } from '../shared/types/conversa-ia.types.js';
 import type {
   ApiCredenciaisGdl,
   DashboardResponse,
@@ -435,6 +436,8 @@ export interface IpcAPI {
     descreverImagem: (solicitacao: SolicitacaoDescricaoImagemIa) => Promise<UserResponse<RespostaDescricaoImagemIa>>;
     cancelar: (operationId: string) => Promise<UserResponse>;
     descartarRetomada: (retomadaId: string) => Promise<UserResponse>;
+    carregarConversa: (laudoId: string) => Promise<RespostaConversaIa<ConversaIaCarregada>>;
+    gravarConversa: (laudoId: string, geracao: number, mensagens: MensagemConversaIa[]) => Promise<RespostaConversaIa>;
     testarConexao: (solicitacao: SolicitacaoTesteConexaoIa) => Promise<UserResponse<ContextoIa>>;
     copiarResposta: (texto: string, html?: string) => Promise<UserResponse>;
     onProgresso: (callback: (progresso: ProgressoIa) => void) => () => void;
@@ -812,6 +815,8 @@ const ALLOWED_CHANNELS = new Set([
   'ia:consultar',
   'ia:cancelar',
   'ia:descartar-retomada',
+  'ia:carregar-conversa',
+  'ia:gravar-conversa',
   'ia:testar-conexao',
   'ia:copiar-resposta',
   'ia:progresso',
@@ -1933,6 +1938,8 @@ contextBridge.exposeInMainWorld('ipcAPI', {
     descreverImagem: (solicitacao: SolicitacaoDescricaoImagemIa) => invocarComDiagnostico('ia:descrever-imagem', solicitacao),
     cancelar: (operationId: string) => invocarComDiagnostico('ia:cancelar', operationId),
     descartarRetomada: (retomadaId: string) => invocarComDiagnostico('ia:descartar-retomada', retomadaId),
+    carregarConversa: (laudoId: string) => invocarComDiagnostico('ia:carregar-conversa', laudoId),
+    gravarConversa: (laudoId: string, geracao: number, mensagens: MensagemConversaIa[]) => invocarComDiagnostico('ia:gravar-conversa', laudoId, geracao, mensagens),
     testarConexao: (solicitacao: SolicitacaoTesteConexaoIa) => invocarComDiagnostico('ia:testar-conexao', solicitacao),
     copiarResposta: (texto: string, html?: string) => invocarComDiagnostico('ia:copiar-resposta', texto, html),
     onProgresso: (callback: (progresso: ProgressoIa) => void) => {

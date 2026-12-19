@@ -183,6 +183,9 @@ export interface PreviaBkpLaudo {
   substituiRep: boolean;
   substituiLaudo: boolean;
   bloqueio?: string;
+  /** Há conversa do Assistente IA neste computador, que será descartada. */
+  conversaLocal?: boolean;
+  conversaNoArquivo?: 'valida' | 'ilegivel';
 }
 export interface RespostaBkpLaudo<T = undefined> {
   success: boolean;

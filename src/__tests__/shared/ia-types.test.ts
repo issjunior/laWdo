@@ -105,6 +105,11 @@ describe('contratos compartilhados de IA', () => {
     expect(comandoPainelIaValido({ tipo: 'confirmar_execucao' })).toBe(true);
     expect(comandoPainelIaValido({ tipo: 'limpar_conversa' })).toBe(true);
     expect(comandoPainelIaValido({ tipo: 'retomar_operacao' })).toBe(true);
+    expect(comandoPainelIaValido({ tipo: 'repetir_conversa' })).toBe(true);
+    for (const falhaConversa of ['Não foi possível salvar', null]) {
+      expect(atualizacaoPainelIaValida({ tipo: 'delta', revisao: 2, alteracoes: { falhaConversa } })).toBe(true);
+    }
+    expect(atualizacaoPainelIaValida({ tipo: 'delta', revisao: 2, alteracoes: { falhaConversa: 1 } })).toBe(false);
     expect(progressoIaValido({
       operationId: 'operacao-1',
       fase: 'processando',

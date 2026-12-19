@@ -254,7 +254,7 @@ export function CompositorIa({
         </p>
       )}
       <p className="px-1 text-[10px] text-muted-foreground">
-        A IA pode errar: revise antes de aplicar. A conversa se perde ao fechar o laudo.
+        A IA pode errar: revise antes de aplicar. A conversa fica salva neste computador até a conclusão do laudo.
       </p>
     </div>
   );

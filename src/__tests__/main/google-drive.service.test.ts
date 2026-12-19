@@ -275,6 +275,8 @@ describe('GoogleDriveService', () => {
 
     await expect(googleDriveService.enviarLaudo('usuario-1', 'laudo-1', true)).resolves.toMatchObject({ id: 'existente' });
     expect(enviarArquivo).not.toHaveBeenCalled();
+    // Laudo concluído não leva a conversa do assistente de IA.
+    expect(mocks.exportarBkp).toHaveBeenLastCalledWith('laudo-1', expect.any(String), { incluirApresentacao: true, incluirConversa: false });
   });
 
   it('permite o envio manual de um laudo em andamento usando a última atualização como referência', async () => {
@@ -286,6 +288,7 @@ describe('GoogleDriveService', () => {
     });
 
     await expect(googleDriveService.enviarLaudo('usuario-1', 'laudo-1', true)).resolves.toMatchObject({ id: 'existente' });
+    expect(mocks.exportarBkp).toHaveBeenLastCalledWith('laudo-1', expect.any(String), { incluirApresentacao: true, incluirConversa: true });
   });
 
   it('exige confirmação da substituição no envio manual quando já existe cópia', async () => {

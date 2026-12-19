@@ -14,10 +14,49 @@ Situação em 19/12/2026, na branch `feature/assistente-ia-painel`. A seção 2 
 | 1 | Implementada no commit `cefe5f6f`. Aceite conferido com IA simulada. |
 | 2 | Implementada no commit `1f8e5f26`. Aceite conferido com IA simulada. |
 | 3 | Implementada no commit `aaeeee36`. Aceite conferido com IA simulada. |
-| 4 | Implementada, com os ajustes de uso do painel descritos abaixo. Aceite conferido com IA simulada. |
-| 5 e 6 | Não iniciadas. A próxima é a etapa 5, conversa em arquivo e backups. |
+| 4 | Implementada no commit `81b3bb53`, com os ajustes de uso do painel descritos abaixo. Aceite conferido com IA simulada. |
+| 5 | Implementada nesta branch. **Aceite incompleto.** |
+| 6 | Não iniciada. |
 
 Antes do PR para a `main`, faltam a auditoria `/spec` das specs afetadas pelas etapas já implementadas e os testes de regressão dos comportamentos novos da etapa 4.
+
+### Etapa 5
+
+Substitui o que os registros anteriores dizem sobre a conversa se perder ao fechar o laudo.
+
+**Implementado**
+
+- A conversa de laudo em andamento é gravada em `userData/conversas-ia/<laudoId>.json`, pelos canais `ia:carregar-conversa` e `ia:gravar-conversa`, com sessão exigida, formato validado, limite de 10 MB, troca por arquivo temporário e uma escrita por vez por laudo. O arquivo não leva fotos, miniaturas, HTML nem proposta aplicável.
+- Concluir, excluir o laudo ou a REP apaga a conversa. Na reabertura, inclusive pela atualização do GDL, a remoção é confirmada antes; se falhar, o laudo não reabre. A inicialização remove arquivos órfãos e temporários, e um arquivo ilegível é separado, com aviso.
+- O backup completo leva as conversas dos laudos em andamento e, na restauração, troca a pasta junto com o banco e as imagens, com reversão. O envio manual ao Google Drive de laudo em andamento leva a conversa, com seções e imagens remapeadas na importação. O `.bkp` individual e a cópia pré-atualização não levam.
+
+**Mudanças visíveis na interface**
+
+- O rodapé informa que a conversa fica salva neste computador até a conclusão do laudo.
+- Uma falha ao salvar aparece no painel e na janela destacada, com **Tentar novamente**, sem nova chamada de IA.
+- A exportação do `.bkp`, a importação sobre laudo existente e o envio ao Google Drive informam o que acontece com a conversa.
+
+**Mudança no contrato da janela destacada.** O estado envia `falhaConversa`, e há o comando `repetir_conversa`.
+
+**Verificado**
+
+- `type-check`, `lint`, `npm test` e smoke E2E sem falhas. Dois testes existentes tiveram a preparação ajustada (coluna `status` no banco mínimo e simulação do novo serviço).
+- Testes de regressão em `src/__tests__/`: serviço (`main/conversa-ia.service.integration.test.ts`), ciclo de vida (`main/conversa-ia-ciclo.integration.test.ts`), backup completo com dois laudos em andamento e um concluído, falha simulada e reversão (`main/backup-completo-conversas.integration.test.ts`), gravação na interface (`renderer/conversa-persistida.test.tsx`) e casos acrescentados às suítes de IPC, contrato e janela destacada, atualização pelo GDL, `.bkp` e Google Drive. Cinco regras quebradas de propósito (filtro do backup, remoção na reabertura, `.bkp` sem conversa, geração e gravação antes da carga) fizeram os testes falhar.
+- No aplicativo, com a IA simulada: conversa recuperada ao reabrir o laudo e o aplicativo, falha real de gravação e nova tentativa sem duplicar mensagens, limpeza, conclusão e reabertura; recuperação, evidência, inserção e janela destacada também em **Por seções**. Os roteiros foram temporários. Os `ERR_BLOCKED_BY_CLIENT` no console vêm do bloqueio de rede do perfil isolado.
+
+**Não conferido**
+
+- Restauração do backup completo pela interface.
+- Restauração de uma cópia com conversa pelo Google Drive simulado, de ponta a ponta.
+- Abertura do `.bkp` exportado na versão anterior.
+- Provedor real e comparação de desempenho com a referência da etapa 0.
+
+**Limites conhecidos**
+
+- A conversa é gravada sem cifragem no perfil do usuário, como o banco e as imagens.
+- Uma proposta de reescrita recuperada pode ser lida e copiada, mas não aplicada.
+- Versões anteriores do laWdo não abrem uma cópia do Google Drive que contenha conversa.
+- Se a troca da conversa local falhar depois de uma importação, a antiga permanece, com referências que deixaram de valer, até a conclusão do laudo ou **Limpar conversa**.
 
 ### Ajustes de uso após a etapa 4
 

@@ -64,6 +64,7 @@ export function EnviarCopiaGoogleDriveDialog({ aberto, laudoId, possuiCopiaVigen
             ? 'Conecte uma conta institucional na página Backup e restauração antes de enviar uma cópia.'
             : possuiCopiaVigente ? 'A cópia vigente será substituída depois da validação da nova cópia.' : 'A cópia será cifrada antes de ser enviada para Meu Drive/laWdo.'}</p>
         </div>
+        <p className="text-xs text-muted-foreground">Com o laudo em elaboração, a conversa do Assistente IA acompanha a cópia. Versões anteriores do laWdo não abrem uma cópia com conversa.</p>
         {enviando && <div className="space-y-3 rounded-lg border border-primary/20 bg-primary/5 p-3" aria-live="polite">
           <Progress value={null} />
           <div className="flex items-center gap-2 text-sm text-muted-foreground">

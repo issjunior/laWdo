@@ -74,6 +74,8 @@ export function ImportarBkpLaudo({ onImportado }: { onImportado: (laudoId: strin
           <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2"><dt>REP</dt><dd>{previa.numeroRep}</dd><dt>Exame</dt><dd>{previa.tipoExame}</dd><dt>Status</dt><dd>{previa.status}</dd><dt>Figuras</dt><dd>{previa.figuras}</dd></dl>
           <p>O laudo usará seu nome de perito e seus padrões de cabeçalho e fechamento. O texto, o status e as datas do arquivo serão preservados.</p>
           {previa.bloqueio ? <Alert variant="destructive"><AlertDescription>{previa.bloqueio}</AlertDescription></Alert> : previa.substituiRep && <label className="flex items-start gap-3 rounded-md border p-3"><Checkbox checked={confirmado} disabled={ocupado} onCheckedChange={valor => setConfirmado(valor === true)} /><span>Confirmo substituir os dados da REP{previa.substituiLaudo ? ' e o laudo existente, incluindo suas imagens' : ''} pelos dados deste arquivo.</span></label>}
+          {!previa.bloqueio && previa.conversaLocal && <p>A conversa do Assistente IA salva neste computador será descartada{previa.conversaNoArquivo === 'valida' ? ' e substituída pela do arquivo' : ''}.</p>}
+          {!previa.bloqueio && previa.conversaNoArquivo === 'ilegivel' && <p>A conversa do Assistente IA deste arquivo não pôde ser lida. O laudo será importado sem ela.</p>}
         </div>}
         <DialogFooter>
           <Button variant="outline" disabled={ocupado} onClick={() => { setAberto(false); void cancelar(); }}>Cancelar</Button>

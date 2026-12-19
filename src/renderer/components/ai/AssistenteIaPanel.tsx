@@ -25,6 +25,8 @@ interface AssistenteIaPanelProps {
   onRascunho?: (texto: string) => void;
   memoriaConsiderada?: number;
   onLimparConversa?: () => void;
+  falhaConversa?: string | null;
+  onRepetirConversa?: () => void;
   onApplyResponse: (mensagem: ChatMessage) => void;
   modoAplicacao?: 'inserir' | 'substituir';
   loading?: boolean;
@@ -79,13 +81,13 @@ const FASES_CONSULTA: Record<ProgressoConsultaIa['fase'], string> = {
 };
 
 type AndamentoIaProps = Pick<AssistenteIaPanelProps,
-  'loading' | 'progresso' | 'error' | 'avisoLimite' | 'retomada' | 'onRetomarOperacao'>;
+  'loading' | 'progresso' | 'error' | 'avisoLimite' | 'retomada' | 'onRetomarOperacao' | 'falhaConversa' | 'onRepetirConversa'>;
 
 /** Lotes, falhas e retomada ficam fora da rolagem, sempre à vista. */
-function AndamentoIa({ loading, progresso, error, avisoLimite, retomada, onRetomarOperacao }: AndamentoIaProps) {
+function AndamentoIa({ loading, progresso, error, avisoLimite, retomada, onRetomarOperacao, falhaConversa, onRepetirConversa }: AndamentoIaProps) {
   const emLotes = loading && progresso && progresso.totalLotes > 1;
   const podeRetomar = retomada && !loading && onRetomarOperacao;
-  if (!emLotes && !avisoLimite && !error && !podeRetomar) return null;
+  if (!emLotes && !avisoLimite && !error && !podeRetomar && !falhaConversa) return null;
 
   return (
     <div className="max-h-[35%] shrink-0 space-y-2 overflow-y-auto border-t px-4 py-2">
@@ -135,6 +137,19 @@ function AndamentoIa({ loading, progresso, error, avisoLimite, retomada, onRetom
         </Alert>
       )}
 
+      {falhaConversa && (
+        <Alert variant="destructive" className="text-xs">
+          <AlertDescription>
+            <p>{falhaConversa}</p>
+            {onRepetirConversa && (
+              <Button type="button" variant="outline" size="sm" className="mt-2 h-7" onClick={onRepetirConversa}>
+                Tentar novamente
+              </Button>
+            )}
+          </AlertDescription>
+        </Alert>
+      )}
+
       {podeRetomar && (
         <Button type="button" variant="outline" className="w-full" onClick={onRetomarOperacao}>
           Continuar do lote {retomada.lotesConcluidos + 1} de {retomada.totalLotes}
@@ -151,6 +166,8 @@ export const AssistenteIaPanel: React.FC<AssistenteIaPanelProps> = (props) => {
     messages,
     onSendMessage,
     onLimparConversa,
+    falhaConversa,
+    onRepetirConversa,
     modoAplicacao = 'inserir',
     loading = false,
     progresso = null,
@@ -272,6 +289,8 @@ export const AssistenteIaPanel: React.FC<AssistenteIaPanelProps> = (props) => {
         avisoLimite={avisoLimite}
         retomada={retomada}
         onRetomarOperacao={onRetomarOperacao}
+        falhaConversa={falhaConversa}
+        onRepetirConversa={onRepetirConversa}
       />
 
       <CompositorIa

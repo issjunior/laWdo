@@ -25,8 +25,8 @@ beforeEach(async () => {
   await sqlite.executeNonQuery("INSERT INTO users VALUES ('perito', NULL, 'perito-local', 'local@teste.invalid', 'hash-local')");
   await sqlite.executeNonQuery('CREATE TABLE reps (id TEXT PRIMARY KEY)');
   await sqlite.executeNonQuery("INSERT INTO reps VALUES ('rep')");
-  await sqlite.executeNonQuery('CREATE TABLE laudos (id TEXT PRIMARY KEY, conteudo TEXT NOT NULL)');
-  await sqlite.executeNonQuery("INSERT INTO laudos VALUES ('laudo', '<p>Laudo</p>'), ('outro', '<p>Outro laudo</p>')");
+  await sqlite.executeNonQuery("CREATE TABLE laudos (id TEXT PRIMARY KEY, conteudo TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'Em andamento')");
+  await sqlite.executeNonQuery("INSERT INTO laudos (id, conteudo) VALUES ('laudo', '<p>Laudo</p>'), ('outro', '<p>Outro laudo</p>')");
   await sqlite.executeNonQuery('CREATE TABLE configuracoes (chave TEXT PRIMARY KEY, valor TEXT)');
   await sqlite.executeNonQuery(`CREATE TABLE imagens_laudo (
     id TEXT PRIMARY KEY, laudo_id TEXT REFERENCES laudos(id), caminho_relativo TEXT,

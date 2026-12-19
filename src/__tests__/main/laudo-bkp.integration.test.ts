@@ -279,3 +279,101 @@ describe('transferência portável de um laudo', () => {
   });
 
 });
+
+describe('conversa do assistente de IA na transferência de um laudo', () => {
+  const bytes = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jB1sAAAAASUVORK5CYII=', 'base64');
+  let conversas: typeof import('../../main/services/conversa-ia.service');
+
+  beforeEach(async () => {
+    conversas = await import('../../main/services/conversa-ia.service');
+    await sqlite.executeNonQuery("UPDATE laudos SET status = 'Em andamento', data_conclusao = NULL, data_entrega = NULL WHERE id = 'laudo'");
+  });
+
+  async function gravar(content: string, extras: Record<string, unknown> = {}): Promise<void> {
+    const { geracao } = await conversas.conversaIaService.carregar('laudo');
+    await conversas.conversaIaService.gravar('laudo', geracao, [{ id: content, role: 'assistant', content, timestamp: 1, ...extras }]);
+  }
+
+  async function empacotar(conversa?: string) {
+    const { criarArquivoLaudo } = await import('../../main/services/laudo-bkp-arquivo.service');
+    await servico.exportarBkpLaudo('laudo', arquivo);
+    const pacote = await servico.lerBkpLaudo(arquivo, extraido);
+    const alterado = path.join(diretorio, 'alterado.bkp');
+    const destino = path.join(diretorio, 'alterado');
+    await criarArquivoLaudo(alterado, '0.1.29', [
+      { nome: 'laudo.json', conteudo: Buffer.from(JSON.stringify(pacote)) },
+      ...(conversa === undefined ? [] : [{ nome: 'conversa-ia.json', conteudo: Buffer.from(conversa) }]),
+    ]);
+    return { pacote: await servico.lerBkpLaudo(alterado, destino), destino };
+  }
+
+  async function importar(pacote: Awaited<ReturnType<typeof empacotar>>['pacote'], destino: string) {
+    const previa = await servico.analisarConflitosBkp(pacote, destino);
+    const id = await servico.importarBkpLaudo(pacote, destino, 'perito', previa.identidade, true);
+    return { id, previa: previa.previa, mensagens: (await conversas.conversaIaService.carregar(id)).mensagens };
+  }
+
+  it('só inclui a conversa quando pedida e com o laudo em elaboração', async () => {
+    await gravar('Resposta reservada');
+    const exportar = async (nome: string, opcoes?: { incluirConversa?: boolean }) => {
+      const destino = path.join(diretorio, nome);
+      await servico.exportarBkpLaudo('laudo', path.join(diretorio, `${nome}.bkp`), opcoes);
+      await servico.lerBkpLaudo(path.join(diretorio, `${nome}.bkp`), destino);
+      return readFile(path.join(destino, 'conversa-ia.json'), 'utf8').catch(() => null);
+    };
+
+    expect(await exportar('padrao')).toBeNull();
+    expect((await readFile(path.join(diretorio, 'padrao.bkp'))).includes(Buffer.from('Resposta reservada'))).toBe(false);
+    expect(await exportar('pedida', { incluirConversa: true })).toContain('Resposta reservada');
+
+    await sqlite.executeNonQuery("UPDATE laudos SET status = 'Concluído' WHERE id = 'laudo'");
+    expect(await exportar('concluido', { incluirConversa: true })).toBeNull();
+  });
+
+  it('remapeia seção e figura da conversa importada e descarta a local', async () => {
+    const relativo = 'imagens/laudos/laudo/foto.png';
+    await mkdir(path.join(diretorio, 'imagens/laudos/laudo'), { recursive: true });
+    await writeFile(path.join(diretorio, relativo), bytes);
+    await sqlite.executeNonQuery('INSERT INTO imagens_laudo (id, laudo_id, nome_arquivo, caminho_relativo, mime_type, tamanho, sha256) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      ['foto', 'laudo', 'foto.png', relativo, 'image/png', bytes.length, createHash('sha256').update(bytes).digest('hex')]);
+    await sqlite.executeNonQuery("UPDATE laudos SET conteudo = ? WHERE id = 'laudo'",
+      [`<h2 data-secao-id="secao">Seção</h2><figure data-image-id="foto"><img src="data:image/png;base64,${bytes.toString('base64')}"></figure>`]);
+    await gravar('Do pacote', {
+      contexto: { chave: 'secao', rotulo: 'Seção' },
+      evidencias: [{ id: 'b1', tipo: 'paragrafo', ordem: 0, secaoId: 'secao', secaoTitulo: 'Seção', titulo: 'Seção', texto: 'Trecho', ancora: 'secao-1' }],
+      figura: { imagemId: 'foto', ocorrenciaId: null },
+    });
+    await servico.exportarBkpLaudo('laudo', arquivo, { incluirConversa: true });
+    const pacote = await servico.lerBkpLaudo(arquivo, extraido);
+    await gravar('Conversa local posterior');
+
+    const { id, previa, mensagens } = await importar(pacote, extraido);
+
+    expect(previa).toMatchObject({ conversaLocal: true, conversaNoArquivo: 'valida' });
+    const [laudo] = await sqlite.executeQuery<{ estrutura_incorporada_json: string }>('SELECT * FROM laudos WHERE id = ?', [id]);
+    const secaoNova = estrutura.lerEstruturaIncorporada(laudo)?.template.secoes[0].id;
+    const [imagem] = await sqlite.executeQuery<{ id: string }>('SELECT id FROM imagens_laudo WHERE laudo_id = ?', [id]);
+    expect(secaoNova).not.toBe('secao');
+    expect(mensagens).toEqual([expect.objectContaining({
+      content: 'Do pacote',
+      contexto: { chave: secaoNova, rotulo: 'Seção' },
+      evidencias: [expect.objectContaining({ secaoId: secaoNova, ancora: `${secaoNova}-1` })],
+      figura: { imagemId: imagem.id, ocorrenciaId: null },
+    })]);
+  });
+
+  it.each([
+    ['sem conversa', undefined, undefined],
+    ['com conversa ilegível', '{"formato":1,', 'ilegivel'],
+  ])('restaura o laudo de um pacote %s e descarta a conversa local', async (_caso, conteudo, situacao) => {
+    await gravar('Conversa local');
+    const { pacote, destino } = await empacotar(conteudo);
+
+    const { id, previa, mensagens } = await importar(pacote, destino);
+
+    expect(previa.conversaLocal).toBe(true);
+    expect(previa.conversaNoArquivo).toBe(situacao);
+    expect(id).toBe('laudo');
+    expect(mensagens).toEqual([]);
+  });
+});

@@ -113,6 +113,10 @@ export default function PainelIaWindow() {
         onRetomarOperacao={() =>
           window.ipcAPI.ia.painelEnviarComando({ tipo: 'retomar_operacao' })
         }
+        falhaConversa={estado.falhaConversa}
+        onRepetirConversa={() =>
+          window.ipcAPI.ia.painelEnviarComando({ tipo: 'repetir_conversa' })
+        }
         onReencaixar={() => window.ipcAPI.ia.painelReencaixar()}
       />
       </PainelIaErrorBoundary>

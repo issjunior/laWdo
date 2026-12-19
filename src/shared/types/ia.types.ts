@@ -513,6 +513,8 @@ export interface EstadoPainelIa {
   memoriaConsiderada?: number;
   /** Pergunta digitada e não enviada; só é aplicada quando a janela abre. */
   rascunho?: string;
+  /** A conversa não pôde ser carregada ou salva no computador. */
+  falhaConversa?: string | null;
 }
 
 export type CamposEstadoPainelIa = Omit<EstadoPainelIa, 'revisao'>;
@@ -558,6 +560,7 @@ const CAMPOS_ESTADO_PAINEL_IA: Array<keyof CamposEstadoPainelIa> = [
   'provedorIa',
   'memoriaConsiderada',
   'rascunho',
+  'falhaConversa',
 ];
 
 function mensagensPainelIaValidas(valor: unknown): valor is MensagemPainelIa[] {
@@ -654,6 +657,7 @@ function campoEstadoPainelIaValido(campo: keyof CamposEstadoPainelIa, valor: unk
     case 'provedorIa': return valor === undefined || valor === 'groq' || valor === 'gemini';
     case 'memoriaConsiderada': return valor === undefined || Number.isInteger(valor);
     case 'rascunho': return valor === undefined || (typeof valor === 'string' && valor.length <= 10_000);
+    case 'falhaConversa': return valor === undefined || valor === null || typeof valor === 'string';
   }
 }
 
@@ -719,6 +723,7 @@ export type ComandoPainelIa =
   | { tipo: 'perguntar_documento_completo'; pergunta: string }
   | { tipo: 'reenviar_mensagem'; mensagemId: string }
   | { tipo: 'limpar_conversa' }
+  | { tipo: 'repetir_conversa' }
   | { tipo: 'aplicar_resposta'; mensagemId: string }
   | { tipo: 'navegar_evidencia'; evidencia: BlocoContextoIa }
   | { tipo: 'cancelar_operacao' }
@@ -753,6 +758,7 @@ export function comandoPainelIaValido(valor: unknown): valor is ComandoPainelIa 
   if (comando.tipo === 'cancelar_operacao'
     || comando.tipo === 'retomar_operacao'
     || comando.tipo === 'limpar_conversa'
+    || comando.tipo === 'repetir_conversa'
     || comando.tipo === 'confirmar_execucao'
     || comando.tipo === 'cancelar_confirmacao'
     || comando.tipo === 'descrever_imagem'

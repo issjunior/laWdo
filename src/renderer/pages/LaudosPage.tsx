@@ -2307,7 +2307,7 @@ export const LaudosPage: React.FC = () => {
       if (formato === 'bkp') {
         if (estadoSalvamento !== 'salvo' && !(await handleSalvar())) return;
         const resultado = await window.ipcAPI.laudo.exportarBkp(editando.id);
-        if (resultado.success) toast.success('BKP do laudo exportado com sucesso.');
+        if (resultado.success) toast.success('BKP do laudo exportado com sucesso.', { description: 'A conversa do Assistente IA não acompanha este arquivo.' });
         else if (!resultado.canceled) toast.error(resultado.error || 'Não foi possível exportar o BKP.');
         return;
       }

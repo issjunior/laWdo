@@ -28,6 +28,7 @@ import { iaExecucaoService } from './services/ia-execucao.service.js';
 import { googleDriveService } from './services/google-drive.service.js';
 import { authSessaoService } from './services/auth-sessao.service.js';
 import { concluirRestauracaoPendente, reverterRestauracaoPendente } from './services/backup.service.js';
+import { conversaIaService, descartarConversaSemFalhar } from './services/conversa-ia.service.js';
 import { formatarRelatoRecuperacao, recuperacaoAtualizacaoService } from './services/recuperacao-atualizacao.service.js';
 import { desempenhoService } from './services/desempenho.service.js';
 import { capturaLogsService } from './services/captura-logs.service.js';
@@ -743,6 +744,7 @@ app.whenReady().then(async () => {
       log.error('Restauração revertida após falha na inicialização.', erroInicializacao);
       await setupDatabase();
     }
+    await descartarConversaSemFalhar(() => conversaIaService.limparOrfas());
     if (modoSmokeSchema) {
       const [versao] = await executeQuery<{ version: number }>('SELECT MAX(version) AS version FROM schema_version');
       const colunasLaudos = await executeQuery<{ name: string }>('PRAGMA table_info(laudos)');

@@ -4,6 +4,8 @@ import { configuracaoService } from '../../services/configuracao.service.js';
 import { safeStorageService } from '../../services/safe-storage.service.js';
 import { authSessaoService } from '../../services/auth-sessao.service.js';
 import { ErroExecucaoIa, iaExecucaoService } from '../../services/ia-execucao.service.js';
+import { conversaIaService, ERRO_CONVERSA_ENCERRADA, ERRO_CONVERSA_GRANDE } from '../../services/conversa-ia.service.js';
+import { esquemaMensagensConversaIa } from '../../../shared/types/conversa-ia.types.js';
 import { carregarDimensoesJanela, observarDimensoesJanela } from '../../utils/dimensoes-janela.js';
 import {
   atualizacaoPainelIaValida,
@@ -84,6 +86,35 @@ export const registerIAHandlers = (opcoes: IaHandlerOptions): void => {
       return { success: true };
     } catch (erro: unknown) {
       return { success: false, error: erro instanceof Error ? erro.message : 'Não foi possível salvar as chaves de IA.' };
+    }
+  });
+
+  // O conteúdo da conversa nunca entra no log nem na mensagem de erro.
+  const falhaConversa = (erro: unknown, padrao: string) => {
+    const codigo = erro instanceof Error ? erro.message : '';
+    const esperado = codigo === ERRO_CONVERSA_ENCERRADA || codigo === ERRO_CONVERSA_GRANDE;
+    if (!esperado) logError('Falha na conversa do assistente de IA', { erro: erro instanceof Error ? erro.name : 'Erro inesperado' });
+    return { success: false, error: esperado ? codigo : padrao };
+  };
+
+  ipcMain.handle('ia:carregar-conversa', async (event, laudoId: unknown) => {
+    try {
+      authSessaoService.exigir(event.sender.id);
+      if (typeof laudoId !== 'string') throw new Error('Laudo inválido.');
+      return { success: true, data: await conversaIaService.carregar(laudoId) };
+    } catch (erro: unknown) {
+      return falhaConversa(erro, 'Não foi possível carregar a conversa salva deste laudo.');
+    }
+  });
+
+  ipcMain.handle('ia:gravar-conversa', async (event, laudoId: unknown, geracao: unknown, mensagens: unknown) => {
+    try {
+      authSessaoService.exigir(event.sender.id);
+      if (typeof laudoId !== 'string' || !Number.isInteger(geracao)) throw new Error('Conversa inválida.');
+      await conversaIaService.gravar(laudoId, geracao as number, esquemaMensagensConversaIa.parse(mensagens));
+      return { success: true };
+    } catch (erro: unknown) {
+      return falhaConversa(erro, 'Não foi possível salvar a conversa neste computador.');
     }
   });
 

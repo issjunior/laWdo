@@ -186,6 +186,33 @@ describe('PainelIaWindow', () => {
     expect(document.body).not.toHaveTextContent('Estado atrasado');
   });
 
+  it('mostra a falha ao salvar a conversa e pede a nova tentativa ao editor proprietário', () => {
+    renderizarJanela();
+    const estado: EstadoPainelIa = {
+      revisao: 1,
+      titulo: 'Documento completo',
+      carregando: false,
+      erro: null,
+      editorDisponivel: true,
+      rotuloFigura: null,
+      modoAplicacao: 'inserir',
+      progresso: null,
+      planoPendente: null,
+      retomada: null,
+      mensagens: [],
+      escopos: [],
+    };
+    act(() => receberEstado?.({ tipo: 'snapshot', estado }));
+
+    act(() => receberEstado?.({ tipo: 'delta', revisao: 2, alteracoes: { falhaConversa: 'Não foi possível salvar a conversa neste computador.' } }));
+    expect(screen.getByText('Não foi possível salvar a conversa neste computador.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Tentar novamente' }));
+    expect(painelEnviarComando).toHaveBeenCalledWith({ tipo: 'repetir_conversa' });
+
+    act(() => receberEstado?.({ tipo: 'delta', revisao: 3, alteracoes: { falhaConversa: null } }));
+    expect(screen.queryByRole('button', { name: 'Tentar novamente' })).not.toBeInTheDocument();
+  });
+
   it('lista os modelos do catálogo do provedor selecionado', () => {
     renderizarJanela();
     const estado: EstadoPainelIa = {

@@ -93,7 +93,7 @@ export function registrarLaudoBkpHandlers(): void {
       const pacote = await lerBkpLaudo(selecao.caminho, path.join(temporario, 'conteudo'));
       if (await hashArquivo(selecao.caminho) !== hash) throw new Error('O arquivo foi alterado durante a análise.');
       if (authSessaoService.exigir(evento.sender.id) !== usuarioId) throw new Error('A sessão foi alterada.');
-      const conflitos = await analisarConflitosBkp(pacote);
+      const conflitos = await analisarConflitosBkp(pacote, path.join(temporario, 'conteudo'));
       const operacaoId = randomUUID();
       preparacoes.set(operacaoId, { ...selecao, hash, identidadeCaso: conflitos.identidade, expiraEm: Date.now() + 300000 });
       selecoes.delete(String(selecaoId));

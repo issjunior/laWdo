@@ -51,6 +51,7 @@ import {
   rotuloSecao,
   type NoSecaoIa,
 } from './conversa-ia';
+import { useConversaPersistida } from './useConversaPersistida';
 import {
   assinaturaEstruturalIa,
   calcularFingerprintIa,
@@ -328,6 +329,9 @@ export function useAssistenteIaLaudo(entrada: EntradaAssistenteIaLaudo) {
     rascunhoRef.current = '';
     editorAtivoRef.current = null;
   }, [laudoId]);
+
+  // Declarado depois da limpeza acima, para a conversa salva entrar numa lista já zerada.
+  const conversa = useConversaPersistida(laudoId, mensagens, setMensagens);
 
   useEffect(() => {
     if (!assistenteVisivel) return;
@@ -736,8 +740,10 @@ export function useAssistenteIaLaudo(entrada: EntradaAssistenteIaLaudo) {
   // A trava é síncrona: um segundo clique pode chegar antes de a tela refletir a inserção.
   const insercoesRef = useRef(new Set<string>());
   const inserirDescricao = async (mensagemId: string, destino: DestinoDescricaoIa, texto: string) => {
-    const origem = mensagens.find(item => item.id === mensagemId)?.figura;
-    if (!texto.trim() || insercoesRef.current.has(mensagemId)) return;
+    const descrita = mensagens.find(item => item.id === mensagemId);
+    const origem = descrita?.figura;
+    // `inseridaEm` cobre a conversa recuperada do arquivo, em que a trava em memória está vazia.
+    if (!texto.trim() || descrita?.inseridaEm || insercoesRef.current.has(mensagemId)) return;
     insercoesRef.current.add(mensagemId);
     let inserida = false;
     try {
@@ -764,7 +770,7 @@ export function useAssistenteIaLaudo(entrada: EntradaAssistenteIaLaudo) {
 
   /** A posição é a do cursor no clique; com trecho selecionado, inserir apagaria a seleção. */
   const inserirResposta = async (mensagem: ChatMessage) => {
-    if (!mensagem.content.trim() || insercoesRef.current.has(mensagem.id)) return;
+    if (!mensagem.content.trim() || mensagem.inseridaEm || insercoesRef.current.has(mensagem.id)) return;
     insercoesRef.current.add(mensagem.id);
     let inserida = false;
     try {
@@ -1084,6 +1090,7 @@ export function useAssistenteIaLaudo(entrada: EntradaAssistenteIaLaudo) {
     else if (comando.tipo === 'cancelar_operacao') void cancelarOperacao();
     else if (comando.tipo === 'retomar_operacao') void retomarOperacao();
     else if (comando.tipo === 'limpar_conversa') limparConversa();
+    else if (comando.tipo === 'repetir_conversa') conversa.tentarNovamente();
     else if (comando.tipo === 'descrever_imagem') void descreverFigura();
     else if (comando.tipo === 'inserir_descricao') void inserirDescricao(comando.mensagemId, comando.destino, comando.texto);
     else if (comando.tipo === 'liberar_insercao') liberarInsercao(comando.mensagemId);
@@ -1134,6 +1141,7 @@ export function useAssistenteIaLaudo(entrada: EntradaAssistenteIaLaudo) {
     retomada: retomada?.retomada || null,
     escopos: opcoesEscopo,
     memoriaConsiderada,
+    falhaConversa: conversa.falha,
   };
   const estadoPainelRef = useRef({ campos: estadoPainel, mensagens });
   estadoPainelRef.current = { campos: estadoPainel, mensagens };
@@ -1245,6 +1253,8 @@ export function useAssistenteIaLaudo(entrada: EntradaAssistenteIaLaudo) {
       memoriaConsiderada,
       onSendMessage: (pergunta: string) => void consultar(pergunta),
       onLimparConversa: limparConversa,
+      falhaConversa: conversa.falha,
+      onRepetirConversa: conversa.tentarNovamente,
       onExecutarAcao: (acao: AcaoIa, complemento?: string) => void executarAcao(acao, complemento),
       selecao,
       onDestacar: destacar,
