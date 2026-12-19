@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { ArrowDownToLine, Check, Copy, Pencil, TextCursorInput } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
+import { AvisoInsercaoIa } from './AvisoInsercaoIa';
 import type { DestinoDescricaoIa } from '@shared/types/ia-figuras.types';
 
 interface Props {
@@ -49,12 +50,7 @@ export function PropostaDescricaoFigura({ texto, limiteExcedido, onCopiar, onIns
           </>
         )}
       </div>
-      {inserida && onLiberar && (
-        <p className="text-xs text-muted-foreground">
-          Já inserida no laudo. Se você desfez,{' '}
-          <Button type="button" variant="link" className="h-auto p-0 text-xs" onClick={onLiberar}>libere a inserção</Button>.
-        </p>
-      )}
+      {inserida && onLiberar && <AvisoInsercaoIa onLiberar={onLiberar} />}
     </div>
   );
 }

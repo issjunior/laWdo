@@ -1,4 +1,3 @@
-import { DialogoAplicarRespostaIa } from '@/components/ai/DialogoAplicarRespostaIa';
 import { DialogoReescritaIa } from '@/components/ai/DialogoReescritaIa';
 import {
   AlertDialog,
@@ -23,14 +22,7 @@ export function DialogosAssistenteIa({ dialogos, onAbrirConfiguracoes }: Dialogo
 
   return (
     <>
-      <DialogoAplicarRespostaIa
-        open={respostaPendente?.modo === 'inserir'}
-        secaoTitulo={respostaPendente?.tituloAlvo || 'Seção atual'}
-        conteudoProposto={respostaPendente?.texto || ''}
-        onOpenChange={aberto => { if (!aberto) dialogos.descartarResposta(); }}
-        onConfirmar={dialogos.confirmarResposta}
-      />
-      {respostaPendente?.modo === 'substituir' && (
+      {respostaPendente && (
         <DialogoReescritaIa
           htmlOriginal={respostaPendente.htmlOriginal}
           htmlProposto={respostaPendente.htmlProposto}

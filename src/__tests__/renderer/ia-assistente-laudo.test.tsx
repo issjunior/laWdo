@@ -123,6 +123,12 @@ const perguntar = (assistente: ReturnType<typeof montar>) => {
   act(() => assistente.painel().onSendMessage('Quais avarias?'))
 }
 
+// Sem a seção do cursor, o contexto precisaria ser escolhido antes do envio.
+const abrirNaSecaoDoCursor = (assistente: ReturnType<typeof montar>) => {
+  act(() => assistente.falso.focar())
+  act(() => assistente.result.current.abrir())
+}
+
 const aguardarResposta = (assistente: ReturnType<typeof montar>) => (
   waitFor(() => expect(assistente.painel().messages).toHaveLength(2))
 )
@@ -137,35 +143,42 @@ describe('controlador do assistente no laudo', () => {
     await aguardarResposta(assistente)
 
     falso.posicionar(falso.paragrafos[1])
-    act(() => assistente.painel().onApplyResponse(assistente.painel().messages[1]))
+    // Dois cliques antes de a tela refletir o primeiro inserem uma vez só.
+    act(() => {
+      assistente.painel().onApplyResponse(assistente.painel().messages[1])
+      assistente.painel().onApplyResponse(assistente.painel().messages[1])
+    })
     falso.posicionar(falso.paragrafos[0])
-    act(() => assistente.result.current.dialogos.confirmarResposta())
 
-    await waitFor(() => expect(assistente.registrarAlteracao).toHaveBeenCalledTimes(1))
-    expect(falso.paragrafos[1].textContent).toContain('Resposta')
+    await waitFor(() => expect(assistente.painel().messages[1].inseridaEm).toBe('cursor'))
+    expect(assistente.registrarAlteracao).toHaveBeenCalledTimes(1)
+    expect(assistente.result.current.dialogos.respostaPendente).toBeNull()
+    expect(falso.paragrafos[1].textContent?.match(/Resposta/g)).toHaveLength(1)
     expect(falso.paragrafos[0].textContent).toBe('Primeiro')
   })
 
   it('pede a posição do cursor em vez de ignorar a inserção', async () => {
     const assistente = montar()
     act(() => assistente.result.current.abrir())
+    act(() => assistente.painel().onSelecionarEscopo(-1))
     perguntar(assistente)
     await aguardarResposta(assistente)
 
     act(() => assistente.painel().onApplyResponse(assistente.painel().messages[1]))
 
     expect(assistente.painel().error).toContain('Posicione o cursor')
-    expect(assistente.result.current.dialogos.respostaPendente).toBeNull()
+    expect(assistente.painel().messages[1].inseridaEm).toBeUndefined()
   })
 
   it('reinicia a conversa e a memória ao trocar de laudo', async () => {
     const assistente = montar()
-    act(() => assistente.result.current.abrir())
+    abrirNaSecaoDoCursor(assistente)
     perguntar(assistente)
     await aguardarResposta(assistente)
 
     act(() => assistente.trocarLaudo('laudo-2'))
     expect(assistente.painel().messages).toHaveLength(0)
+    abrirNaSecaoDoCursor(assistente)
 
     perguntar(assistente)
     await aguardarResposta(assistente)
@@ -178,7 +191,7 @@ describe('controlador do assistente no laudo', () => {
       responder = () => resolver(respostaDe(pedido))
     }))
     const assistente = montar()
-    act(() => assistente.result.current.abrir())
+    abrirNaSecaoDoCursor(assistente)
     perguntar(assistente)
     await waitFor(() => expect(consultar).toHaveBeenCalledTimes(1))
 
@@ -235,13 +248,13 @@ describe('figuras no assistente', () => {
 
     // Uma descrição entra uma vez só, por qualquer dos dois destinos, até o perito liberar.
     const mensagem = () => assistente.painel().messages.find((item: { id: string }) => item.id === proposta.id)
-    expect(mensagem()?.descricaoInserida).toBe('abaixo')
+    expect(mensagem()?.inseridaEm).toBe('abaixo')
     await act(async () => assistente.painel().onInserirDescricao(proposta.id, 'abaixo', 'Texto revisado.'))
     await act(async () => assistente.painel().onInserirDescricao(proposta.id, 'cursor', 'Texto revisado.'))
     expect(assistente.registrarAlteracao).toHaveBeenCalledTimes(1)
 
-    act(() => assistente.painel().onLiberarDescricao(proposta.id))
-    expect(mensagem()?.descricaoInserida).toBeUndefined()
+    act(() => assistente.painel().onLiberarInsercao(proposta.id))
+    expect(mensagem()?.inseridaEm).toBeUndefined()
     await act(async () => assistente.painel().onInserirDescricao(proposta.id, 'abaixo', 'Texto revisado.'))
     expect(assistente.registrarAlteracao).toHaveBeenCalledTimes(2)
   })
@@ -264,6 +277,7 @@ describe('figuras no assistente', () => {
   it('responde ocupado durante uma consulta, sem interrompê-la, e permite cancelá-la', async () => {
     consultar.mockImplementation(() => new Promise(() => undefined))
     const assistente = comFigura()
+    abrirNaSecaoDoCursor(assistente)
     perguntar(assistente)
     await waitFor(() => expect(consultar).toHaveBeenCalled())
 

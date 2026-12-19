@@ -1,15 +1,5 @@
 import type { BlocoContextoIa } from '@shared/types/ia.types'
 
-export function criarChaveMemoriaConsultaIa(
-  escopo: 'secao' | 'laudo_completo',
-  secao: number | string,
-  fingerprint: string,
-  protegido = false,
-): string {
-  // Respostas obtidas com conteúdo integral não viram memória de uma consulta protegida.
-  return `${escopo}:${secao}:${fingerprint}${protegido ? ':protegido' : ''}`
-}
-
 const TIPOS_BLOCO: Record<string, BlocoContextoIa['tipo']> = {
   H1: 'titulo', H2: 'titulo', H3: 'titulo', H4: 'titulo', H5: 'titulo', H6: 'titulo',
   P: 'paragrafo', LI: 'lista', TABLE: 'tabela', FIGURE: 'figura', FIGCAPTION: 'legenda',
@@ -36,6 +26,8 @@ export function serializarBlocosContextoIa(
 
   elementos.forEach((elemento, indice) => {
     if (elemento.parentElement?.closest('table') && elemento.tagName !== 'TABLE') return
+    // O texto de uma figura com legenda é a própria legenda, que já tem o seu bloco.
+    if (elemento.tagName === 'FIGURE' && elemento.querySelector('figcaption')) return
     const texto = textoElemento(elemento)
     if (!texto) return
     const tipo = elemento.hasAttribute('data-bloco-pericial') ? 'bloco' : (TIPOS_BLOCO[elemento.tagName] || 'paragrafo')

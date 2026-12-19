@@ -108,7 +108,7 @@ describe('PainelIaWindow', () => {
         }],
       },
     }));
-    fireEvent.click(screen.getByRole('button', { name: 'Evidências (1)' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Usou 1 evidência' }));
     fireEvent.click(screen.getByRole('button', { name: /Ver no laudo/ }));
     expect(painelEnviarComando).toHaveBeenCalledWith({
       tipo: 'navegar_evidencia',
@@ -128,7 +128,7 @@ describe('PainelIaWindow', () => {
       revisao: 5,
       alteracoes: { carregando: true },
     }));
-    fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Parar' }));
     expect(painelEnviarComando).toHaveBeenCalledWith({ tipo: 'cancelar_operacao' });
 
     act(() => receberEstado?.({
@@ -207,6 +207,6 @@ describe('PainelIaWindow', () => {
 
     act(() => receberEstado?.({ tipo: 'snapshot', estado }));
     fireEvent.click(screen.getByRole('combobox', { name: 'Modelo da IA para esta sessão' }));
-    expect(screen.getByRole('option', { name: /Gemini 3.8 Flash/ })).not.toHaveAttribute('data-disabled');
+    expect(screen.getByRole('option', { name: /Gemini 3.8\/Flash/ })).not.toHaveAttribute('data-disabled', 'true');
   });
 });

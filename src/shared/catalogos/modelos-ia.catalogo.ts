@@ -6,7 +6,9 @@ export type PerfilModeloIa = 'rapido' | 'equilibrado' | 'maior_precisao';
 export interface ModeloIaCatalogo {
   id: string;
   provedor: ProvedorIa;
+  /** Nome exibido, no padrão empresa/modelo/capacidade. */
   rotulo: string;
+  emPrevia?: true;
   suportaVisao: boolean;
   mimesImagem: readonly string[];
   limiteBytesImagem: number;
@@ -45,7 +47,7 @@ export const MODELOS_IA: readonly ModeloIaCatalogo[] = [
     ...SEM_IMAGENS,
     id: 'openai/gpt-oss-120b',
     provedor: 'groq',
-    rotulo: 'GPT-OSS 120B (padrão — recomendado)',
+    rotulo: 'OpenAI/GPT-OSS/120B',
     janelaContextoCaracteres: 96_000,
     reservaRespostaCaracteres: 16_000,
     aceitaTemperatura: true,
@@ -54,7 +56,8 @@ export const MODELOS_IA: readonly ModeloIaCatalogo[] = [
   {
     id: 'qwen/qwen3.8-27b',
     provedor: 'groq',
-    rotulo: 'Qwen 3.8 27B (imagens, em prévia)',
+    rotulo: 'Alibaba/Qwen 3.8/27B',
+    emPrevia: true,
     suportaVisao: true,
     mimesImagem: ['image/jpeg', 'image/png'],
     limiteBytesImagem: 4 * MEGABYTE,
@@ -69,7 +72,7 @@ export const MODELOS_IA: readonly ModeloIaCatalogo[] = [
     ...SEM_IMAGENS,
     id: 'openai/gpt-oss-20b',
     provedor: 'groq',
-    rotulo: 'GPT-OSS 20B',
+    rotulo: 'OpenAI/GPT-OSS/20B',
     janelaContextoCaracteres: 96_000,
     reservaRespostaCaracteres: 16_000,
     aceitaTemperatura: true,
@@ -79,7 +82,7 @@ export const MODELOS_IA: readonly ModeloIaCatalogo[] = [
     ...IMAGENS_GEMINI,
     id: 'gemini-3.5-flash-lite',
     provedor: 'gemini',
-    rotulo: 'Gemini 3.5 Flash-Lite (padrão — recomendado)',
+    rotulo: 'Google/Gemini 3.5/Flash-Lite',
     janelaContextoCaracteres: 80_000,
     reservaRespostaCaracteres: 20_000,
     aceitaTemperatura: false,
@@ -89,7 +92,7 @@ export const MODELOS_IA: readonly ModeloIaCatalogo[] = [
     ...IMAGENS_GEMINI,
     id: 'gemini-3.8-flash',
     provedor: 'gemini',
-    rotulo: 'Gemini 3.8 Flash',
+    rotulo: 'Google/Gemini 3.8/Flash',
     janelaContextoCaracteres: 160_000,
     reservaRespostaCaracteres: 20_000,
     aceitaTemperatura: false,
@@ -128,6 +131,31 @@ export function obterModeloIa(provedor: ProvedorIa, id: string | null | undefine
 
 export function obterModeloPadraoIa(provedor: ProvedorIa): ModeloIaCatalogo {
   return obterModeloIa(provedor, MODELOS_PADRAO[provedor]);
+}
+
+/** Nome de exibição do identificador recebido do provedor; sem registro no catálogo, ele próprio. */
+export function nomeModeloIa(id: string): string {
+  return MODELOS_IA.find(modelo => modelo.id === id)?.rotulo ?? id;
+}
+
+export interface OpcaoModeloIa {
+  id: string;
+  rotulo: string;
+  perfil: PerfilModeloIa;
+  etiquetas: string[];
+}
+
+export function opcoesModelosIa(provedor: ProvedorIa): OpcaoModeloIa[] {
+  return listarModelosIa(provedor).map(modelo => ({
+    id: modelo.id,
+    rotulo: modelo.rotulo,
+    perfil: modelo.perfil,
+    etiquetas: [
+      modelo.id === MODELOS_PADRAO[provedor] && 'padrão',
+      modelo.suportaVisao && 'imagens',
+      modelo.emPrevia && 'em prévia',
+    ].filter(etiqueta => typeof etiqueta === 'string'),
+  }));
 }
 
 export function rotuloPerfilModeloIa(perfil: PerfilModeloIa): string {

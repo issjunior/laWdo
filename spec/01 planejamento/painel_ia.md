@@ -14,9 +14,64 @@ Situação em 19/12/2026, na branch `feature/assistente-ia-painel`. A seção 2 
 | 1 | Implementada no commit `cefe5f6f`. Aceite conferido com IA simulada. |
 | 2 | Implementada no commit `1f8e5f26`. Aceite conferido com IA simulada. |
 | 3 | Implementada no commit `aaeeee36`. Aceite conferido com IA simulada. |
-| 4 a 6 | Não iniciadas. A próxima é a etapa 4, perguntas em texto. |
+| 4 | Implementada, com os ajustes de uso do painel descritos abaixo. Aceite conferido com IA simulada. |
+| 5 e 6 | Não iniciadas. A próxima é a etapa 5, conversa em arquivo e backups. |
 
-Antes do PR para a `main`, falta a auditoria `/spec` das specs afetadas pelas etapas já implementadas.
+Antes do PR para a `main`, faltam a auditoria `/spec` das specs afetadas pelas etapas já implementadas e os testes de regressão dos comportamentos novos da etapa 4.
+
+### Ajustes de uso após a etapa 4
+
+Pedidos depois de usar o painel; alteram parte das seções 1.2 e 4.2 e das etapas 2 e 4.
+
+- O botão de recolher saiu do Assistente e de Ilustrações, pois fazia o mesmo que fechar. O recolhimento automático em janela estreita continua.
+- **Inserir no cursor** insere na hora, sem diálogo, uma vez por resposta. O botão passa a “Inserida no laudo”, e **libere a inserção** permite repetir. Com trecho selecionado, a inserção é recusada. **Revisar substituição** continua com comparação.
+- Os modelos têm um nome único, no padrão empresa/modelo/capacidade.
+- O campo vazio sugere uma pergunta, aceita com Tab ou →. A sugestão vem da última resposta da IA ou de uma lista local por seção.
+- Saudações e mensagens soltas recebem uma orientação fixa do aplicativo, sem evidências, inserção ou memória.
+- Compositor em bloco único, seletor de modelo por perfil, evidências recolhidas, andamento dentro da conversa e botão **Parar**. A digitação fica livre enquanto a IA responde.
+
+**Mudança no contrato da janela destacada.** `descricaoInserida` passou a `inseridaEm`, `liberar_descricao` a `liberar_insercao`, e as mensagens levam `proximaPergunta`.
+
+**Verificado.** `type-check`, `lint`, `npm test` e roteiro no Electron com IA simulada. O roteiro foi temporário e não está no repositório.
+
+**Não conferido.** Provedor real (reconhecimento de mensagens soltas e qualidade das sugestões) e, no aplicativo, a inserção com o cursor dentro de figura.
+
+### Etapa 4
+
+**Implementado**
+
+- Conversa única por laudo, em ordem cronológica, com o contexto de cada pergunta e resposta. O seletor é hierárquico (**Exames › Do veículo**, **Laudo inteiro**); a seção inclui as subseções. Na primeira abertura vale a seção do cursor; sem ela, o envio exige a escolha. Com o painel já aberto ao entrar no laudo, vale a primeira posição do cursor no texto; depois a escolha é preservada.
+- Memória de até três interações pertinentes ao destino, no mesmo nível de privacidade: a seção usa as dela e as das subseções; o laudo inteiro usa a conversa toda. Editar o texto não apaga a memória e marca como desatualizadas as evidências cujo trecho mudou.
+- Instruções de consulta, lote e consolidação atendem consulta factual, coerência, revisão crítica e sugestão de redação. A divisão em lotes depende só do tamanho, e cada lote recebe a memória.
+- Resposta sem evidência válida é tratada como insuficiente. **Perguntar ao laudo inteiro** muda o contexto antes de formar o pedido.
+- Histórico, campo e ações por mensagem são componentes separados: digitar não refaz a conversa. A janela destacada recebe só as mensagens alteradas e pede o estado completo se houver lacuna.
+
+**Prova do Message Scroller.** `npx shadcn add message-scroller` não oferece o item para o estilo `new-york`. O componente `components/ui/message-scroller.tsx` foi adaptado à mão da variante `new-york-v4`, sobre `@shadcn/react` 0.3.1 (única dependência nova); nenhum arquivo existente de `components/ui` foi sobrescrito. O JavaScript do renderer passou de 10.464.780 para cerca de 10.490.700 bytes (comprimido, de 2.416.309 para 2.423.039).
+
+**Mudanças visíveis na interface**
+
+- O contexto e o modelo passaram do cabeçalho para junto do campo; a linha “Modelo Ativo” saiu e **Limpar conversa** foi para o cabeçalho.
+- O rodapé informa que a conversa se perde ao fechar o laudo e, quando houver, quantas perguntas anteriores serão consideradas.
+- O histórico é a única área que rola; ler uma mensagem antiga não é interrompido pela resposta, e **Ir à última mensagem** volta ao fim.
+
+**Mudança no contrato da janela destacada.** O estado envia `rascunho` e `memoriaConsiderada`; os deltas levam `mensagens` com `alteradas` e `removidas`; há o comando `atualizar_rascunho`. `escopoSelecionado` faltava na lista de campos dos deltas, e todo delta que o trazia era descartado.
+
+**Verificado**
+
+- `type-check`, `lint`, `npm test` e smoke E2E sem falhas. Nos testes existentes, o da memória por impressão digital do contexto foi removido com a função, e outros foram ajustados à escolha do contexto antes do envio e à nova rolagem; nenhum teste novo foi criado.
+- No aplicativo, com a IA simulada no processo principal, nas quatro combinações de editor e painel: exemplo da seção 1.5 com edição entre as perguntas, texto não salvo, ordem e origem do contexto, memória por seção, pergunta com seleção, ampliação pela resposta insuficiente, alternância de visualização, conversa longa com evidências expandidas e posição preservada, rascunho ao destacar, reintegrar e redimensionar (este só no painel integrado), cursor parado, envio único, temas claro e escuro, resposta tardia após troca de laudo e saída sem editar. Em documento único e painel integrado: envio pelo teclado, foco na evidência quando a resposta chega, documento grande dividido em nove lotes, reescrita da seleção com substituição, **Copiar**, **Ver no laudo**, **Inserir no cursor** e **Limpar conversa**. O roteiro foi temporário e não está no repositório.
+
+**Não conferido**
+
+- Provedor real: qualidade das respostas, separação entre constatação, interpretação e sugestão e recusa de conhecimento externo, garantidas apenas pelas instruções.
+- No aplicativo: modo protegido, leitor de tela, redimensionamento da janela destacada, **Cancelar**, **Reenviar**, ações de figura e a retomada após limite do provedor nesta interface.
+
+**Limites conhecidos**
+
+- A conversa fica em memória até a etapa 5. Carregar mensagens antigas ainda não existe, e a preservação de posição ao carregá-las não foi provada.
+- Um identificador de evidência inexistente ou repetido continua recusando a resposta, após uma nova tentativa.
+- Se o envio for recusado antes da chamada (por exemplo, contexto sem texto), a pergunta digitada não volta ao campo.
+- O inventário das ocorrências de figura fica para a etapa 6.
 
 ### Etapa 3
 

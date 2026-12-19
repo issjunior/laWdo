@@ -1,20 +1,21 @@
 /**
  * Controlador da sessão do assistente no laudo aberto: contexto, conversa, operações em andamento
  * e sincronia com a janela destacada. Todo acesso ao documento passa pelo adaptador do editor.
+ * A conversa é uma só por laudo e vive apenas em memória.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { toast } from 'sonner';
 import type { Editor } from 'tinymce';
-import type { ChatMessage } from '@/components/ai/AssistenteIaPanel';
+import type { ChatMessage } from '@/components/ai/tipos-conversa';
 import { useModelosIaSessao } from '@/hooks/useModelosIaSessao';
-import { localizarEvidenciasConsultaIa, criarChaveMemoriaConsultaIa, serializarBlocosContextoIa } from '@/lib/ia-consulta-contexto';
+import { localizarEvidenciasConsultaIa, serializarBlocosContextoIa } from '@/lib/ia-consulta-contexto';
 import { prepararHtmlContextoIa, resolverTextoContextoIa } from '@/lib/ia-contexto';
 import { protegerFragmentosIa, restaurarFragmentosIa } from '@/lib/ia-fragmentos';
 import { tabelaMarkdownParaHtmlSeguro } from '@/lib/ia-resposta-formatada';
 import { chaveSecao } from '@/lib/identidade-secao';
 import type { SecaoEstruturalLaudo } from '@/lib/estrutura-laudo';
 import { lerConteudoAtualEditorLaudo } from '@/lib/sincronizacao-editor-laudo';
-import { listarModelosIa, obterModeloPadraoIa } from '@shared/catalogos/modelos-ia.catalogo';
+import { listarModelosIa, obterModeloPadraoIa, opcoesModelosIa } from '@shared/catalogos/modelos-ia.catalogo';
 import type { MapaPlaceholdersResolvidos } from '@shared/placeholders/tipos';
 import {
   respostaConsultaIaValida,
@@ -23,8 +24,10 @@ import {
   type BlocoContextoIa,
   type CamposEstadoPainelIa,
   type ComandoPainelIa,
+  type ContextoMensagemIa,
   type EstadoOperacaoPainelIa,
   type FragmentoIa,
+  type MensagemPainelIa,
   type ProgressoConsultaIa,
   type ProgressoIa,
   type RetomadaIa,
@@ -38,6 +41,16 @@ import {
   type ImpedimentoSelecaoIa,
   type ModoAdaptadorEditor,
 } from './adaptador-editor-laudo';
+import {
+  comSubsecoes,
+  diferencaMensagens,
+  marcarValidadeMensagens,
+  memoriaPertinente,
+  ordenarEmArvore,
+  ROTULO_DOCUMENTO,
+  rotuloSecao,
+  type NoSecaoIa,
+} from './conversa-ia';
 import {
   assinaturaEstruturalIa,
   calcularFingerprintIa,
@@ -56,7 +69,7 @@ import type { DestinoDescricaoIa, ResultadoFiguraIa } from '@shared/types/ia-fig
 
 interface AlvoIaCapturado extends Omit<AlvoEdicaoIa, 'tipo' | 'textoSelecionado'> {
   id: string;
-  tipo: 'selecao' | 'cursor';
+  tipo: 'selecao';
   texto: string;
   fingerprint?: string;
 }
@@ -65,7 +78,7 @@ interface ExecucaoIaPreparada {
   solicitacao: SolicitacaoIa;
   alvo: AlvoIaCapturado;
   descricao: string;
-  chatKey: string;
+  contexto: ContextoMensagemIa;
   protecao: ReturnType<typeof protegerFragmentosIa> | null;
 }
 
@@ -78,17 +91,17 @@ export interface FallbackModeloIaPendente {
   pergunta: string;
   codigo: 'MODELO_REMOVIDO' | 'MODELO_INCOMPATIVEL' | 'CONFIGURACAO_AUSENTE';
   modeloRecomendado: string | null;
+  /** Contexto escolhido para a pergunta recusada. */
+  escopo?: string;
   /** Presente quando o pedido recusado era a descrição de uma figura. */
   figura?: FiguraIndicada;
 }
 
+/** Reescrita aguardando comparação e confirmação do perito. */
 export interface RespostaIaPendente {
-  modo: 'inserir' | 'substituir';
-  texto: string;
   htmlOriginal: string;
   htmlProposto: string;
   alvoId: string;
-  tituloAlvo: string;
   fragmentosOriginais: FragmentoIa[];
   fragmentosPropostos: FragmentoIa[];
 }
@@ -126,8 +139,10 @@ const MENSAGENS_IMPEDIMENTO: Record<ImpedimentoSelecaoIa, string> = {
   protegida: 'A seleção corta um campo automático ou uma área não editável. Ajuste a seleção e tente novamente.',
 };
 const ESPERA_SELECAO_MS = 200;
+const ESPERA_VALIDADE_MS = 500;
+const MENSAGEM_ESCOLHA_CONTEXTO = 'Escolha o contexto da pergunta antes de enviar.';
 const MENSAGEM_CONTEXTO_INDISPONIVEL = 'A seção escolhida não está mais disponível. Escolha outro contexto.';
-const MENSAGEM_POSICAO_INSERCAO = 'Posicione o cursor no texto do laudo antes de inserir a resposta.';
+const MENSAGEM_POSICAO_INSERCAO = 'Posicione o cursor no texto do laudo, fora de figuras e sem trecho selecionado, antes de inserir a resposta.';
 
 const ERROS_REENVIAVEIS = ['SEM_CONEXAO', 'DNS_INDISPONIVEL', 'REDE_INDISPONIVEL', 'CONEXAO_INTERROMPIDA', 'LIMITE_REQUISICOES', 'TIMEOUT', 'PROVEDOR_INDISPONIVEL'];
 
@@ -168,6 +183,37 @@ const htmlDaResposta = (texto: string): string => (
   tabelaMarkdownParaHtmlSeguro(texto) || converterTextoEmHtmlSeguro(texto)
 );
 
+const nosDasSecoes = (secoes: SecaoEstruturalLaudo[]) => secoes.map((secao, indice) => ({
+  chave: chaveSecao(secoes, indice),
+  chavePai: secao.parentId || null,
+  titulo: secao.titulo,
+  indice,
+}));
+
+/** O que a janela destacada recebe: alvos, HTML proposto e afins ficam no editor. */
+const projetarMensagem = (mensagem: ChatMessage): MensagemPainelIa => ({
+  id: mensagem.id,
+  role: mensagem.role,
+  content: mensagem.content,
+  timestamp: mensagem.timestamp,
+  aplicacao: mensagem.aplicacao,
+  acao: mensagem.acao,
+  estadoConsulta: mensagem.estadoConsulta,
+  modeloConsulta: mensagem.modeloConsulta,
+  perguntaConsulta: mensagem.perguntaConsulta,
+  recomendacao: mensagem.recomendacao,
+  miniaturaDataUri: mensagem.miniaturaDataUri,
+  limiteExcedido: mensagem.limiteExcedido,
+  inseridaEm: mensagem.inseridaEm,
+  proximaPergunta: mensagem.proximaPergunta,
+  evidencias: mensagem.evidencias,
+  evidenciasDesatualizadas: mensagem.evidenciasDesatualizadas,
+  contexto: mensagem.contexto,
+  contextoIndisponivel: mensagem.contextoIndisponivel,
+  permiteAplicacao: mensagem.role === 'assistant' && mensagem.acao !== 'descrever_imagem' && mensagem.permiteAplicacao !== false,
+  proposalId: mensagem.proposalId,
+});
+
 export function useAssistenteIaLaudo(entrada: EntradaAssistenteIaLaudo) {
   const { laudoId, secoes, modoEditor, painelRecolhido } = entrada;
   const entradaRef = useRef(entrada);
@@ -178,7 +224,8 @@ export function useAssistenteIaLaudo(entrada: EntradaAssistenteIaLaudo) {
   const [escopo, setEscopo] = useState<string | null>(null);
   const [figura, setFigura] = useState<FiguraIndicada | null>(null);
   const [selecao, setSelecao] = useState<SelecaoPainelIa | null>(null);
-  const [chatMessages, setChatMessages] = useState<Record<string, ChatMessage[]>>({});
+  const [mensagens, setMensagens] = useState<ChatMessage[]>([]);
+  const [protegido, setProtegido] = useState(false);
   const [carregando, setCarregando] = useState(false);
   const [estadoOperacao, setEstadoOperacao] = useState<EstadoOperacaoPainelIa>('ocioso');
   const [operacaoId, setOperacaoId] = useState<string | null>(null);
@@ -195,7 +242,10 @@ export function useAssistenteIaLaudo(entrada: EntradaAssistenteIaLaudo) {
   const editorAtivoRef = useRef<string | null>(null);
   const alvosRef = useRef(new Map<string, AlvoIaCapturado>());
   const execucoesReenviaveisRef = useRef(new Map<string, ExecucaoIaPreparada>());
-  const memoriaConsultasRef = useRef(new Map<string, Array<{ pergunta: string; resposta: string }>>());
+  // Pergunta digitada e não enviada: sobrevive a recolher, destacar e reencaixar o painel.
+  const rascunhoRef = useRef('');
+  // Trava síncrona: um segundo envio pode chegar antes de a tela refletir o primeiro.
+  const consultaEmCursoRef = useRef(false);
   const operacaoRef = useRef<string | null>(null);
   // A legenda não ocupa o painel do assistente, mas precisa ser cancelável.
   const operacaoLegendaRef = useRef<string | null>(null);
@@ -208,6 +258,10 @@ export function useAssistenteIaLaudo(entrada: EntradaAssistenteIaLaudo) {
   laudoIdRef.current = laudoId;
   const assistenteVisivelRef = useRef(false);
   assistenteVisivelRef.current = destacado || (aberto && !painelRecolhido);
+  const assistenteVisivel = assistenteVisivelRef.current;
+  const semEscopoRef = useRef(true);
+  semEscopoRef.current = escopo === null;
+  const ocupado = () => consultaEmCursoRef.current || Boolean(operacaoRef.current);
 
   const adaptador = useMemo(() => criarAdaptadorEditorLaudo<Editor>(modoEditor, {
     obterEditor: editorId => entradaRef.current.obterEditor(editorId),
@@ -230,34 +284,38 @@ export function useAssistenteIaLaudo(entrada: EntradaAssistenteIaLaudo) {
     const indice = secoes.findIndex((_, i) => chaveSecao(secoes, i) === escopo);
     return indice < 0 ? null : indice;
   })();
+  const nos = nosDasSecoes(secoes);
   const tituloEscopo = indiceEscopo === null
     ? (escopo === null ? '' : 'Seção indisponível')
-    : indiceEscopo === -1 ? 'Documento completo' : secoes[indiceEscopo].titulo;
+    : indiceEscopo === -1 ? ROTULO_DOCUMENTO : rotuloSecao(nos, nos[indiceEscopo].chave);
+  const rotulosRepetidos = new Map<string, number>();
   const opcoesEscopo = [
-    { id: -1, titulo: 'Documento completo' },
-    ...secoes.map((secao, indice) => ({ id: indice, titulo: `${indice + 1}. Seção: ${secao.titulo}` })),
+    { id: -1, titulo: ROTULO_DOCUMENTO },
+    ...ordenarEmArvore(nos).map(no => {
+      const rotulo = rotuloSecao(nos, no.chave);
+      const vez = (rotulosRepetidos.get(rotulo) ?? 0) + 1;
+      rotulosRepetidos.set(rotulo, vez);
+      return { id: no.indice, titulo: vez > 1 ? `${rotulo} (${vez})` : rotulo };
+    }),
   ];
-  const mensagens = escopo === null ? [] : chatMessages[escopo] || [];
+  const memoriaConsiderada = escopo === null ? 0 : memoriaPertinente(mensagens, escopo, nos, protegido).length;
   // Calculado no clique e nas mudanças de conteúdo: relê o editor, caro demais para cada renderização.
   const rotuloFigura = figura?.rotulo ?? null;
 
-  const acrescentarMensagem = (chatKey: string, mensagem: ChatMessage) => {
-    setChatMessages(atual => ({ ...atual, [chatKey]: [...(atual[chatKey] || []), mensagem] }));
+  const acrescentarMensagem = (mensagem: ChatMessage) => {
+    setMensagens(atual => [...atual, mensagem]);
   };
 
-  const atualizarMensagem = (chatKey: string, mensagemId: string, alteracao: Partial<ChatMessage>) => {
-    setChatMessages(atual => ({
-      ...atual,
-      [chatKey]: (atual[chatKey] || []).map(mensagem => (
-        mensagem.id === mensagemId ? { ...mensagem, ...alteracao } : mensagem
-      )),
-    }));
+  const atualizarMensagem = (mensagemId: string, alteracao: Partial<ChatMessage>) => {
+    setMensagens(atual => atual.map(mensagem => (
+      mensagem.id === mensagemId ? { ...mensagem, ...alteracao } : mensagem
+    )));
   };
 
-  // Conversa, alvos e memória pertencem a um laudo e nunca passam para outro.
+  // Conversa, alvos e rascunho pertencem a um laudo e nunca passam para outro.
   useEffect(() => {
-    setChatMessages({});
-    setEscopo(ESCOPO_DOCUMENTO);
+    setMensagens([]);
+    setEscopo(null);
     setFigura(null);
     setSelecao(null);
     setErro(null);
@@ -267,9 +325,41 @@ export function useAssistenteIaLaudo(entrada: EntradaAssistenteIaLaudo) {
     setFallbackModelo(null);
     alvosRef.current.clear();
     execucoesReenviaveisRef.current.clear();
-    memoriaConsultasRef.current.clear();
+    rascunhoRef.current = '';
     editorAtivoRef.current = null;
   }, [laudoId]);
+
+  useEffect(() => {
+    if (!assistenteVisivel) return;
+    let ativo = true;
+    // Só serve ao contador de perguntas anteriores; o envio relê a preferência.
+    void obterMascaramentoIa().then(valor => { if (ativo) setProtegido(valor); }).catch(() => undefined);
+    return () => { ativo = false; };
+  }, [assistenteVisivel, laudoId]);
+
+  const temContexto = mensagens.some(mensagem => mensagem.contexto);
+  useEffect(() => {
+    if (!assistenteVisivel || !temContexto) return;
+    const espera = window.setTimeout(() => {
+      const escopos = adaptador.listarEscopos();
+      const textos = new Map<string, Set<string>>();
+      const textosDaSecao = (chave: string, comProtecao: boolean): Set<string> => {
+        const indice = `${comProtecao}:${chave}`;
+        let conjunto = textos.get(indice);
+        if (!conjunto) {
+          const secao = escopos.find(item => item.chave === chave);
+          conjunto = new Set(secao && serializarBlocosContextoIa(
+            prepararHtmlContextoIa(secao.conteudo, entradaRef.current.mapaPlaceholders, comProtecao), chave, secao.titulo,
+          ).map(bloco => bloco.texto));
+          textos.set(indice, conjunto);
+        }
+        return conjunto;
+      };
+      const chaves = new Set(escopos.map(item => item.chave));
+      setMensagens(atual => marcarValidadeMensagens(atual, chaves, textosDaSecao));
+    }, ESPERA_VALIDADE_MS);
+    return () => window.clearTimeout(espera);
+  }, [adaptador, assistenteVisivel, temContexto, mensagens.length, secoes, entrada.htmlDocumentoUnico, entrada.mapaPlaceholders]);
 
   useEffect(() => {
     setFigura(atual => {
@@ -297,18 +387,13 @@ export function useAssistenteIaLaudo(entrada: EntradaAssistenteIaLaudo) {
     return () => { remover(); removerConsulta(); };
   }, []);
 
+  /** Na primeira abertura, o contexto é a seção do cursor; depois, a escolha é preservada. */
   const exibir = () => {
+    const secaoDoCursor = adaptador.escopoDoCursor();
+    setEscopo(atual => atual ?? secaoDoCursor);
     entradaRef.current.aoExibirPainel();
     setAberto(true);
     setErro(null);
-  };
-
-  const abrir = () => {
-    const selecao = adaptador.capturarSelecao();
-    setEscopo(selecao?.chave
-      ?? (modoEditor === 'multi' ? adaptador.escopoDoCursor() : null)
-      ?? ESCOPO_DOCUMENTO);
-    exibir();
   };
 
   const selecionarEscopo = (indice: number) => {
@@ -333,7 +418,12 @@ export function useAssistenteIaLaudo(entrada: EntradaAssistenteIaLaudo) {
     if (esperaSelecaoRef.current !== null) window.clearTimeout(esperaSelecaoRef.current);
     esperaSelecaoRef.current = window.setTimeout(() => {
       esperaSelecaoRef.current = null;
-      if (assistenteVisivelRef.current) atualizarSelecao();
+      if (!assistenteVisivelRef.current) return;
+      atualizarSelecao();
+      // Com o painel já aberto ao entrar no laudo, o contexto vem da primeira posição do cursor.
+      if (!semEscopoRef.current) return;
+      const secaoDoCursor = adaptadorRef.current.escopoDoCursor();
+      if (secaoDoCursor) setEscopo(atual => atual ?? secaoDoCursor);
     }, ESPERA_SELECAO_MS);
   }, [atualizarSelecao]);
   useEffect(() => () => {
@@ -389,7 +479,7 @@ export function useAssistenteIaLaudo(entrada: EntradaAssistenteIaLaudo) {
 
     const laudoNoInicio = laudoIdRef.current;
     const operationId = crypto.randomUUID();
-    const { alvo, descricao, chatKey, protecao } = execucao;
+    const { alvo, descricao, contexto, protecao } = execucao;
     const html = alvo.conteudo;
     let mensagemId = mensagemExistenteId;
     try {
@@ -408,9 +498,10 @@ export function useAssistenteIaLaudo(entrada: EntradaAssistenteIaLaudo) {
           content: descricao,
           timestamp: Date.now(),
           acao: execucao.solicitacao.acao,
+          contexto,
         };
         mensagemId = pedido.id;
-        acrescentarMensagem(chatKey, pedido);
+        acrescentarMensagem(pedido);
         execucoesReenviaveisRef.current.set(pedido.id, execucao);
       }
 
@@ -429,7 +520,7 @@ export function useAssistenteIaLaudo(entrada: EntradaAssistenteIaLaudo) {
         const codigo = (r.error || '').split(':')[0];
         if (codigo === 'LIMITE_REQUISICOES') setAvisoLimite(obterAvisoLimiteIa(r.limiteRequisicoes));
         if (!r.retomada && mensagemId && ERROS_REENVIAVEIS.includes(codigo)) {
-          atualizarMensagem(chatKey, mensagemId, { permiteReenvio: true });
+          atualizarMensagem(mensagemId, { permiteReenvio: true });
         }
         return;
       }
@@ -451,9 +542,10 @@ export function useAssistenteIaLaudo(entrada: EntradaAssistenteIaLaudo) {
         setErro('A resposta não preservou a estrutura do trecho selecionado e foi descartada. Gere novamente antes de aplicar qualquer alteração.');
         return;
       }
-      acrescentarMensagem(chatKey, {
+      acrescentarMensagem({
         id: crypto.randomUUID(),
         role: 'assistant',
+        contexto,
         content: resolverTextoContextoIa(htmlProposto, entradaRef.current.mapaPlaceholders),
         timestamp: Date.now(),
         aplicacao: 'substituir',
@@ -483,7 +575,7 @@ export function useAssistenteIaLaudo(entrada: EntradaAssistenteIaLaudo) {
   };
 
   const executarAcao = async (acao: AcaoIa, complemento?: string, captura = capturarAlvoReescrita()) => {
-    if (carregando || operacaoRef.current || operacaoLegendaRef.current) {
+    if (carregando || ocupado() || operacaoLegendaRef.current) {
       setErro(obterMensagemErroIa('OPERACAO_EM_ANDAMENTO'));
       return;
     }
@@ -526,7 +618,7 @@ export function useAssistenteIaLaudo(entrada: EntradaAssistenteIaLaudo) {
         solicitacao,
         alvo,
         descricao: instrucao ? `${DESCRICOES_ACAO[acao]}: ${instrucao}` : DESCRICOES_ACAO[acao],
-        chatKey: escopo ?? alvo.chave,
+        contexto: { chave: alvo.chave, rotulo: rotuloSecao(nos, alvo.chave) },
         protecao,
       };
       const planejamento = await window.ipcAPI.ia.planejar(solicitacao);
@@ -562,7 +654,7 @@ export function useAssistenteIaLaudo(entrada: EntradaAssistenteIaLaudo) {
       return;
     }
     // Recusa antes de tocar no estado da operação que já está em andamento.
-    if (carregando || operacaoRef.current || operacaoLegendaRef.current) {
+    if (carregando || ocupado() || operacaoLegendaRef.current) {
       setErro(obterMensagemErroIa('OPERACAO_EM_ANDAMENTO'));
       return;
     }
@@ -574,7 +666,6 @@ export function useAssistenteIaLaudo(entrada: EntradaAssistenteIaLaudo) {
     }
 
     const operationId = crypto.randomUUID();
-    const chatKey = escopo ?? ESCOPO_DOCUMENTO;
     if (modelo) modeloFiguraRef.current = modelo;
     const escolhido = modeloFiguraRef.current ?? modeloIaSessao;
     const pedido: ChatMessage = {
@@ -590,7 +681,7 @@ export function useAssistenteIaLaudo(entrada: EntradaAssistenteIaLaudo) {
       setCarregando(true);
       setOperacaoId(operationId);
       setErro(null);
-      acrescentarMensagem(chatKey, pedido);
+      acrescentarMensagem(pedido);
 
       const resposta = await window.ipcAPI.ia.descreverImagem({
         operationId,
@@ -611,8 +702,8 @@ export function useAssistenteIaLaudo(entrada: EntradaAssistenteIaLaudo) {
         setErro('A resposta recebida não corresponde à solicitação atual.');
         return;
       }
-      atualizarMensagem(chatKey, pedido.id, { miniaturaDataUri: resposta.data.miniaturaDataUri });
-      acrescentarMensagem(chatKey, {
+      atualizarMensagem(pedido.id, { miniaturaDataUri: resposta.data.miniaturaDataUri });
+      acrescentarMensagem({
         id: crypto.randomUUID(),
         role: 'assistant',
         content: descricao,
@@ -643,12 +734,11 @@ export function useAssistenteIaLaudo(entrada: EntradaAssistenteIaLaudo) {
   };
 
   // A trava é síncrona: um segundo clique pode chegar antes de a tela refletir a inserção.
-  const descricoesInseridasRef = useRef(new Set<string>());
+  const insercoesRef = useRef(new Set<string>());
   const inserirDescricao = async (mensagemId: string, destino: DestinoDescricaoIa, texto: string) => {
     const origem = mensagens.find(item => item.id === mensagemId)?.figura;
-    if (!texto.trim() || descricoesInseridasRef.current.has(mensagemId)) return;
-    const chave = escopo;
-    descricoesInseridasRef.current.add(mensagemId);
+    if (!texto.trim() || insercoesRef.current.has(mensagemId)) return;
+    insercoesRef.current.add(mensagemId);
     let inserida = false;
     try {
       const html = converterTextoEmHtmlSeguro(texto.trim());
@@ -664,17 +754,38 @@ export function useAssistenteIaLaudo(entrada: EntradaAssistenteIaLaudo) {
       }
       inserida = true;
       setErro(null);
-      if (chave !== null) atualizarMensagem(chave, mensagemId, { descricaoInserida: destino });
+      atualizarMensagem(mensagemId, { inseridaEm: destino });
       entradaRef.current.registrarAlteracao();
       toast.success('Descrição inserida no laudo.');
     } finally {
-      if (!inserida) descricoesInseridasRef.current.delete(mensagemId);
+      if (!inserida) insercoesRef.current.delete(mensagemId);
     }
   };
 
-  const liberarDescricao = (mensagemId: string) => {
-    descricoesInseridasRef.current.delete(mensagemId);
-    if (escopo !== null) atualizarMensagem(escopo, mensagemId, { descricaoInserida: undefined });
+  /** A posição é a do cursor no clique; com trecho selecionado, inserir apagaria a seleção. */
+  const inserirResposta = async (mensagem: ChatMessage) => {
+    if (!mensagem.content.trim() || insercoesRef.current.has(mensagem.id)) return;
+    insercoesRef.current.add(mensagem.id);
+    let inserida = false;
+    try {
+      const posicao = adaptador.capturarSelecao() ? null : adaptador.capturarPosicao();
+      if (!posicao || !(await adaptador.inserir(posicao, htmlDaResposta(mensagem.content)))) {
+        setErro(MENSAGEM_POSICAO_INSERCAO);
+        return;
+      }
+      inserida = true;
+      setErro(null);
+      atualizarMensagem(mensagem.id, { inseridaEm: 'cursor' });
+      entradaRef.current.registrarAlteracao();
+      toast.success('Resposta inserida no laudo.');
+    } finally {
+      if (!inserida) insercoesRef.current.delete(mensagem.id);
+    }
+  };
+
+  const liberarInsercao = (mensagemId: string) => {
+    insercoesRef.current.delete(mensagemId);
+    atualizarMensagem(mensagemId, { inseridaEm: undefined });
   };
 
   const cancelarOperacao = async () => {
@@ -694,14 +805,6 @@ export function useAssistenteIaLaudo(entrada: EntradaAssistenteIaLaudo) {
       setErro('O alvo original desta resposta não está mais disponível. Gere uma nova resposta antes de aplicar.');
       return;
     }
-    if (resposta.modo === 'inserir') {
-      if (!(await adaptador.inserir(alvo, htmlDaResposta(resposta.texto)))) {
-        setErro('A posição original de inserção não está mais disponível. Gere uma nova resposta antes de inserir.');
-        return;
-      }
-      entradaRef.current.registrarAlteracao();
-      return;
-    }
     const conteudo = adaptador.lerConteudo(alvo);
     if (conteudo === null || !alvo.fingerprint || await calcularFingerprintIa(alvo.tipo, conteudo) !== alvo.fingerprint) {
       setErro('O conteúdo-alvo foi alterado desde a geração da resposta. Gere uma nova resposta antes de aplicar.');
@@ -717,25 +820,7 @@ export function useAssistenteIaLaudo(entrada: EntradaAssistenteIaLaudo) {
 
   const prepararAplicacao = (mensagem: ChatMessage) => {
     if (!mensagem.alvo) {
-      // Respostas de pergunta não nascem com alvo: a posição é a do cursor neste momento.
-      const posicao = adaptador.capturarPosicao();
-      if (!posicao) {
-        setErro(MENSAGEM_POSICAO_INSERCAO);
-        return;
-      }
-      const alvo: AlvoIaCapturado = { ...posicao, id: crypto.randomUUID(), tipo: 'cursor', conteudo: '', texto: '' };
-      alvosRef.current.set(alvo.id, alvo);
-      setErro(null);
-      setRespostaPendente({
-        modo: 'inserir',
-        texto: mensagem.content,
-        htmlOriginal: '',
-        htmlProposto: htmlDaResposta(mensagem.content),
-        alvoId: alvo.id,
-        tituloAlvo: tituloEscopo || 'Seção atual',
-        fragmentosOriginais: [],
-        fragmentosPropostos: [],
-      });
+      void inserirResposta(mensagem);
       return;
     }
 
@@ -746,12 +831,9 @@ export function useAssistenteIaLaudo(entrada: EntradaAssistenteIaLaudo) {
     }
     const proposto = mensagem.conteudoProposto || converterTextoEmHtmlSeguro(mensagem.content);
     setRespostaPendente({
-      modo: 'substituir',
-      texto: mensagem.content,
       htmlOriginal: alvo.conteudo,
       htmlProposto: proposto,
       alvoId: alvo.id,
-      tituloAlvo: 'Seleção atual',
       fragmentosOriginais: extrairFragmentosIa(alvo.conteudo),
       fragmentosPropostos: extrairFragmentosIa(proposto),
     });
@@ -789,33 +871,52 @@ export function useAssistenteIaLaudo(entrada: EntradaAssistenteIaLaudo) {
   };
 
   const consultar = async (pergunta: string, modeloForcado?: string, escopoForcado?: string) => {
-    if (carregando) return;
+    if (carregando || ocupado()) return;
     const contexto = escopoForcado ?? escopo;
     if (contexto === null) {
-      setErro('Escolha uma seção ou o documento completo antes de perguntar.');
+      setErro(MENSAGEM_ESCOLHA_CONTEXTO);
       return;
     }
     const escopos = adaptador.listarEscopos();
-    const consultados = contexto === ESCOPO_DOCUMENTO ? escopos : escopos.filter(item => item.chave === contexto);
+    const consultados = contexto === ESCOPO_DOCUMENTO ? ordenarEmArvore(escopos) : comSubsecoes(escopos, contexto);
     if (!consultados.length) {
       setErro(MENSAGEM_CONTEXTO_INDISPONIVEL);
       return;
     }
+    consultaEmCursoRef.current = true;
+    try {
+      await enviarConsulta(pergunta, contexto, escopos, consultados, modeloForcado);
+    } finally {
+      consultaEmCursoRef.current = false;
+    }
+  };
+
+  const enviarConsulta = async (
+    pergunta: string,
+    contexto: string,
+    escopos: NoSecaoIa[],
+    consultados: ReturnType<typeof adaptador.listarEscopos>,
+    modeloForcado?: string,
+  ) => {
     const laudoNoInicio = laudoIdRef.current;
     const modeloSelecionado = modeloForcado || modeloIaSessao;
     const operationId = crypto.randomUUID();
     const tipoEscopo = contexto === ESCOPO_DOCUMENTO ? 'laudo_completo' : 'secao';
+    const contextoMensagem: ContextoMensagemIa = { chave: contexto, rotulo: rotuloSecao(escopos, contexto) };
     // O identificador enviado é posicional; a identidade estável fica só na conversa.
-    const fontes = consultados.map(item => ({ html: item.conteudo, id: `secao-${item.indice}`, chave: item.chave, titulo: item.titulo }));
-    let protegido: boolean;
+    const fontes = consultados.map(item => ({
+      html: item.conteudo, id: `secao-${item.indice}`, chave: item.chave, titulo: rotuloSecao(escopos, item.chave),
+    }));
+    let comProtecao: boolean;
     try {
-      protegido = await obterMascaramentoIa();
+      comProtecao = await obterMascaramentoIa();
     } catch (e: unknown) {
       setErro(obterMensagemFalhaPrivacidadeIa(e));
       return;
     }
+    setProtegido(comProtecao);
     const blocos = fontes.flatMap((fonte, indice) => serializarBlocosContextoIa(
-      prepararHtmlContextoIa(fonte.html, entradaRef.current.mapaPlaceholders, protegido),
+      prepararHtmlContextoIa(fonte.html, entradaRef.current.mapaPlaceholders, comProtecao),
       fonte.id,
       fonte.titulo,
       indice * 10_000,
@@ -835,15 +936,19 @@ export function useAssistenteIaLaudo(entrada: EntradaAssistenteIaLaudo) {
       };
     };
     const fingerprint = await calcularFingerprintIa(tipoEscopo, fontes.map(fonte => fonte.html).join(''));
-    const chaveMemoria = criarChaveMemoriaConsultaIa(tipoEscopo, contexto, fingerprint, protegido);
+    if (laudoIdRef.current !== laudoNoInicio) return;
+    const memoria = memoriaPertinente(mensagens, contexto, escopos, comProtecao);
     setCarregando(true);
     setEstadoOperacao('preparando');
     setProgressoConsulta({ operationId, fase: 'preparando' });
     setOperacaoId(operationId);
     setErro(null);
-    acrescentarMensagem(contexto, { id: crypto.randomUUID(), role: 'user', content: pergunta, timestamp: Date.now(), permiteAplicacao: false });
+    acrescentarMensagem({
+      id: crypto.randomUUID(), role: 'user', content: pergunta, timestamp: Date.now(),
+      permiteAplicacao: false, contexto: contextoMensagem,
+    });
     try {
-      const resposta = await window.ipcAPI.ia.consultar({ operationId, pergunta, escopo: tipoEscopo, modelo: modeloSelecionado || undefined, fingerprint, blocos, memoria: memoriaConsultasRef.current.get(chaveMemoria) || [], conteudoProtegido: protegido });
+      const resposta = await window.ipcAPI.ia.consultar({ operationId, pergunta, escopo: tipoEscopo, modelo: modeloSelecionado || undefined, fingerprint, blocos, memoria, conteudoProtegido: comProtecao });
       if (laudoIdRef.current !== laudoNoInicio) return;
       const dadosResposta: unknown = resposta.data;
       if (!resposta.success) {
@@ -855,26 +960,25 @@ export function useAssistenteIaLaudo(entrada: EntradaAssistenteIaLaudo) {
       if (!respostaConsultaIaValida(dadosResposta, blocos) || dadosResposta.operationId !== operationId) throw new Error('RESPOSTA_INVALIDA');
       const evidencias = localizarEvidenciasConsultaIa(blocos, dadosResposta.evidencias.map(evidencia => evidencia.blocoId));
       if (!evidencias) throw new Error('RESPOSTA_INVALIDA');
-      memoriaConsultasRef.current.set(chaveMemoria, [
-        ...(memoriaConsultasRef.current.get(chaveMemoria) || []),
-        { pergunta, resposta: dadosResposta.resposta },
-      ].slice(-3));
-      acrescentarMensagem(contexto, {
+      acrescentarMensagem({
         id: crypto.randomUUID(),
         role: 'assistant',
         content: dadosResposta.resposta,
         timestamp: Date.now(),
         acao: 'inserir',
         aplicacao: 'inserir',
-        permiteAplicacao: true,
+        permiteAplicacao: dadosResposta.estado !== 'conversa',
         evidencias: evidencias.map(estabilizar),
         estadoConsulta: dadosResposta.estado,
         modeloConsulta: dadosResposta.modelo,
         perguntaConsulta: pergunta,
         recomendacao: dadosResposta.recomendacao,
+        proximaPergunta: dadosResposta.proximaPergunta,
+        contexto: contextoMensagem,
+        protegido: comProtecao,
       });
       setAvisoLimite(null);
-      setEstadoOperacao(dadosResposta.estado === 'respondida' ? 'concluido' : dadosResposta.estado);
+      setEstadoOperacao(dadosResposta.estado === 'insuficiente' || dadosResposta.estado === 'conflitante' ? dadosResposta.estado : 'concluido');
     } catch (e: unknown) {
       const codigo = e instanceof Error ? e.message.split(':')[0] : '';
       if (codigo === 'MODELO_INCOMPATIVEL' || codigo === 'CONFIGURACAO_AUSENTE') {
@@ -882,7 +986,7 @@ export function useAssistenteIaLaudo(entrada: EntradaAssistenteIaLaudo) {
           ? listarModelosIa(provedorIaSessao).find(modelo => modelo.id !== modeloIaSessao)?.id
             || obterModeloPadraoIa(provedorIaSessao).id
           : null;
-        setFallbackModelo({ pergunta, codigo, modeloRecomendado: recomendado === modeloIaSessao ? null : recomendado });
+        setFallbackModelo({ pergunta, escopo: contexto, codigo, modeloRecomendado: recomendado === modeloIaSessao ? null : recomendado });
       }
       setErro(obterMensagemErroIa(e));
       setEstadoOperacao(codigo === 'CANCELADO' ? 'cancelado' : 'erro');
@@ -893,6 +997,7 @@ export function useAssistenteIaLaudo(entrada: EntradaAssistenteIaLaudo) {
     }
   };
 
+  /** A ampliação define o contexto antes de formar o pedido: a resposta fica identificada por ele. */
   const perguntarDocumentoCompleto = (pergunta: string) => {
     setEscopo(ESCOPO_DOCUMENTO);
     void consultar(pergunta, undefined, ESCOPO_DOCUMENTO);
@@ -902,7 +1007,7 @@ export function useAssistenteIaLaudo(entrada: EntradaAssistenteIaLaudo) {
     if (carregando) return;
     const execucao = execucoesReenviaveisRef.current.get(mensagemId);
     if (!execucao) return;
-    atualizarMensagem(execucao.chatKey, mensagemId, { permiteReenvio: false });
+    atualizarMensagem(mensagemId, { permiteReenvio: false });
     const planejamento = await window.ipcAPI.ia.planejar(execucao.solicitacao);
     if (!planejamento.success || !planejamento.data) {
       setErro(obterMensagemErroIa(planejamento.error));
@@ -960,16 +1065,15 @@ export function useAssistenteIaLaudo(entrada: EntradaAssistenteIaLaudo) {
   const fechar = useCallback(() => setAberto(false), []);
 
   const limparConversa = () => {
-    if (escopo === null) return;
-    setChatMessages(atual => ({ ...atual, [escopo]: [] }));
-    memoriaConsultasRef.current.clear();
+    setMensagens([]);
     setErro(null);
   };
 
   // Janela destacada: recebe o estado por revisões e devolve apenas comandos.
   const sessaoPainelRef = useRef<string | null>(null);
   const revisaoPainelRef = useRef(0);
-  const ultimoEstadoPainelRef = useRef<CamposEstadoPainelIa | null>(null);
+  const ultimoEstadoPainelRef = useRef<Omit<CamposEstadoPainelIa, 'mensagens'> | null>(null);
+  const mensagensPublicadasRef = useRef(new Map<string, ChatMessage>());
   const painelProntoRef = useRef(false);
 
   const executarComando = (comando: ComandoPainelIa) => {
@@ -982,8 +1086,9 @@ export function useAssistenteIaLaudo(entrada: EntradaAssistenteIaLaudo) {
     else if (comando.tipo === 'limpar_conversa') limparConversa();
     else if (comando.tipo === 'descrever_imagem') void descreverFigura();
     else if (comando.tipo === 'inserir_descricao') void inserirDescricao(comando.mensagemId, comando.destino, comando.texto);
-    else if (comando.tipo === 'liberar_descricao') liberarDescricao(comando.mensagemId);
+    else if (comando.tipo === 'liberar_insercao') liberarInsercao(comando.mensagemId);
     else if (comando.tipo === 'remover_figura') removerFiguraIndicada();
+    else if (comando.tipo === 'atualizar_rascunho') rascunhoRef.current = comando.texto;
     else if (comando.tipo === 'selecionar_escopo') {
       if (comando.indice === -1 || secoes[comando.indice]) {
         setEscopo(comando.indice === -1 ? ESCOPO_DOCUMENTO : chaveSecao(secoes, comando.indice));
@@ -1010,8 +1115,8 @@ export function useAssistenteIaLaudo(entrada: EntradaAssistenteIaLaudo) {
     ultimoEstadoPainelRef.current = null;
   }, [laudoId]);
 
-  const estadoPainel: CamposEstadoPainelIa = {
-    titulo: tituloEscopo || 'Escolha um escopo no editor',
+  const estadoPainel: Omit<CamposEstadoPainelIa, 'mensagens'> = {
+    titulo: tituloEscopo || 'Escolha o contexto da pergunta',
     carregando,
     estadoOperacao,
     erro,
@@ -1027,48 +1132,42 @@ export function useAssistenteIaLaudo(entrada: EntradaAssistenteIaLaudo) {
     ...(modeloIaSessao ? { modeloSelecionado: modeloIaSessao } : {}),
     ...(provedorIaSessao ? { provedorIa: provedorIaSessao } : {}),
     retomada: retomada?.retomada || null,
-    mensagens: mensagens.map(mensagem => ({
-      id: mensagem.id,
-      role: mensagem.role,
-      content: mensagem.content,
-      timestamp: mensagem.timestamp,
-      aplicacao: mensagem.aplicacao,
-      acao: mensagem.acao,
-      estadoConsulta: mensagem.estadoConsulta,
-      modeloConsulta: mensagem.modeloConsulta,
-      perguntaConsulta: mensagem.perguntaConsulta,
-      recomendacao: mensagem.recomendacao,
-      miniaturaDataUri: mensagem.miniaturaDataUri,
-      limiteExcedido: mensagem.limiteExcedido,
-      descricaoInserida: mensagem.descricaoInserida,
-      evidencias: mensagem.evidencias,
-      permiteAplicacao: mensagem.role === 'assistant' && mensagem.acao !== 'descrever_imagem',
-      proposalId: mensagem.proposalId,
-    })),
     escopos: opcoesEscopo,
+    memoriaConsiderada,
   };
-  const estadoPainelRef = useRef(estadoPainel);
-  estadoPainelRef.current = estadoPainel;
+  const estadoPainelRef = useRef({ campos: estadoPainel, mensagens });
+  estadoPainelRef.current = { campos: estadoPainel, mensagens };
 
   const publicarEstado = (sessionId: string, forcarSnapshot = false) => {
     if (sessionId !== sessaoPainelRef.current) return;
-    const estado = estadoPainelRef.current;
+    const { campos, mensagens: atuais } = estadoPainelRef.current;
     const anterior = ultimoEstadoPainelRef.current;
     let atualizacao: AtualizacaoPainelIa;
     if (forcarSnapshot || !anterior) {
       revisaoPainelRef.current += 1;
-      atualizacao = { tipo: 'snapshot', estado: { revisao: revisaoPainelRef.current, ...estado } };
+      atualizacao = {
+        tipo: 'snapshot',
+        estado: { revisao: revisaoPainelRef.current, ...campos, mensagens: atuais.map(projetarMensagem), rascunho: rascunhoRef.current },
+      };
     } else {
       const alteracoes = Object.fromEntries(
-        (Object.keys(estado) as Array<keyof CamposEstadoPainelIa>)
-          .filter(campo => JSON.stringify(estado[campo]) !== JSON.stringify(anterior[campo]))
-          .map(campo => [campo, estado[campo]]),
+        (Object.keys(campos) as Array<keyof typeof campos>)
+          .filter(campo => JSON.stringify(campos[campo]) !== JSON.stringify(anterior[campo]))
+          .map(campo => [campo, campos[campo]]),
       ) as Partial<CamposEstadoPainelIa>;
-      if (Object.keys(alteracoes).length === 0) return;
+      const { alteradas, removidas } = diferencaMensagens(mensagensPublicadasRef.current, atuais);
+      const conversaMudou = alteradas.length > 0 || removidas.length > 0;
+      if (!conversaMudou && Object.keys(alteracoes).length === 0) return;
       revisaoPainelRef.current += 1;
-      atualizacao = { tipo: 'delta', revisao: revisaoPainelRef.current, alteracoes };
+      atualizacao = {
+        tipo: 'delta',
+        revisao: revisaoPainelRef.current,
+        alteracoes,
+        ...(conversaMudou ? { mensagens: { alteradas: alteradas.map(projetarMensagem), removidas } } : {}),
+      };
     }
-    ultimoEstadoPainelRef.current = estado;
+    ultimoEstadoPainelRef.current = campos;
+    mensagensPublicadasRef.current = new Map(atuais.map(mensagem => [mensagem.id, mensagem]));
     window.ipcAPI.ia.painelPublicar(sessionId, atualizacao);
   };
   const publicarEstadoRef = useRef(publicarEstado);
@@ -1128,7 +1227,7 @@ export function useAssistenteIaLaudo(entrada: EntradaAssistenteIaLaudo) {
   return {
     aberto,
     destacado,
-    abrir,
+    abrir: exibir,
     fechar,
     focarJanela,
     registrarEditor,
@@ -1141,6 +1240,9 @@ export function useAssistenteIaLaudo(entrada: EntradaAssistenteIaLaudo) {
       secaoTitulo: tituloEscopo,
       editorId: indiceEscopo === null ? '' : String(escopo),
       messages: mensagens,
+      rascunho: rascunhoRef.current,
+      onRascunho: (texto: string) => { rascunhoRef.current = texto; },
+      memoriaConsiderada,
       onSendMessage: (pergunta: string) => void consultar(pergunta),
       onLimparConversa: limparConversa,
       onExecutarAcao: (acao: AcaoIa, complemento?: string) => void executarAcao(acao, complemento),
@@ -1152,13 +1254,13 @@ export function useAssistenteIaLaudo(entrada: EntradaAssistenteIaLaudo) {
       rotuloFigura,
       onDescreverImagens: () => void descreverFigura(),
       onInserirDescricao: (mensagemId: string, destino: DestinoDescricaoIa, texto: string) => void inserirDescricao(mensagemId, destino, texto),
-      onLiberarDescricao: liberarDescricao,
+      onLiberarInsercao: liberarInsercao,
       onRemoverFigura: () => removerFiguraIndicada(),
       onReenviarMensagem: (mensagemId: string) => void reenviarMensagem(mensagemId),
       onNavegarEvidencia: (evidencia: BlocoContextoIa) => void navegarParaEvidencia(evidencia),
       modeloSelecionado: modeloIaSessao || undefined,
       opcoesModelo: provedorIaSessao
-        ? listarModelosIa(provedorIaSessao).map(modelo => ({ id: modelo.id, rotulo: modelo.rotulo, perfil: modelo.perfil }))
+        ? opcoesModelosIa(provedorIaSessao)
         : [],
       onSelecionarModelo: setModeloIaSessao,
       onApplyResponse: prepararAplicacao,
@@ -1188,7 +1290,7 @@ export function useAssistenteIaLaudo(entrada: EntradaAssistenteIaLaudo) {
           return;
         }
         setModeloIaSessao(fallbackModelo.modeloRecomendado);
-        void consultar(fallbackModelo.pergunta, fallbackModelo.modeloRecomendado);
+        void consultar(fallbackModelo.pergunta, fallbackModelo.modeloRecomendado, fallbackModelo.escopo);
       },
     },
   };

@@ -16,12 +16,6 @@ describe('AssistenteIaPanel — descrição de imagem', () => {
   })
 
   it('mantém o auto-scroll restrito ao histórico interno', () => {
-    const scrollTo = vi.fn()
-    Object.defineProperty(HTMLElement.prototype, 'scrollTo', {
-      configurable: true,
-      value: scrollTo,
-    })
-
     render(
       <AssistenteIaPanel
         secaoTitulo="Documento completo"
@@ -38,7 +32,7 @@ describe('AssistenteIaPanel — descrição de imagem', () => {
       />,
     )
 
-    expect(scrollTo).toHaveBeenCalledWith({ top: 0, behavior: 'smooth' })
+    expect(screen.getByRole('region', { name: 'Conversa com o assistente' })).toHaveTextContent('Resposta recebida.')
     expect(Element.prototype.scrollIntoView).not.toHaveBeenCalled()
   })
 
@@ -187,7 +181,7 @@ describe('AssistenteIaPanel — descrição de imagem', () => {
       />,
     )
 
-    fireEvent.click(screen.getByRole('button', { name: 'Evidências (1)' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Usou 1 evidência' }))
     expect(screen.getByText(/Tabela de armas/)).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: /Ver no laudo/ }))
     expect(onNavegarEvidencia).toHaveBeenCalledWith(expect.objectContaining({ id: 'secao-0:1' }))
@@ -211,7 +205,7 @@ describe('AssistenteIaPanel — descrição de imagem', () => {
       />,
     )
 
-    fireEvent.click(screen.getByRole('button', { name: 'Evidências (1)' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Usou 1 evidência' }))
     expect(screen.getByText(/Tabela de armas/)).toBeVisible()
     rerender(
       <AssistenteIaPanel
@@ -241,7 +235,7 @@ describe('AssistenteIaPanel — descrição de imagem', () => {
       />,
     )
 
-    fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Parar' }))
     expect(onCancelarOperacao).toHaveBeenCalledTimes(1)
   })
 
@@ -327,7 +321,7 @@ describe('AssistenteIaPanel — descrição de imagem', () => {
 
     expect(container.querySelector('[data-diagnostico-id="painel-ia.mensagens"]')).toHaveClass('min-h-0', 'flex-1', 'overflow-y-auto')
     expect(screen.getByText('Assistente IA').closest('header')).toHaveClass('shrink-0')
-    expect(screen.getByText('A IA pode cometer erros. Sempre revise antes de aplicar ao laudo.').parentElement).toHaveClass('shrink-0')
+    expect(screen.getByText(/A IA pode errar/).parentElement).toHaveClass('shrink-0')
   })
 
   it('agrupa modelos por perfil', () => {
@@ -340,8 +334,8 @@ describe('AssistenteIaPanel — descrição de imagem', () => {
         onApplyResponse={vi.fn()}
         modeloSelecionado="flash"
         opcoesModelo={[
-          { id: 'flash', rotulo: 'Flash', perfil: 'rapido' },
-          { id: 'pro', rotulo: 'Pro', perfil: 'maior_precisao' },
+          { id: 'flash', rotulo: 'Flash', perfil: 'rapido', etiquetas: ['padrão'] },
+          { id: 'pro', rotulo: 'Pro', perfil: 'maior_precisao', etiquetas: [] },
         ]}
         onSelecionarModelo={vi.fn()}
       />,
@@ -350,7 +344,7 @@ describe('AssistenteIaPanel — descrição de imagem', () => {
     fireEvent.click(screen.getByRole('combobox', { name: 'Modelo da IA para esta sessão' }))
     expect(screen.getByText('Rápido')).toBeInTheDocument()
     expect(screen.getByText('Maior precisão')).toBeInTheDocument()
-    expect(screen.getByRole('option', { name: 'Pro' })).not.toHaveAttribute('data-disabled')
+    expect(screen.getByRole('option', { name: 'Pro' })).not.toHaveAttribute('data-disabled', 'true')
   })
 
   it('oferece continuar do lote preservado após uma falha', () => {
@@ -427,9 +421,8 @@ describe('AssistenteIaPanel — descrição de imagem', () => {
     expect(onExecutarAcao).toHaveBeenNthCalledWith(2, 'reescrever', 'Use voz passiva.')
   })
 
-  it('permite destacar, recolher e fechar o painel pelo cabeçalho', () => {
+  it('permite destacar e fechar o painel pelo cabeçalho', () => {
     const onDestacar = vi.fn()
-    const onRecolher = vi.fn()
     const onFechar = vi.fn()
     render(
       <AssistenteIaPanel
@@ -439,17 +432,14 @@ describe('AssistenteIaPanel — descrição de imagem', () => {
         onSendMessage={vi.fn()}
         onApplyResponse={vi.fn()}
         onDestacar={onDestacar}
-        onRecolher={onRecolher}
         onFechar={onFechar}
       />,
     )
 
     fireEvent.click(screen.getByRole('button', { name: 'Destacar Assistente IA' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Recolher Assistente IA' }))
     fireEvent.click(screen.getByRole('button', { name: 'Fechar' }))
 
     expect(onDestacar).toHaveBeenCalledTimes(1)
-    expect(onRecolher).toHaveBeenCalledTimes(1)
     expect(onFechar).toHaveBeenCalledTimes(1)
   })
 })

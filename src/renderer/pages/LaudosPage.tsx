@@ -3386,7 +3386,6 @@ export const LaudosPage: React.FC = () => {
       <PainelIaErrorBoundary>
       <AssistenteIaPanel
         {...assistente.propsPainel}
-        onRecolher={() => setPanelCollapsed(true)}
         onFechar={fecharAssistente}
       />
       </PainelIaErrorBoundary>
@@ -3413,7 +3412,6 @@ export const LaudosPage: React.FC = () => {
         onCancelarAlturaPar={panelCallbacksRef.current.onCancelarAlturaPar}
         onDefinirAjusteVisualPar={panelCallbacksRef.current.onDefinirAjusteVisualPar}
         onPopOut={handlePopOut}
-        onRecolher={() => setPanelCollapsed(true)}
         onFechar={() => setIlustracoesPanelOpen(false)}
         onReplaceImage={panelCallbacksRef.current.onReplaceImage}
         onEditImage={panelCallbacksRef.current.onEditImage}

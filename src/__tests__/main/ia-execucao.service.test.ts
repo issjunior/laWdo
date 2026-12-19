@@ -493,7 +493,7 @@ describe('ia-execucao.service — descrição de imagem', () => {
       itens: ['Arma A', 'Arma C'],
       evidencias: [{ blocoId: 'arma-a' }, { blocoId: 'arma-c' }],
     });
-    expect(resposta.recomendacao).toContain('Gemini 3.8 Flash');
+    expect(resposta.recomendacao).toContain('Google/Gemini 3.8/Flash');
     expect(fetchMock).toHaveBeenCalledTimes(4);
   })
 

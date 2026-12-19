@@ -1,17 +1,14 @@
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router'
 
-import {
-  AssistenteIaPanel,
-  type ChatMessage,
-} from '@/components/ai/AssistenteIaPanel'
+import { AssistenteIaPanel } from '@/components/ai/AssistenteIaPanel'
 import { PainelIaErrorBoundary } from '@/components/ai/PainelIaErrorBoundary'
 import {
   aplicarAtualizacaoPainelIa,
   atualizacaoPainelIaValida,
   type EstadoPainelIa,
 } from '@shared/types/ia.types'
-import { listarModelosIa } from '@shared/catalogos/modelos-ia.catalogo'
+import { opcoesModelosIa } from '@shared/catalogos/modelos-ia.catalogo'
 
 export default function PainelIaWindow() {
   const [searchParams] = useSearchParams()
@@ -49,15 +46,16 @@ export default function PainelIaWindow() {
     )
   }
 
-  const mensagens: ChatMessage[] = estado.mensagens.map((mensagem) => ({ ...mensagem }))
-
   return (
     <main className="h-screen min-w-0 bg-background">
       <PainelIaErrorBoundary>
       <AssistenteIaPanel
         secaoTitulo={estado.titulo}
         editorId={estado.editorDisponivel ? 'editor-destacado' : ''}
-        messages={mensagens}
+        messages={estado.mensagens}
+        rascunho={estado.rascunho}
+        onRascunho={(texto) => window.ipcAPI.ia.painelEnviarComando({ tipo: 'atualizar_rascunho', texto })}
+        memoriaConsiderada={estado.memoriaConsiderada}
         loading={estado.carregando}
         progresso={estado.progresso}
         progressoConsulta={estado.progressoConsulta}
@@ -70,11 +68,7 @@ export default function PainelIaWindow() {
         opcoesEscopo={estado.escopos}
         escopoSelecionado={estado.escopoSelecionado}
         modeloSelecionado={estado.modeloSelecionado}
-        opcoesModelo={estado.provedorIa ? listarModelosIa(estado.provedorIa).map(modelo => ({
-          id: modelo.id,
-          rotulo: modelo.rotulo,
-          perfil: modelo.perfil,
-        })) : []}
+        opcoesModelo={estado.provedorIa ? opcoesModelosIa(estado.provedorIa) : []}
         onSelecionarModelo={(modelo) => window.ipcAPI.ia.painelEnviarComando({ tipo: 'selecionar_modelo', modelo })}
         onSelecionarEscopo={(indice) =>
           window.ipcAPI.ia.painelEnviarComando({ tipo: 'selecionar_escopo', indice })
@@ -92,8 +86,8 @@ export default function PainelIaWindow() {
         onInserirDescricao={(mensagemId, destino, texto) =>
           window.ipcAPI.ia.painelEnviarComando({ tipo: 'inserir_descricao', mensagemId, destino, texto })
         }
-        onLiberarDescricao={(mensagemId) =>
-          window.ipcAPI.ia.painelEnviarComando({ tipo: 'liberar_descricao', mensagemId })
+        onLiberarInsercao={(mensagemId) =>
+          window.ipcAPI.ia.painelEnviarComando({ tipo: 'liberar_insercao', mensagemId })
         }
         onSendMessage={(mensagem) =>
           window.ipcAPI.ia.painelEnviarComando({ tipo: 'enviar_pedido_livre', mensagem })

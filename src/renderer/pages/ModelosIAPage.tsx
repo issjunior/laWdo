@@ -76,7 +76,7 @@ import {
   PERFIL_RESPOSTA_IA_PADRAO,
   type PerfilRespostaIa,
 } from '@shared/types/ia.types';
-import { listarModelosIa, obterModeloIa } from '@shared/catalogos/modelos-ia.catalogo';
+import { obterModeloIa, opcoesModelosIa } from '@shared/catalogos/modelos-ia.catalogo';
 import { CONFIGURACAO_PROVEDOR_IA_PADRAO, useConfiguracoesIa, type EstadoCarregamentoIa, type MotivoErroCarregamentoIa } from '@/hooks/useConfiguracoesIa';
 
 const iaConfigSchema = z.object({
@@ -89,8 +89,8 @@ const iaConfigSchema = z.object({
 
 type IAConfigForm = z.infer<typeof iaConfigSchema>;
 
-const GROQ_MODEL_OPTIONS = listarModelosIa('groq').map(modelo => ({ value: modelo.id, label: modelo.rotulo }));
-const GEMINI_MODEL_OPTIONS = listarModelosIa('gemini').map(modelo => ({ value: modelo.id, label: modelo.rotulo }));
+const GROQ_MODEL_OPTIONS = opcoesModelosIa('groq');
+const GEMINI_MODEL_OPTIONS = opcoesModelosIa('gemini');
 
 
 
@@ -703,7 +703,9 @@ export const ModelosIAPage: React.FC = () => {
                       </FormControl>
                       <SelectContent>
                         {modelOptions.map((m) => (
-                          <SelectItem key={m.value} value={m.value}>{m.label}</SelectItem>
+                          <SelectItem key={m.id} value={m.id}>
+                            {m.etiquetas.length ? `${m.rotulo} (${m.etiquetas.join(', ')})` : m.rotulo}
+                          </SelectItem>
                         ))}
                       </SelectContent>
                     </Select>

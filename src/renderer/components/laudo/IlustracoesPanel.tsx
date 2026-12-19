@@ -34,7 +34,6 @@ import {
   ScanText,
   Sparkles,
   Crop,
-  ChevronsRight,
   X,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -120,7 +119,6 @@ interface IlustracoesPanelProps {
   onSyncToggle?: (enabled: boolean) => void;
   onScrollToFigure?: (imageId: string, ocorrenciaId?: string) => void;
   onPopOut?: () => void;
-  onRecolher?: () => void;
   onFechar?: () => void;
   onReplaceImage?: (imageId: string, imagem: ImagemLaudo, indice?: number) => Promise<boolean> | boolean;
   onEditImage?: (indice: number, imagem: ImagemLaudo, imagemOrigemId: string, imagemAnteriorId: string) => Promise<void> | void;
@@ -614,7 +612,6 @@ export const IlustracoesPanel: React.FC<IlustracoesPanelProps> = ({
   onSyncToggle: _onSyncToggle,
   onScrollToFigure,
   onPopOut,
-  onRecolher,
   onFechar,
   onReplaceImage,
   onEditImage,
@@ -1079,19 +1076,9 @@ export const IlustracoesPanel: React.FC<IlustracoesPanelProps> = ({
           <span className="truncate">Painel de Ilustrações</span>
         </h2>
 
-        {(onPopOut || onRecolher || onFechar) && (
+        {(onPopOut || onFechar) && (
           <div className="absolute right-3 top-3 flex items-center gap-1">
             <TooltipProvider>
-              {onRecolher && (
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <Button variant="ghost" size="icon" className="h-7 w-7" onClick={onRecolher} aria-label="Recolher painel de ilustrações">
-                      <ChevronsRight size={14} />
-                    </Button>
-                  </TooltipTrigger>
-                  <TooltipContent>Recolher painel</TooltipContent>
-                </Tooltip>
-              )}
               {onPopOut && (
               <Tooltip>
                 <TooltipTrigger asChild>

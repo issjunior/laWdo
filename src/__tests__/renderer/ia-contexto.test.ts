@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
 import { prepararHtmlContextoIa, protegerHtmlContextoIa, resolverHtmlContextoIa, resolverTextoContextoIa } from '@/lib/ia-contexto'
-import { criarChaveMemoriaConsultaIa } from '@/lib/ia-consulta-contexto'
 
 describe('contexto resolvido da IA', () => {
   it('usa o texto personalizado da ocorrência após atualizar os dados da REP', () => {
@@ -51,16 +50,6 @@ describe('contexto resolvido da IA', () => {
     expect(resultado).not.toContain('{{')
   })
 
-  it('isola a memória consultiva quando o fingerprint do escopo muda', () => {
-    const memoria = new Map<string, Array<{ pergunta: string; resposta: string }>>()
-    const chaveAnterior = criarChaveMemoriaConsultaIa('secao', 2, 'fingerprint-anterior')
-    const chaveAtual = criarChaveMemoriaConsultaIa('secao', 2, 'fingerprint-atual')
-    memoria.set(chaveAnterior, [{ pergunta: 'Qual é a arma?', resposta: 'Arma A.' }])
-
-    expect(chaveAtual).not.toBe(chaveAnterior)
-    expect(memoria.get(chaveAtual)).toBeUndefined()
-  })
-
   it('só preenche os campos com dados reais fora do modo protegido', () => {
     const html = '<p>Vítima <span data-placeholder="{{vitima}}">{{vitima}}</span>, em {{cidade}}.</p>'
     const mapa = {
@@ -89,6 +78,5 @@ describe('contexto resolvido da IA', () => {
       expect(resultado).not.toContain(valor)
     }
     expect(resultado.match(/\[campo protegido\]/g)).toHaveLength(4)
-    expect(criarChaveMemoriaConsultaIa('secao', 0, 'abc', true)).not.toBe(criarChaveMemoriaConsultaIa('secao', 0, 'abc'))
   })
 })

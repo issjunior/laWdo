@@ -14,7 +14,19 @@ export const ESCOPOS_IA = ['selecao', 'secao', 'laudo_completo', 'cursor'] as co
 
 export type AcaoIa = typeof ACOES_IA[number];
 export type EscopoIa = typeof ESCOPOS_IA[number];
-export type EstadoConsultaIa = 'respondida' | 'insuficiente' | 'conflitante';
+/** `conversa` é saudação ou mensagem sem pedido sobre o laudo: não traz evidência nem conclusão. */
+export const ESTADOS_CONSULTA_IA = ['respondida', 'insuficiente', 'conflitante', 'conversa'] as const;
+export type EstadoConsultaIa = typeof ESTADOS_CONSULTA_IA[number];
+
+export function estadoConsultaIaValido(valor: unknown): valor is EstadoConsultaIa {
+  return ESTADOS_CONSULTA_IA.includes(valor as EstadoConsultaIa);
+}
+
+export const LIMITE_PROXIMA_PERGUNTA_IA = 160;
+
+function proximaPerguntaIaValida(valor: unknown): valor is string | undefined {
+  return valor === undefined || (typeof valor === 'string' && Boolean(valor.trim()));
+}
 export type FaseConsultaIa = 'preparando' | 'analisando' | 'consolidando' | 'verificando';
 export type EstadoOperacaoPainelIa = 'ocioso' | 'preparando' | 'analisando' | 'consolidando' | 'verificando' | 'concluido' | 'insuficiente' | 'conflitante' | 'cancelado' | 'erro';
 
@@ -54,6 +66,8 @@ export interface RespostaConsultaIa {
   total?: number;
   modelo: string;
   recomendacao?: string;
+  /** Pergunta que a IA sugere para continuar, respondível pelo conteúdo consultado. */
+  proximaPergunta?: string;
 }
 
 export interface ProgressoConsultaIa {
@@ -94,7 +108,8 @@ export function respostaConsultaIaValida(valor: unknown, blocos?: BlocoContextoI
   if (!valor || typeof valor !== 'object') return false;
   const resposta = valor as Record<string, unknown>;
   if (typeof resposta.operationId !== 'string' || !resposta.operationId
-    || !['respondida', 'insuficiente', 'conflitante'].includes(String(resposta.estado))
+    || !estadoConsultaIaValido(resposta.estado)
+    || !proximaPerguntaIaValida(resposta.proximaPergunta)
     || typeof resposta.resposta !== 'string' || typeof resposta.modelo !== 'string'
     || !Array.isArray(resposta.evidencias)) return false;
   const ids = new Set<string>();
@@ -434,6 +449,12 @@ export interface RespostaDescricaoImagemIa {
 
 export type AcaoPainelIa = AcaoIa | 'descrever_imagem';
 
+/** Seção a que a mensagem se refere, com o rótulo do momento em que foi enviada. */
+export interface ContextoMensagemIa {
+  chave: string;
+  rotulo: string;
+}
+
 export interface MensagemPainelIa {
   id: string;
   role: 'user' | 'assistant';
@@ -451,8 +472,13 @@ export interface MensagemPainelIa {
   miniaturaDataUri?: string;
   /** Limite de palavras que a descrição não conseguiu respeitar. */
   limiteExcedido?: number;
-  /** Destino em que a descrição já foi inserida. */
-  descricaoInserida?: DestinoDescricaoIa;
+  /** Destino em que o texto já foi inserido no laudo. */
+  inseridaEm?: DestinoDescricaoIa;
+  proximaPergunta?: string;
+  contexto?: ContextoMensagemIa;
+  contextoIndisponivel?: boolean;
+  /** Ids das evidências cujo trecho mudou depois da resposta. */
+  evidenciasDesatualizadas?: string[];
 }
 
 export interface SelecaoPainelIa {
@@ -483,6 +509,10 @@ export interface EstadoPainelIa {
   escopoSelecionado?: number | null;
   modeloSelecionado?: string;
   provedorIa?: 'groq' | 'gemini';
+  /** Perguntas anteriores que acompanham a próxima pergunta no contexto escolhido. */
+  memoriaConsiderada?: number;
+  /** Pergunta digitada e não enviada; só é aplicada quando a janela abre. */
+  rascunho?: string;
 }
 
 export type CamposEstadoPainelIa = Omit<EstadoPainelIa, 'revisao'>;
@@ -492,10 +522,17 @@ export interface SnapshotPainelIa {
   estado: EstadoPainelIa;
 }
 
+/** Somente o que mudou na conversa: mensagens novas ou alteradas e ids removidos. */
+export interface DiferencaMensagensPainelIa {
+  alteradas: MensagemPainelIa[];
+  removidas: string[];
+}
+
 export interface DeltaPainelIa {
   tipo: 'delta';
   revisao: number;
   alteracoes: Partial<CamposEstadoPainelIa>;
+  mensagens?: DiferencaMensagensPainelIa;
 }
 
 export type AtualizacaoPainelIa = SnapshotPainelIa | DeltaPainelIa;
@@ -516,8 +553,11 @@ const CAMPOS_ESTADO_PAINEL_IA: Array<keyof CamposEstadoPainelIa> = [
   'retomada',
   'mensagens',
   'escopos',
+  'escopoSelecionado',
   'modeloSelecionado',
   'provedorIa',
+  'memoriaConsiderada',
+  'rascunho',
 ];
 
 function mensagensPainelIaValidas(valor: unknown): valor is MensagemPainelIa[] {
@@ -531,13 +571,46 @@ function mensagensPainelIaValidas(valor: unknown): valor is MensagemPainelIa[] {
       && typeof item.timestamp === 'number'
       && (item.miniaturaDataUri === undefined || typeof item.miniaturaDataUri === 'string')
       && (item.limiteExcedido === undefined || Number.isInteger(item.limiteExcedido))
-      && (item.descricaoInserida === undefined || item.descricaoInserida === 'cursor' || item.descricaoInserida === 'abaixo')
+      && (item.inseridaEm === undefined || item.inseridaEm === 'cursor' || item.inseridaEm === 'abaixo')
+      && proximaPerguntaIaValida(item.proximaPergunta)
       && (item.evidencias === undefined || Array.isArray(item.evidencias))
-      && (item.estadoConsulta === undefined || ['respondida', 'insuficiente', 'conflitante'].includes(String(item.estadoConsulta)))
+      && (item.estadoConsulta === undefined || estadoConsultaIaValido(item.estadoConsulta))
       && (item.modeloConsulta === undefined || typeof item.modeloConsulta === 'string')
       && (item.perguntaConsulta === undefined || typeof item.perguntaConsulta === 'string')
-      && (item.recomendacao === undefined || typeof item.recomendacao === 'string');
+      && (item.recomendacao === undefined || typeof item.recomendacao === 'string')
+      && (item.contexto === undefined || contextoMensagemIaValido(item.contexto))
+      && (item.contextoIndisponivel === undefined || typeof item.contextoIndisponivel === 'boolean')
+      && (item.evidenciasDesatualizadas === undefined || textosValidos(item.evidenciasDesatualizadas));
   });
+}
+
+function textosValidos(valor: unknown): valor is string[] {
+  return Array.isArray(valor) && valor.every(item => typeof item === 'string');
+}
+
+function contextoMensagemIaValido(valor: unknown): valor is ContextoMensagemIa {
+  if (!valor || typeof valor !== 'object') return false;
+  const contexto = valor as Record<string, unknown>;
+  return typeof contexto.chave === 'string' && typeof contexto.rotulo === 'string';
+}
+
+function diferencaMensagensValida(valor: unknown): valor is DiferencaMensagensPainelIa {
+  if (!valor || typeof valor !== 'object') return false;
+  const diferenca = valor as Record<string, unknown>;
+  return mensagensPainelIaValidas(diferenca.alteradas) && textosValidos(diferenca.removidas);
+}
+
+function aplicarDiferencaMensagens(atuais: MensagemPainelIa[], diferenca: DiferencaMensagensPainelIa): MensagemPainelIa[] {
+  const removidas = new Set(diferenca.removidas);
+  const alteradas = new Map(diferenca.alteradas.map(mensagem => [mensagem.id, mensagem]));
+  const mantidas = atuais
+    .filter(mensagem => !removidas.has(mensagem.id))
+    .map(mensagem => {
+      const nova = alteradas.get(mensagem.id);
+      alteradas.delete(mensagem.id);
+      return nova ?? mensagem;
+    });
+  return [...mantidas, ...alteradas.values()];
 }
 
 function escoposPainelIaValidos(valor: unknown): valor is EstadoPainelIa['escopos'] {
@@ -579,6 +652,8 @@ function campoEstadoPainelIaValido(campo: keyof CamposEstadoPainelIa, valor: unk
     case 'escopoSelecionado': return valor === null || Number.isInteger(valor);
     case 'modeloSelecionado': return valor === undefined || (typeof valor === 'string' && Boolean(valor));
     case 'provedorIa': return valor === undefined || valor === 'groq' || valor === 'gemini';
+    case 'memoriaConsiderada': return valor === undefined || Number.isInteger(valor);
+    case 'rascunho': return valor === undefined || (typeof valor === 'string' && valor.length <= 10_000);
   }
 }
 
@@ -587,8 +662,9 @@ export function estadoPainelIaValido(valor: unknown): valor is EstadoPainelIa {
   const estado = valor as Record<string, unknown>;
   return Number.isInteger(estado.revisao)
     && (estado.revisao as number) > 0
-    && CAMPOS_ESTADO_PAINEL_IA.every(campo => campoEstadoPainelIaValido(campo, estado[campo]))
-    && (!('escopoSelecionado' in estado) || campoEstadoPainelIaValido('escopoSelecionado', estado.escopoSelecionado));
+    // O contexto pode estar ausente antes de ser escolhido; presente, precisa ser válido.
+    && CAMPOS_ESTADO_PAINEL_IA.every(campo => (campo === 'escopoSelecionado' && !(campo in estado))
+      || campoEstadoPainelIaValido(campo, estado[campo]));
 }
 
 export function atualizacaoPainelIaValida(valor: unknown): valor is AtualizacaoPainelIa {
@@ -603,7 +679,8 @@ export function atualizacaoPainelIaValida(valor: unknown): valor is AtualizacaoP
 
   const alteracoes = atualizacao.alteracoes as Record<string, unknown>;
   const campos = Object.keys(alteracoes);
-  return campos.length > 0
+  if (atualizacao.mensagens !== undefined && !diferencaMensagensValida(atualizacao.mensagens)) return false;
+  return (campos.length > 0 || atualizacao.mensagens !== undefined)
     && campos.every(campo => CAMPOS_ESTADO_PAINEL_IA.includes(campo as keyof CamposEstadoPainelIa)
       && campoEstadoPainelIaValido(campo as keyof CamposEstadoPainelIa, alteracoes[campo]));
 }
@@ -627,8 +704,11 @@ export function aplicarAtualizacaoPainelIa(
   if (atualizacao.revisao !== estadoAtual.revisao + 1) {
     return { estado: estadoAtual, requerRessincronizacao: true };
   }
+  const estado = { ...estadoAtual, ...atualizacao.alteracoes, revisao: atualizacao.revisao };
   return {
-    estado: { ...estadoAtual, ...atualizacao.alteracoes, revisao: atualizacao.revisao },
+    estado: atualizacao.mensagens
+      ? { ...estado, mensagens: aplicarDiferencaMensagens(estado.mensagens, atualizacao.mensagens) }
+      : estado,
     requerRessincronizacao: false,
   };
 }
@@ -647,11 +727,12 @@ export type ComandoPainelIa =
   | { tipo: 'cancelar_confirmacao' }
   | { tipo: 'descrever_imagem' }
   | { tipo: 'inserir_descricao'; mensagemId: string; destino: DestinoDescricaoIa; texto: string }
-  | { tipo: 'liberar_descricao'; mensagemId: string }
+  | { tipo: 'liberar_insercao'; mensagemId: string }
   | { tipo: 'remover_figura' }
   | { tipo: 'solicitar_ressincronizacao' }
   | { tipo: 'selecionar_escopo'; indice: number }
-  | { tipo: 'selecionar_modelo'; modelo: string };
+  | { tipo: 'selecionar_modelo'; modelo: string }
+  | { tipo: 'atualizar_rascunho'; texto: string };
 
 export function comandoPainelIaValido(valor: unknown): valor is ComandoPainelIa {
   if (!valor || typeof valor !== 'object') return false;
@@ -662,7 +743,7 @@ export function comandoPainelIaValido(valor: unknown): valor is ComandoPainelIa 
   }
   if (comando.tipo === 'enviar_pedido_livre') return typeof comando.mensagem === 'string' && comando.mensagem.trim().length > 0;
   if (comando.tipo === 'perguntar_documento_completo') return typeof comando.pergunta === 'string' && Boolean(comando.pergunta.trim());
-  if (comando.tipo === 'aplicar_resposta' || comando.tipo === 'reenviar_mensagem' || comando.tipo === 'liberar_descricao') return typeof comando.mensagemId === 'string' && Boolean(comando.mensagemId);
+  if (comando.tipo === 'aplicar_resposta' || comando.tipo === 'reenviar_mensagem' || comando.tipo === 'liberar_insercao') return typeof comando.mensagemId === 'string' && Boolean(comando.mensagemId);
   if (comando.tipo === 'inserir_descricao') {
     return typeof comando.mensagemId === 'string' && Boolean(comando.mensagemId)
       && (comando.destino === 'cursor' || comando.destino === 'abaixo')
@@ -678,5 +759,6 @@ export function comandoPainelIaValido(valor: unknown): valor is ComandoPainelIa 
     || comando.tipo === 'remover_figura'
     || comando.tipo === 'solicitar_ressincronizacao') return true;
   if (comando.tipo === 'selecionar_escopo') return Number.isInteger(comando.indice);
+  if (comando.tipo === 'atualizar_rascunho') return typeof comando.texto === 'string' && comando.texto.length <= 10_000;
   return comando.tipo === 'selecionar_modelo' && typeof comando.modelo === 'string' && Boolean(comando.modelo.trim()) && comando.modelo.length <= 200;
 }
