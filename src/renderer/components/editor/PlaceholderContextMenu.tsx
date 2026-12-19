@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { obterContextoCorrecao, type ContextoCorrecao } from '@/lib/corretor-editor';
 import { ItensMenuCorretor } from './ItensMenuCorretor';
 import { obterContextoPreenchimentoB601, type ContextoPreenchimentoB601 } from '@/lib/menu-preenchimento-b601';
-import { SearchX, Tag, TriangleAlert } from 'lucide-react';
+import { SearchX, Sparkles, Tag, TriangleAlert } from 'lucide-react';
 import {
   ContextMenu,
   ContextMenuContent,
@@ -81,6 +81,8 @@ export const PlaceholderContextMenu: React.FC<{
   exameCamposEspecificos?: Record<string, unknown>;
   categoriaExameId?: string;
   onInsertPlaceholder: (editorId: string, chave: string) => void;
+  /** Consultado no clique direito; devolve a ação quando há texto selecionado. */
+  obterReescrita?: () => (() => void) | null;
   children: React.ReactNode;
 }> = ({
   editorId,
@@ -90,8 +92,10 @@ export const PlaceholderContextMenu: React.FC<{
   exameCamposEspecificos,
   categoriaExameId,
   onInsertPlaceholder,
+  obterReescrita,
   children,
 }) => {
+  const [reescrever, definirReescrever] = useState<(() => void) | null>(null);
   const [preenchimento, definirPreenchimento] = useState<ContextoPreenchimentoB601 | null>(null);
   const [correcao, definirCorrecao] = useState<ContextoCorrecao | null>(null);
   // O menu não depende do banco para oferecer o que o sistema define.
@@ -115,6 +119,8 @@ export const PlaceholderContextMenu: React.FC<{
       <ContextMenuTrigger asChild onContextMenuCapture={evento => {
         definirPreenchimento(obterContextoPreenchimentoB601(evento.target));
         definirCorrecao(obterContextoCorrecao(editorId));
+        const acaoReescrita = obterReescrita?.() ?? null;
+        definirReescrever(() => acaoReescrita);
       }}>
         {children}
       </ContextMenuTrigger>
@@ -123,6 +129,14 @@ export const PlaceholderContextMenu: React.FC<{
         else if (preenchimento) { evento.preventDefault(); preenchimento.restaurarFoco(); }
       }}>
         {correcao && <ItensMenuCorretor correcao={correcao} />}
+        {reescrever && !preenchimento && <>
+          {correcao && <ContextMenuSeparator />}
+          <ContextMenuItem className="gap-2" onSelect={reescrever}>
+            <Sparkles className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+            Reescrever seleção
+          </ContextMenuItem>
+          {!correcao && <ContextMenuSeparator />}
+        </>}
         {!correcao && (preenchimento ? <>
           <ContextMenuLabel className="flex items-center justify-between gap-3 px-2 py-2 text-xs font-medium text-muted-foreground">
             <span>Preencher célula{preenchimento.quantidade > 1 ? 's' : ''}</span>

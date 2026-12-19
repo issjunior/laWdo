@@ -20,8 +20,11 @@ export const converterTextoEmHtmlSeguro = (texto: string): string => {
 
 const seletorTextoProtegidoIa = 'figure, figcaption, script, style, [data-placeholder], [contenteditable="false"]';
 
+// Sem o <body> explícito o parser descarta o espaço inicial de uma seleção no meio do parágrafo.
+const interpretarTrecho = (html: string): Document => new DOMParser().parseFromString(`<body>${html}`, 'text/html');
+
 export const extrairFragmentosIa = (html: string): FragmentoIa[] => {
-  const documento = new DOMParser().parseFromString(html, 'text/html');
+  const documento = interpretarTrecho(html);
   const walker = documento.createTreeWalker(documento.body, NodeFilter.SHOW_TEXT);
   const fragmentos: FragmentoIa[] = [];
   let no: Node | null;
@@ -34,7 +37,7 @@ export const extrairFragmentosIa = (html: string): FragmentoIa[] => {
 };
 
 export const reconstruirHtmlIa = (htmlOriginal: string, fragmentos: FragmentoIa[]): string | null => {
-  const documento = new DOMParser().parseFromString(htmlOriginal, 'text/html');
+  const documento = interpretarTrecho(htmlOriginal);
   const walker = documento.createTreeWalker(documento.body, NodeFilter.SHOW_TEXT);
   const nos: Text[] = [];
   let no: Node | null;
@@ -42,7 +45,12 @@ export const reconstruirHtmlIa = (htmlOriginal: string, fragmentos: FragmentoIa[
     if (no.parentElement && !no.parentElement.closest(seletorTextoProtegidoIa) && no.textContent?.trim()) nos.push(no as Text);
   }
   if (nos.length !== fragmentos.length || fragmentos.some((fragmento, indice) => fragmento.id !== `texto-${indice}`)) return null;
-  nos.forEach((texto, indice) => { texto.textContent = fragmentos[indice].texto; });
+  // A IA e a edição manual costumam aparar as pontas, o que colaria o trecho às palavras vizinhas.
+  nos.forEach((texto, indice) => {
+    const inicio = texto.data.match(/^\s*/)?.[0] ?? '';
+    const fim = texto.data.match(/\s*$/)?.[0] ?? '';
+    texto.data = `${inicio}${fragmentos[indice].texto.trim()}${fim}`;
+  });
   return documento.body.innerHTML;
 };
 

@@ -25,27 +25,27 @@ import {
   type ComandoPainelIa,
   type EstadoOperacaoPainelIa,
   type FragmentoIa,
-  type ModoInteracaoIa,
   type ProgressoConsultaIa,
   type ProgressoIa,
   type RetomadaIa,
+  type SelecaoPainelIa,
   type SolicitacaoIa,
 } from '@shared/types/ia.types';
 import {
   criarAdaptadorEditorLaudo,
   ESCOPO_DOCUMENTO,
   type AlvoEdicaoIa,
+  type ImpedimentoSelecaoIa,
   type ModoAdaptadorEditor,
 } from './adaptador-editor-laudo';
 import {
   assinaturaEstruturalIa,
   calcularFingerprintIa,
-  converterHtmlEmTexto,
   converterTextoEmHtmlSeguro,
   extrairFragmentosIa,
   reconstruirHtmlIa,
-  type TipoAlvoIa,
 } from './conteudo-ia';
+import { contarPalavras } from '@shared/types/ia-figuras.types';
 import {
   obterAvisoLimiteIa,
   obterMascaramentoIa,
@@ -54,11 +54,9 @@ import {
 } from './mensagens-ia';
 import type { DestinoDescricaoIa, ResultadoFiguraIa } from '@shared/types/ia-figuras.types';
 
-type TamanhoResposta = NonNullable<ChatMessage['tamanhoResposta']>;
-
-interface AlvoIaCapturado extends Omit<AlvoEdicaoIa, 'tipo'> {
+interface AlvoIaCapturado extends Omit<AlvoEdicaoIa, 'tipo' | 'textoSelecionado'> {
   id: string;
-  tipo: TipoAlvoIa;
+  tipo: 'selecao' | 'cursor';
   texto: string;
   fingerprint?: string;
 }
@@ -69,7 +67,6 @@ interface ExecucaoIaPreparada {
   descricao: string;
   chatKey: string;
   protecao: ReturnType<typeof protegerFragmentosIa> | null;
-  tamanhoResposta?: TamanhoResposta;
 }
 
 interface RetomadaIaPendente {
@@ -88,11 +85,11 @@ export interface FallbackModeloIaPendente {
 export interface RespostaIaPendente {
   modo: 'inserir' | 'substituir';
   texto: string;
+  htmlOriginal: string;
   htmlProposto: string;
-  conteudoAtual: string;
-  conteudoProposto: string;
   alvoId: string;
   tituloAlvo: string;
+  fragmentosOriginais: FragmentoIa[];
   fragmentosPropostos: FragmentoIa[];
 }
 
@@ -121,6 +118,14 @@ export interface EntradaAssistenteIaLaudo {
   aoExibirPainel: () => void;
 }
 
+const MENSAGEM_SEM_SELECAO = 'Selecione no laudo o trecho que deseja reescrever.';
+const MENSAGENS_IMPEDIMENTO: Record<ImpedimentoSelecaoIa, string> = {
+  figura: 'A seleção inclui uma figura ou imagem. Selecione somente o texto.',
+  secoes: 'A seleção passa por título ou mais de uma seção. Selecione o texto de uma seção por vez.',
+  celulas: 'A seleção atravessa células de tabela. Selecione o texto dentro de uma célula.',
+  protegida: 'A seleção corta um campo automático ou uma área não editável. Ajuste a seleção e tente novamente.',
+};
+const ESPERA_SELECAO_MS = 200;
 const MENSAGEM_CONTEXTO_INDISPONIVEL = 'A seção escolhida não está mais disponível. Escolha outro contexto.';
 const MENSAGEM_POSICAO_INSERCAO = 'Posicione o cursor no texto do laudo antes de inserir a resposta.';
 
@@ -148,19 +153,11 @@ const MENSAGENS_DESCRICAO: Record<string, string> = {
 const DESCRICOES_ACAO: Record<AcaoIa, string> = {
   ortografia: 'Revisar ortografia',
   tecnico_pericial: 'Adequar linguagem técnico-pericial',
-  reescrever: 'Reescrever conteúdo',
+  reescrever: 'Reescrever seleção',
   clareza: 'Melhorar clareza',
   resumir: 'Resumir conteúdo',
   expandir: 'Expandir conteúdo',
   inserir: 'Inserir conteúdo',
-};
-
-const INSTRUCOES_TAMANHO: Record<TamanhoResposta, string> = {
-  automatico: '',
-  // Sem algarismos: o modo protegido mascara os números do pedido.
-  curta: ' TAMANHO OBRIGATÓRIO: responda em até dez palavras, com tolerância máxima de cinco palavras.',
-  media: ' TAMANHO OBRIGATÓRIO: responda em um único parágrafo.',
-  longa: ' TAMANHO OBRIGATÓRIO: responda em dois a três parágrafos.',
 };
 
 const mensagemErro = (erro: unknown, fallback: string): string => (
@@ -180,6 +177,7 @@ export function useAssistenteIaLaudo(entrada: EntradaAssistenteIaLaudo) {
   const [destacado, setDestacado] = useState(false);
   const [escopo, setEscopo] = useState<string | null>(null);
   const [figura, setFigura] = useState<FiguraIndicada | null>(null);
+  const [selecao, setSelecao] = useState<SelecaoPainelIa | null>(null);
   const [chatMessages, setChatMessages] = useState<Record<string, ChatMessage[]>>({});
   const [carregando, setCarregando] = useState(false);
   const [estadoOperacao, setEstadoOperacao] = useState<EstadoOperacaoPainelIa>('ocioso');
@@ -261,6 +259,7 @@ export function useAssistenteIaLaudo(entrada: EntradaAssistenteIaLaudo) {
     setChatMessages({});
     setEscopo(ESCOPO_DOCUMENTO);
     setFigura(null);
+    setSelecao(null);
     setErro(null);
     setAvisoLimite(null);
     setRetomada(null);
@@ -318,10 +317,39 @@ export function useAssistenteIaLaudo(entrada: EntradaAssistenteIaLaudo) {
     exibir();
   };
 
+  // Só lê o editor: acompanhar a seleção não pode gerar pendência de salvamento.
+  const esperaSelecaoRef = useRef<number | null>(null);
+  const atualizarSelecao = useCallback(() => {
+    const resumo = adaptadorRef.current.resumirSelecao();
+    const proxima = resumo && {
+      palavras: contarPalavras(resumo.texto),
+      impedimento: resumo.impedimento && MENSAGENS_IMPEDIMENTO[resumo.impedimento],
+    };
+    setSelecao(atual => (
+      atual?.palavras === proxima?.palavras && atual?.impedimento === proxima?.impedimento ? atual : proxima
+    ));
+  }, []);
+  const agendarSelecao = useCallback(() => {
+    if (esperaSelecaoRef.current !== null) window.clearTimeout(esperaSelecaoRef.current);
+    esperaSelecaoRef.current = window.setTimeout(() => {
+      esperaSelecaoRef.current = null;
+      if (assistenteVisivelRef.current) atualizarSelecao();
+    }, ESPERA_SELECAO_MS);
+  }, [atualizarSelecao]);
+  useEffect(() => () => {
+    if (esperaSelecaoRef.current !== null) window.clearTimeout(esperaSelecaoRef.current);
+  }, []);
+  useEffect(() => {
+    if (destacado || (aberto && !painelRecolhido)) atualizarSelecao();
+  }, [aberto, destacado, painelRecolhido, laudoId, atualizarSelecao]);
+
   const registrarEditor = (editor: Editor, aoClicarFigura: (imagemId: string, ocorrenciaId: string | null) => void) => {
     editor.on('focus', () => {
       editorAtivoRef.current = editor.id;
+      agendarSelecao();
     });
+    editor.on('SelectionChange', agendarSelecao);
+    editor.on('remove', agendarSelecao);
     editor.on('click', evento => {
       const alvo = evento.target as HTMLElement;
       const elemento = alvo.closest<HTMLElement>('.laudo-figure[data-image-id]');
@@ -342,7 +370,7 @@ export function useAssistenteIaLaudo(entrada: EntradaAssistenteIaLaudo) {
   }, []);
 
   const execucaoPermaneceAtual = async ({ alvo }: ExecucaoIaPreparada): Promise<boolean> => {
-    const conteudo = adaptador.lerConteudo(alvo as AlvoEdicaoIa);
+    const conteudo = adaptador.lerConteudo(alvo);
     return conteudo !== null && Boolean(alvo.fingerprint)
       && await calcularFingerprintIa(alvo.tipo, conteudo) === alvo.fingerprint;
   };
@@ -380,7 +408,6 @@ export function useAssistenteIaLaudo(entrada: EntradaAssistenteIaLaudo) {
           content: descricao,
           timestamp: Date.now(),
           acao: execucao.solicitacao.acao,
-          tamanhoResposta: execucao.tamanhoResposta,
         };
         mensagemId = pedido.id;
         acrescentarMensagem(chatKey, pedido);
@@ -424,14 +451,13 @@ export function useAssistenteIaLaudo(entrada: EntradaAssistenteIaLaudo) {
         setErro('A resposta não preservou a estrutura do trecho selecionado e foi descartada. Gere novamente antes de aplicar qualquer alteração.');
         return;
       }
-      const acao = execucao.solicitacao.acao;
       acrescentarMensagem(chatKey, {
         id: crypto.randomUUID(),
         role: 'assistant',
         content: resolverTextoContextoIa(htmlProposto, entradaRef.current.mapaPlaceholders),
         timestamp: Date.now(),
-        aplicacao: acao === 'inserir' ? 'inserir' : 'substituir',
-        acao,
+        aplicacao: 'substituir',
+        acao: execucao.solicitacao.acao,
         alvo: { id: alvo.id, conteudo: html, tipo: alvo.tipo },
         conteudoProposto: htmlProposto,
         proposalId: r.data.operationId,
@@ -446,35 +472,33 @@ export function useAssistenteIaLaudo(entrada: EntradaAssistenteIaLaudo) {
     }
   };
 
-  /** A seleção de texto é independente do contexto escolhido: havendo seleção, ela é o alvo. */
-  const capturarAlvoTransformacao = (): AlvoIaCapturado | null => {
-    const alvo = adaptador.capturarSelecao() ?? (escopo === null ? null : adaptador.capturarEscopo(escopo));
-    if (!alvo) return null;
-    return {
-      ...alvo,
-      id: crypto.randomUUID(),
-      texto: alvo.textoSelecionado ?? resolverTextoContextoIa(alvo.conteudo, entradaRef.current.mapaPlaceholders),
-    };
+  /** Só o texto selecionado é reescrito: seção e documento nunca servem de alternativa. */
+  const capturarAlvoReescrita = (): { alvo: AlvoIaCapturado } | { motivo: string } => {
+    const impedimento = adaptador.resumirSelecao()?.impedimento;
+    if (impedimento) return { motivo: MENSAGENS_IMPEDIMENTO[impedimento] };
+    const captura = adaptador.capturarSelecao();
+    if (!captura) return { motivo: MENSAGEM_SEM_SELECAO };
+    const { textoSelecionado, ...alvo } = captura;
+    return { alvo: { ...alvo, id: crypto.randomUUID(), texto: textoSelecionado } };
   };
 
-  const executarAcao = async (
-    acao: AcaoIa,
-    instrucao?: string,
-    descricaoPersonalizada?: string,
-    tamanhoResposta?: TamanhoResposta,
-  ) => {
+  const executarAcao = async (acao: AcaoIa, complemento?: string, captura = capturarAlvoReescrita()) => {
+    if (carregando || operacaoRef.current || operacaoLegendaRef.current) {
+      setErro(obterMensagemErroIa('OPERACAO_EM_ANDAMENTO'));
+      return;
+    }
     if (retomada) {
       await window.ipcAPI.ia.descartarRetomada(retomada.retomada.retomadaId);
       setRetomada(null);
     }
-    const alvo = capturarAlvoTransformacao();
-    if (!alvo) {
-      setErro('Selecione um trecho no editor ou escolha uma seção antes de usar esta ação.');
+    if ('motivo' in captura) {
+      setErro(captura.motivo);
       return;
     }
+    const { alvo } = captura;
     const fragmentosOriginais = extrairFragmentosIa(alvo.conteudo);
     if (!fragmentosOriginais.length) {
-      setErro('O escopo selecionado não possui texto editável para processar.');
+      setErro('A seleção não possui texto editável para reescrever.');
       return;
     }
     let mascarar: boolean;
@@ -485,6 +509,7 @@ export function useAssistenteIaLaudo(entrada: EntradaAssistenteIaLaudo) {
       return;
     }
     const protecao = mascarar ? protegerFragmentosIa(fragmentosOriginais) : null;
+    const instrucao = complemento?.trim() || undefined;
     try {
       setErro(null);
       alvo.fingerprint = await calcularFingerprintIa(alvo.tipo, alvo.conteudo);
@@ -500,10 +525,9 @@ export function useAssistenteIaLaudo(entrada: EntradaAssistenteIaLaudo) {
       const execucao: ExecucaoIaPreparada = {
         solicitacao,
         alvo,
-        descricao: descricaoPersonalizada || instrucao || DESCRICOES_ACAO[acao],
+        descricao: instrucao ? `${DESCRICOES_ACAO[acao]}: ${instrucao}` : DESCRICOES_ACAO[acao],
         chatKey: escopo ?? alvo.chave,
         protecao,
-        tamanhoResposta,
       };
       const planejamento = await window.ipcAPI.ia.planejar(solicitacao);
       if (!planejamento.success || !planejamento.data) {
@@ -514,6 +538,16 @@ export function useAssistenteIaLaudo(entrada: EntradaAssistenteIaLaudo) {
     } catch (e: unknown) {
       setErro(obterMensagemErroIa(e));
     }
+  };
+
+  /** Item do menu do editor: o trecho é capturado no clique direito, antes de o foco sair. */
+  const prepararReescritaDoMenu = (): (() => void) | null => {
+    if (!adaptador.resumirSelecao()) return null;
+    const captura = capturarAlvoReescrita();
+    return () => {
+      if (!focarJanela()) exibir();
+      void executarAcao('reescrever', undefined, captura);
+    };
   };
 
   const retomarOperacao = async () => {
@@ -668,12 +702,12 @@ export function useAssistenteIaLaudo(entrada: EntradaAssistenteIaLaudo) {
       entradaRef.current.registrarAlteracao();
       return;
     }
-    const conteudo = adaptador.lerConteudo(alvo as AlvoEdicaoIa);
+    const conteudo = adaptador.lerConteudo(alvo);
     if (conteudo === null || !alvo.fingerprint || await calcularFingerprintIa(alvo.tipo, conteudo) !== alvo.fingerprint) {
       setErro('O conteúdo-alvo foi alterado desde a geração da resposta. Gere uma nova resposta antes de aplicar.');
       return;
     }
-    if (!(await adaptador.substituir(alvo as AlvoEdicaoIa, resposta.htmlProposto))) {
+    if (!(await adaptador.substituir(alvo, resposta.fragmentosOriginais, resposta.fragmentosPropostos))) {
       setErro('Não foi possível aplicar a resposta ao trecho original. Gere uma nova resposta.');
       return;
     }
@@ -695,11 +729,11 @@ export function useAssistenteIaLaudo(entrada: EntradaAssistenteIaLaudo) {
       setRespostaPendente({
         modo: 'inserir',
         texto: mensagem.content,
+        htmlOriginal: '',
         htmlProposto: htmlDaResposta(mensagem.content),
-        conteudoAtual: '',
-        conteudoProposto: mensagem.content,
         alvoId: alvo.id,
         tituloAlvo: tituloEscopo || 'Seção atual',
+        fragmentosOriginais: [],
         fragmentosPropostos: [],
       });
       return;
@@ -710,29 +744,15 @@ export function useAssistenteIaLaudo(entrada: EntradaAssistenteIaLaudo) {
       setErro('O alvo original desta resposta não está mais disponível. Gere uma nova resposta.');
       return;
     }
-    const tituloAlvo = alvo.tipo === 'selecao' ? 'Seleção atual' : tituloEscopo || 'Seção atual';
-    if (mensagem.aplicacao === 'inserir') {
-      setRespostaPendente({
-        modo: 'inserir',
-        texto: mensagem.content,
-        htmlProposto: htmlDaResposta(mensagem.content),
-        conteudoAtual: '',
-        conteudoProposto: mensagem.content,
-        alvoId: alvo.id,
-        tituloAlvo,
-        fragmentosPropostos: [],
-      });
-      return;
-    }
     const proposto = mensagem.conteudoProposto || converterTextoEmHtmlSeguro(mensagem.content);
     setRespostaPendente({
       modo: 'substituir',
       texto: mensagem.content,
+      htmlOriginal: alvo.conteudo,
       htmlProposto: proposto,
-      conteudoAtual: converterHtmlEmTexto(adaptador.lerConteudo(alvo as AlvoEdicaoIa) ?? ''),
-      conteudoProposto: converterHtmlEmTexto(mensagem.content),
       alvoId: alvo.id,
-      tituloAlvo,
+      tituloAlvo: 'Seleção atual',
+      fragmentosOriginais: extrairFragmentosIa(alvo.conteudo),
       fragmentosPropostos: extrairFragmentosIa(proposto),
     });
   };
@@ -749,7 +769,7 @@ export function useAssistenteIaLaudo(entrada: EntradaAssistenteIaLaudo) {
         setErro('A edição não preservou a estrutura da proposta e foi descartada.');
         return atual;
       }
-      return { ...atual, fragmentosPropostos, htmlProposto, conteudoProposto: converterHtmlEmTexto(htmlProposto) };
+      return { ...atual, fragmentosPropostos, htmlProposto };
     });
   };
 
@@ -878,15 +898,6 @@ export function useAssistenteIaLaudo(entrada: EntradaAssistenteIaLaudo) {
     void consultar(pergunta, undefined, ESCOPO_DOCUMENTO);
   };
 
-  const enviarMensagem = (mensagem: string, modo: ModoInteracaoIa, tamanho: TamanhoResposta = 'automatico') => {
-    if (modo === 'perguntar') {
-      void consultar(mensagem);
-      return;
-    }
-    const acao = modo === 'escrever' ? 'inserir' : 'reescrever';
-    void executarAcao(acao, `${mensagem}${INSTRUCOES_TAMANHO[tamanho]}`, mensagem, tamanho);
-  };
-
   const reenviarMensagem = async (mensagemId: string) => {
     if (carregando) return;
     const execucao = execucoesReenviaveisRef.current.get(mensagemId);
@@ -962,8 +973,8 @@ export function useAssistenteIaLaudo(entrada: EntradaAssistenteIaLaudo) {
   const painelProntoRef = useRef(false);
 
   const executarComando = (comando: ComandoPainelIa) => {
-    if (comando.tipo === 'executar_acao') void executarAcao(comando.acao);
-    else if (comando.tipo === 'enviar_pedido_livre') enviarMensagem(comando.mensagem, comando.modo, comando.tamanho);
+    if (comando.tipo === 'executar_acao') void executarAcao(comando.acao, comando.complemento);
+    else if (comando.tipo === 'enviar_pedido_livre') void consultar(comando.mensagem);
     else if (comando.tipo === 'perguntar_documento_completo') perguntarDocumentoCompleto(comando.pergunta);
     else if (comando.tipo === 'reenviar_mensagem') void reenviarMensagem(comando.mensagemId);
     else if (comando.tipo === 'cancelar_operacao') void cancelarOperacao();
@@ -1007,7 +1018,8 @@ export function useAssistenteIaLaudo(entrada: EntradaAssistenteIaLaudo) {
     avisoLimite,
     editorDisponivel: indiceEscopo !== null,
     rotuloFigura,
-    modoAplicacao: modoAcao && modoAcao !== 'inserir' ? 'substituir' : 'inserir',
+    selecao,
+    modoAplicacao: modoAcao ? 'substituir' : 'inserir',
     progresso,
     progressoConsulta,
     planoPendente: null,
@@ -1120,6 +1132,7 @@ export function useAssistenteIaLaudo(entrada: EntradaAssistenteIaLaudo) {
     fechar,
     focarJanela,
     registrarEditor,
+    prepararReescritaDoMenu,
     removerFiguraIndicada,
     gerarLegendaImagem,
     cancelarOperacaoEmAndamento,
@@ -1128,9 +1141,10 @@ export function useAssistenteIaLaudo(entrada: EntradaAssistenteIaLaudo) {
       secaoTitulo: tituloEscopo,
       editorId: indiceEscopo === null ? '' : String(escopo),
       messages: mensagens,
-      onSendMessage: enviarMensagem,
+      onSendMessage: (pergunta: string) => void consultar(pergunta),
       onLimparConversa: limparConversa,
-      onExecutarAcao: (acao: AcaoIa) => void executarAcao(acao),
+      onExecutarAcao: (acao: AcaoIa, complemento?: string) => void executarAcao(acao, complemento),
+      selecao,
       onDestacar: destacar,
       onCancelarOperacao: () => void cancelarOperacao(),
       onRetomarOperacao: () => void retomarOperacao(),

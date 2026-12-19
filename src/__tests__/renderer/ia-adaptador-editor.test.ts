@@ -5,7 +5,9 @@ import {
   type ModoAdaptadorEditor,
   type SecaoLaudoIa,
 } from '@/features/ia/adaptador-editor-laudo'
+import { extrairFragmentosIa } from '@/features/ia/conteudo-ia'
 import { serializarBlocosContextoIa } from '@/lib/ia-consulta-contexto'
+import type { FragmentoIa } from '@shared/types/ia.types'
 
 // Contrato único do editor: a mesma suíte roda no documento único e no editor por seções.
 
@@ -29,21 +31,49 @@ const montarDocumento = (secoes: SecaoLaudoIa[]) => secoes.map((secao, indice) =
 
 /** Editor mínimo. O histórico registra somente o que foi alterado dentro de `transact`. */
 function editorFalso(html: string) {
-  const body = document.createElement('body')
+  const body = document.createElement('div')
+  document.body.append(body)
   body.innerHTML = html
   let no: Element = body
   let selecionado = ''
+  // Intervalo parcial, como o da seleção real; sem ele, vale o elemento posicionado inteiro.
+  let intervalo: Range | null = null
   const historico: string[] = []
   const editor: EditorLaudoIa = {
     getBody: () => body,
     getContent: () => body.innerHTML,
     setContent: conteudo => { body.innerHTML = conteudo },
-    insertContent: conteudo => { no.insertAdjacentHTML('beforeend', conteudo) },
+    insertContent: conteudo => {
+      if (selecionado) no.innerHTML = conteudo
+      else no.insertAdjacentHTML('beforeend', conteudo)
+    },
     selection: {
-      getContent: () => selecionado,
-      getBookmark: () => no,
-      moveToBookmark: bookmark => { no = bookmark as Element },
-      getNode: () => no,
+      getContent: args => {
+        if (!intervalo) return selecionado
+        if (args?.format === 'text') return intervalo.toString()
+        const recorte = document.createElement('div')
+        recorte.append(intervalo.cloneContents())
+        return recorte.innerHTML
+      },
+      getBookmark: () => intervalo?.cloneRange() ?? no,
+      moveToBookmark: bookmark => {
+        if (bookmark instanceof Range) intervalo = bookmark.cloneRange()
+        else {
+          intervalo = null
+          no = bookmark as Element
+        }
+      },
+      getNode: () => {
+        if (!intervalo) return no
+        const comum = intervalo.commonAncestorContainer
+        return comum instanceof Element ? comum : comum.parentElement!
+      },
+      getRng: () => {
+        if (intervalo) return intervalo.cloneRange()
+        const inteiro = document.createRange()
+        inteiro.selectNodeContents(no)
+        return inteiro
+      },
     },
     dom: { setHTML: (elemento, conteudo) => { elemento.innerHTML = conteudo } },
     undoManager: {
@@ -57,10 +87,17 @@ function editorFalso(html: string) {
     editor,
     body,
     historico,
-    posicionar: (elemento: Element, texto = '') => { no = elemento; selecionado = texto },
+    posicionar: (elemento: Element, texto = '') => { intervalo = null; no = elemento; selecionado = texto },
+    selecionar: (inicio: [Node, number], fim: [Node, number]) => {
+      intervalo = document.createRange()
+      intervalo.setStart(...inicio)
+      intervalo.setEnd(...fim)
+    },
     desfazer: () => { body.innerHTML = historico.pop() ?? body.innerHTML },
   }
 }
+
+const fragmento = (texto: string) => [{ id: 'texto-0', texto }]
 
 function cenario(modo: ModoAdaptadorEditor, estado = secoesBase()) {
   const editores = new Map<string, ReturnType<typeof editorFalso>>()
@@ -115,20 +152,21 @@ describe.each<ModoAdaptadorEditor>(['single', 'multi'])('contrato do editor no m
     expect(escopos[1].chavePai).toBe('exames')
   })
 
-  it('substitui só a seção alvo, ainda que não montada, e permite desfazer', async () => {
+  it('substitui só o trecho selecionado e permite desfazer', async () => {
     const c = cenario(modo)
-    const alvo = c.adaptador.capturarEscopo('legado-2--ANEXO-1')!
+    c.ativar(c.idEditor(1))
+    c.falso(1).posicionar(c.raiz(1).querySelector('p')!, 'Avaria frontal')
+    const alvo = c.adaptador.capturarSelecao()!
 
-    expect(await c.adaptador.substituir(alvo, '<p>Novo</p>')).toBe(true)
+    expect(await c.adaptador.substituir(alvo, fragmento('Avaria frontal'), fragmento('Avaria traseira'))).toBe(true)
 
     const conteudos = c.adaptador.listarEscopos().map(escopo => escopo.conteudo)
-    expect(conteudos[3]).toBe('<p>Novo</p>')
-    expect(conteudos[2]).toBe('<p>Primeiro anexo</p>')
-    expect(c.adaptador.lerConteudo(alvo)).toBe('<p>Novo</p>')
+    expect(conteudos[1]).toBe('<p>Avaria traseira</p>')
+    expect(conteudos[0]).toBe('<p>Agrupador</p>')
     if (modo === 'single') expect(c.atualizarDocumento).toHaveBeenCalledTimes(1)
 
-    c.falso(3).desfazer()
-    expect(c.raiz(3).innerHTML).toBe('<p>&nbsp;</p>')
+    c.falso(1).desfazer()
+    expect(c.raiz(1).innerHTML).toBe('<p>Avaria frontal</p>')
   })
 
   it('resolve o cursor para a subseção e insere na posição capturada', async () => {
@@ -147,19 +185,6 @@ describe.each<ModoAdaptadorEditor>(['single', 'multi'])('contrato do editor no m
     const conteudos = c.adaptador.listarEscopos().map(escopo => escopo.conteudo)
     expect(conteudos[1]).toBe('<p>Avaria frontal grave</p>')
     expect(conteudos[0]).toBe('<p>Agrupador</p>')
-  })
-
-  it('sem cursor na seção vazia, anexa ao fim dela', async () => {
-    const c = cenario(modo)
-    const alvo = c.adaptador.capturarEscopo('legado-2--ANEXO-1')!
-    expect(alvo.bookmark).toBeNull()
-
-    expect(await c.adaptador.inserir(alvo, '<p>Acréscimo</p>')).toBe(true)
-
-    const conteudos = c.adaptador.listarEscopos().map(escopo => escopo.conteudo)
-    expect(conteudos[3]).toBe('<p>&nbsp;</p><p>Acréscimo</p>')
-    expect(conteudos[4]).not.toContain('Acréscimo')
-    if (modo === 'multi') expect(c.revelar).toHaveBeenCalledWith([3])
   })
 
   it('destaca o bloco da última seção sem alterar o texto do laudo', async () => {
@@ -228,11 +253,8 @@ describe.each<ModoAdaptadorEditor>(['single', 'multi'])('contrato do editor no m
     expect(c.adaptador.capturarPosicao()).not.toBeNull()
   })
 
-  it('numera cada ocorrência da figura e recusa seção ausente', () => {
-    const c = cenario(modo)
-
-    expect(c.adaptador.rotuloFigura('a', '2')).toBe('Figura 2')
-    expect(c.adaptador.capturarEscopo('sumiu')).toBeNull()
+  it('numera cada ocorrência da figura', () => {
+    expect(cenario(modo).adaptador.rotuloFigura('a', '2')).toBe('Figura 2')
   })
 })
 
@@ -246,15 +268,154 @@ describe('contrato do editor: diferenças entre os modos', () => {
     expect(c.adaptador.capturarPosicao()).toBeNull()
   })
 
-  it('por seções, não há alvo que represente o documento inteiro', () => {
-    expect(cenario('multi').adaptador.capturarEscopo('documento')).toBeNull()
-  })
-
   it('por seções, revela a subseção junto do agrupador', async () => {
     const c = cenario('multi')
 
-    await c.adaptador.substituir(c.adaptador.capturarEscopo('veiculo')!, '<p>Novo</p>')
+    c.ativar('secao-1')
+    c.falso(1).posicionar(c.raiz(1).querySelector('p')!, 'Avaria')
+
+    await c.adaptador.substituir(c.adaptador.capturarSelecao()!, fragmento('Avaria frontal'), fragmento('Novo'))
 
     expect(c.revelar).toHaveBeenCalledWith([1, 0])
+  })
+})
+
+const PLACEHOLDER = '<span contenteditable="false" class="placeholder-tag" data-placeholder="{{veiculo_placa}}">{{veiculo_placa}}</span>'
+
+/** Ponta de seleção logo antes (ou depois) de um trecho que aparece no texto. */
+function ponto(raiz: Node, trecho: string, lado: 'antes' | 'depois'): [Node, number] {
+  const percurso = document.createTreeWalker(raiz, NodeFilter.SHOW_TEXT)
+  for (let no = percurso.nextNode() as Text | null; no; no = percurso.nextNode() as Text | null) {
+    const posicao = no.data.indexOf(trecho)
+    if (posicao >= 0) return [no, lado === 'antes' ? posicao : posicao + trecho.length]
+  }
+  throw new Error(`Trecho ausente: ${trecho}`)
+}
+
+/** Seleciona de um trecho a outro na segunda seção e captura como o controlador faz. */
+function selecionarNaSecao(modo: ModoAdaptadorEditor, html: string) {
+  const secoes = secoesBase()
+  secoes[1].conteudo = html
+  const c = cenario(modo, secoes)
+  c.ativar(c.idEditor(1))
+  const falso = c.falso(1)
+  const raiz = c.raiz(1)
+  const selecionar = (de: string, ate: string) => {
+    falso.selecionar(ponto(raiz, de, 'antes'), ponto(raiz, ate, 'depois'))
+  }
+  const capturar = () => {
+    const alvo = c.adaptador.capturarSelecao()!
+    return { alvo, originais: extrairFragmentosIa(alvo.conteudo) }
+  }
+  return { c, falso, raiz, selecionar, capturar }
+}
+
+const propostas = (originais: FragmentoIa[], textos: string[]) => (
+  originais.map((original, indice) => ({ id: original.id, texto: textos[indice] }))
+)
+
+describe.each<ModoAdaptadorEditor>(['single', 'multi'])('reescrita da seleção no modo %s', modo => {
+  it('troca só o texto através de parágrafos, preservando formatação, bordas e o restante', async () => {
+    const inicial = '<p>O veículo apresenta avaria frontal.</p>'
+      + '<p>O para-choque está <strong>solto</strong> no lado direito.</p><p>Nada mais.</p>'
+    const { c, falso, raiz, selecionar, capturar } = selecionarNaSecao(modo, inicial)
+    selecionar('avaria', 'no lado')
+    const { alvo, originais } = capturar()
+    expect(originais.map(item => item.texto)).toEqual(['avaria frontal.', 'O para-choque está ', 'solto', ' no lado'])
+
+    // A IA costuma aparar as pontas: os espaços do laudo precisam sobreviver.
+    expect(await c.adaptador.substituir(alvo, originais, propostas(originais, [
+      'dano frontal.', 'O parachoque encontra-se', 'desprendido', 'na lateral',
+    ]))).toBe(true)
+
+    expect(raiz.innerHTML).toBe('<p>O veículo apresenta dano frontal.</p>'
+      + '<p>O parachoque encontra-se <strong>desprendido</strong> na lateral direito.</p><p>Nada mais.</p>')
+    falso.desfazer()
+    expect(c.raiz(1).innerHTML).toBe(inicial)
+  })
+
+  it('mantém o espaço inicial de um trecho escolhido no meio do parágrafo', async () => {
+    const { c, raiz, selecionar, capturar } = selecionarNaSecao(modo, '<p>Avaria frontal grave.</p>')
+    selecionar(' frontal ', ' frontal ')
+    const { alvo, originais } = capturar()
+    expect(originais.map(item => item.texto)).toEqual([' frontal '])
+
+    await c.adaptador.substituir(alvo, originais, propostas(originais, ['traseira']))
+
+    expect(raiz.innerHTML).toBe('<p>Avaria traseira grave.</p>')
+  })
+
+  it('reúne textos que o editor mantém separados em vários nós', async () => {
+    const { c, raiz, selecionar, capturar } = selecionarNaSecao(modo, '<p></p>')
+    raiz.querySelector('p')!.append('Avaria ', 'frontal ', 'grave.')
+    selecionar('Avaria', 'grave.')
+    const { alvo, originais } = capturar()
+
+    expect(await c.adaptador.substituir(alvo, originais, propostas(originais, ['Dano severo.']))).toBe(true)
+
+    expect(raiz.textContent).toBe('Dano severo.')
+  })
+
+  it('deixa intacto o campo automático que está inteiro na seleção', async () => {
+    const { c, raiz, selecionar, capturar } = selecionarNaSecao(modo, `<p>Placa ${PLACEHOLDER} com avaria.</p>`)
+    selecionar('Placa', 'com avaria.')
+    expect(c.adaptador.resumirSelecao()?.impedimento).toBeNull()
+    const { alvo, originais } = capturar()
+    expect(originais.map(item => item.texto)).toEqual(['Placa ', ' com avaria.'])
+
+    await c.adaptador.substituir(alvo, originais, propostas(originais, ['Veículo de placa', 'com dano.']))
+
+    expect(raiz.innerHTML).toBe(`<p>Veículo de placa ${PLACEHOLDER} com dano.</p>`)
+  })
+
+  it('recusa a troca quando o texto selecionado não confere, sem alterar nada', async () => {
+    const inicial = '<p>Avaria frontal grave.</p>'
+    const { c, falso, raiz, selecionar, capturar } = selecionarNaSecao(modo, inicial)
+    selecionar('Avaria', 'grave.')
+    const { alvo } = capturar()
+
+    for (const texto of ['Avaria lateral grave.', 'Avaria frontal', 'Avaria frontal grave. Extra']) {
+      expect(await c.adaptador.substituir(alvo, fragmento(texto), fragmento('Outro'))).toBe(false)
+    }
+    expect(raiz.innerHTML).toBe(inicial)
+    expect(falso.historico).toHaveLength(0)
+    expect(c.atualizarDocumento).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['figura', '<p>Antes</p><figure class="laudo-figure"><img><figcaption>Figura 01</figcaption></figure><p>Depois</p>', 'Antes', 'Depois', 'figura'],
+    ['duas células', '<table><tbody><tr><td>um</td><td>dois</td></tr></tbody></table>', 'um', 'dois', 'celulas'],
+    ['campo automático cortado', `<p>Placa ${PLACEHOLDER} fim</p>`, 'veiculo', 'fim', 'protegida'],
+    ['área não editável cortada', '<p>Texto <span contenteditable="false">área fixa</span> fim</p>', 'fixa', 'fim', 'protegida'],
+  ])('impede a reescrita com %s', async (_caso, html, de, ate, impedimento) => {
+    const { c, falso, selecionar } = selecionarNaSecao(modo, html)
+    selecionar(de, ate)
+
+    expect(c.adaptador.resumirSelecao()?.impedimento).toBe(impedimento)
+    const alvo = c.adaptador.capturarSelecao()!
+    expect(await c.adaptador.substituir(alvo, fragmento('x'), fragmento('y'))).toBe(false)
+    expect(falso.historico).toHaveLength(0)
+  })
+
+  it('impede a reescrita quando o editor marca várias células', () => {
+    const { c, selecionar } = selecionarNaSecao(modo,
+      '<table><tbody><tr><td data-mce-selected="1">um</td><td data-mce-selected="1">dois</td></tr></tbody></table>')
+    selecionar('um', 'um')
+
+    expect(c.adaptador.resumirSelecao()?.impedimento).toBe('celulas')
+  })
+})
+
+describe('reescrita da seleção: seções no documento único', () => {
+  it.each([
+    ['atravessa o título', 'Agrupador', 'Avaria'],
+    ['começa no título', 'Do veículo', 'Avaria'],
+  ])('impede a seleção que %s', (_caso, de, ate) => {
+    const c = cenario('single')
+    c.ativar('laudo-single-editor')
+    const { body, selecionar } = c.falso(0)
+    selecionar(ponto(body, de, 'antes'), ponto(body, ate, 'depois'))
+
+    expect(c.adaptador.resumirSelecao()?.impedimento).toBe('secoes')
   })
 })

@@ -2,7 +2,7 @@
  * Contrato único entre a IA e o editor do laudo. É o único ponto da IA que conhece o modo de
  * visualização (documento único ou por seções) e o único que altera o documento.
  */
-import type { BlocoContextoIa } from '@shared/types/ia.types';
+import type { BlocoContextoIa, FragmentoIa } from '@shared/types/ia.types';
 import { ATRIBUTO_LAYOUT_PARES_FIGURAS } from '@shared/figura/enquadramento';
 import { normalizarTituloSecao } from '@/lib/estrutura-laudo';
 import { destacarEvidencia, localizarAlvoEvidencia } from '@/lib/ia-evidencia-navegacao';
@@ -16,6 +16,9 @@ const SELETOR_CONTEUDO_SECAO = '[data-laudo-secao-content="true"]';
 const SELETOR_PAR_FIGURAS = `table[${ATRIBUTO_LAYOUT_PARES_FIGURAS}]`;
 // Inserir ali substituiria a imagem, quebraria a legenda ou desfaria o par lado a lado.
 const SELETOR_ESTRUTURA_FIGURA = `.laudo-figure, ${SELETOR_PAR_FIGURAS}`;
+const SELETOR_TITULO_SECAO = '[data-laudo-secao-header="true"]';
+// Reescrever reinsere o trecho: nada disso pode passar pela reinserção.
+const SELETOR_INTOCAVEL_NA_REESCRITA = `${SELETOR_ESTRUTURA_FIGURA}, figure, img, ${SELETOR_TITULO_SECAO}`;
 const TENTATIVAS_EDITOR = 100;
 const INTERVALO_EDITOR_MS = 100;
 
@@ -35,6 +38,7 @@ export interface EditorLaudoIa {
     getBookmark(type?: number, normalized?: boolean): unknown;
     moveToBookmark(bookmark: unknown): unknown;
     getNode(): Element;
+    getRng(): Range;
   };
   dom: { setHTML(elemento: Element, html: string): unknown };
   undoManager: { transact(acao: () => void): unknown };
@@ -70,22 +74,33 @@ export interface PosicaoIa {
   bookmark: unknown;
 }
 
+/** Trecho selecionado: o único alvo que a IA pode substituir. */
 export interface AlvoEdicaoIa extends PosicaoIa {
-  tipo: 'selecao' | 'secao' | 'laudo_completo';
+  tipo: 'selecao';
   conteudo: string;
-  textoSelecionado?: string;
+  textoSelecionado: string;
+}
+
+export type ImpedimentoSelecaoIa = 'figura' | 'secoes' | 'celulas' | 'protegida';
+
+export interface ResumoSelecaoIa {
+  texto: string;
+  /** Por que o trecho não pode ser reescrito; `null` quando pode. */
+  impedimento: ImpedimentoSelecaoIa | null;
 }
 
 export interface AdaptadorEditorLaudo {
   listarEscopos(): EscopoSecaoIa[];
   escopoDoCursor(): string | null;
+  /** Leitura barata, sem identificar a seção: serve para acompanhar a seleção. */
+  resumirSelecao(): ResumoSelecaoIa | null;
   capturarSelecao(): AlvoEdicaoIa | null;
-  capturarEscopo(chave: string): AlvoEdicaoIa | null;
   capturarPosicao(): PosicaoIa | null;
-  lerConteudo(alvo: AlvoEdicaoIa): string | null;
-  /** Insere na posição capturada ou, sem ela, ao fim da seção. */
+  /** Conteúdo atual do trecho capturado, para conferir se ainda é o mesmo. */
+  lerConteudo(alvo: PosicaoIa): string | null;
   inserir(alvo: PosicaoIa, html: string): Promise<boolean>;
-  substituir(alvo: AlvoEdicaoIa, html: string): Promise<boolean>;
+  /** Troca somente o texto de cada trecho: parágrafos e formatação ficam como estão. */
+  substituir(alvo: PosicaoIa, originais: FragmentoIa[], propostos: FragmentoIa[]): Promise<boolean>;
   navegar(evidencia: BlocoContextoIa, preparar: (html: string) => string): Promise<boolean>;
   rotuloFigura(imagemId: string, ocorrenciaId: string | null): string | null;
   /** Insere um bloco logo abaixo da ocorrência ou, se ela fizer par, abaixo do par. */
@@ -98,13 +113,9 @@ interface EstrategiaEditor<E extends EditorLaudoIa> {
   escopoDoCursor(): string | null;
   editorIdDaSecao(chave: string): string | null;
   editorIdAtivo(): string | null;
-  /** Elemento que contém o texto da seção no editor montado. */
-  raizDaSecao(editor: E, chave: string): HTMLElement | null;
   /** Elemento em que as evidências da seção são procuradas; inclui o título quando visível. */
   raizDeNavegacao(editor: E, chave: string): HTMLElement | null;
   posicaoValida(editor: E): boolean;
-  capturarDocumento(): AlvoEdicaoIa | null;
-  substituirSecao(editor: E, chave: string, html: string): boolean;
   sincronizar(editor: E, chave: string): void;
   revelar(chave: string): void;
 }
@@ -129,6 +140,118 @@ function localizarFigura(raiz: ParentNode, imagemId: string, ocorrenciaId: strin
   return daImagem.length === 1 ? daImagem[0] : null;
 }
 
+function contemElemento(intervalo: Range, elemento: Element): boolean {
+  const doElemento = elemento.ownerDocument.createRange();
+  doElemento.selectNode(elemento);
+  return intervalo.compareBoundaryPoints(Range.START_TO_START, doElemento) <= 0
+    && intervalo.compareBoundaryPoints(Range.END_TO_END, doElemento) >= 0;
+}
+
+/** Placeholder ou área não editável cortada ao meio. Inteiros no trecho, ficam preservados. */
+function cortaAreaProtegida(intervalo: Range, texto: Text): boolean {
+  for (let elemento = texto.parentElement; elemento; elemento = elemento.parentElement) {
+    const editavel = elemento.getAttribute('contenteditable');
+    if (elemento.hasAttribute('data-placeholder') && !contemElemento(intervalo, elemento)) return true;
+    if (editavel === 'false') return !contemElemento(intervalo, elemento);
+    if (editavel === 'true') return false;
+  }
+  return false;
+}
+
+/** Primeiro e último texto de fato selecionados: a borda do intervalo pode sobrar no bloco vizinho. */
+function extremosSelecionados(raiz: HTMLElement, intervalo: Range): [Text, Text] | null {
+  const percurso = raiz.ownerDocument.createTreeWalker(raiz, NodeFilter.SHOW_TEXT);
+  let primeiro: Text | null = null;
+  let ultimo: Text | null = null;
+  for (let no = percurso.nextNode() as Text | null; no; no = percurso.nextNode() as Text | null) {
+    if (!intervalo.intersectsNode(no)) continue;
+    const inicio = no === intervalo.startContainer ? intervalo.startOffset : 0;
+    const fim = no === intervalo.endContainer ? intervalo.endOffset : no.length;
+    if (!no.data.slice(inicio, fim).trim()) continue;
+    primeiro ??= no;
+    ultimo = no;
+  }
+  return primeiro && ultimo ? [primeiro, ultimo] : null;
+}
+
+function impedimentoDaSelecao(editor: EditorLaudoIa): ImpedimentoSelecaoIa | null {
+  const raiz = editor.getBody();
+  const intervalo = editor.selection.getRng();
+  const tocados = Array.from(raiz.querySelectorAll(SELETOR_INTOCAVEL_NA_REESCRITA))
+    .filter(elemento => intervalo.intersectsNode(elemento));
+  if (tocados.length) return tocados.some(elemento => elemento.matches(SELETOR_TITULO_SECAO)) ? 'secoes' : 'figura';
+  if (raiz.querySelectorAll('td[data-mce-selected], th[data-mce-selected]').length > 1) return 'celulas';
+  const extremos = extremosSelecionados(raiz, intervalo);
+  if (!extremos) return 'protegida';
+  const [primeiro, ultimo] = extremos.map(no => no.parentElement);
+  if (raiz.querySelector(SELETOR_SECAO)) {
+    const conteudo = primeiro?.closest(SELETOR_CONTEUDO_SECAO);
+    if (!conteudo || conteudo !== ultimo?.closest(SELETOR_CONTEUDO_SECAO)) return 'secoes';
+  }
+  if (primeiro?.closest('td, th') !== ultimo?.closest('td, th')) return 'celulas';
+  return extremos.some(no => cortaAreaProtegida(intervalo, no)) ? 'protegida' : null;
+}
+
+/** Parte de um nó de texto que está dentro da seleção. */
+interface FatiaTexto {
+  no: Text;
+  inicio: number;
+  fim: number;
+}
+
+const textoDaFatia = ({ no, inicio, fim }: FatiaTexto): string => no.data.slice(inicio, fim);
+const compactar = (texto: string): string => texto.replace(/[\s\u200B]+/g, '');
+
+/** Mesmos textos que ficam fora da reescrita ao extrair os fragmentos. */
+function textoProtegido(texto: Text): boolean {
+  if (texto.parentElement?.closest('figure, figcaption, script, style, [data-placeholder], [data-mce-bogus="all"]')) return true;
+  return texto.parentElement?.closest('[contenteditable]')?.getAttribute('contenteditable') === 'false';
+}
+
+function fatiasSelecionadas(raiz: HTMLElement, intervalo: Range): FatiaTexto[] {
+  const percurso = raiz.ownerDocument.createTreeWalker(raiz, NodeFilter.SHOW_TEXT);
+  const fatias: FatiaTexto[] = [];
+  for (let no = percurso.nextNode() as Text | null; no; no = percurso.nextNode() as Text | null) {
+    if (!intervalo.intersectsNode(no) || textoProtegido(no)) continue;
+    const inicio = no === intervalo.startContainer ? intervalo.startOffset : 0;
+    const fim = no === intervalo.endContainer ? intervalo.endOffset : no.length;
+    if (fim > inicio) fatias.push({ no, inicio, fim });
+  }
+  return fatias;
+}
+
+/** O editor pode ter em vários nós o que o HTML da seleção entrega como um texto só. */
+function agruparPorFragmento(fatias: FatiaTexto[], originais: FragmentoIa[]): FatiaTexto[][] | null {
+  const grupos: FatiaTexto[][] = [];
+  let indice = 0;
+  for (const fragmento of originais) {
+    const esperado = compactar(fragmento.texto);
+    const grupo: FatiaTexto[] = [];
+    let acumulado = '';
+    while (acumulado !== esperado) {
+      const fatia = fatias[indice];
+      if (!fatia) return null;
+      indice += 1;
+      const texto = compactar(textoDaFatia(fatia));
+      if (!grupo.length && !texto) continue;
+      acumulado += texto;
+      if (!esperado.startsWith(acumulado)) return null;
+      grupo.push(fatia);
+    }
+    grupos.push(grupo);
+  }
+  return fatias.slice(indice).some(fatia => compactar(textoDaFatia(fatia))) ? null : grupos;
+}
+
+function substituirTextos(grupos: FatiaTexto[][], propostos: FragmentoIa[]): void {
+  grupos.forEach((grupo, indice) => {
+    const antes = grupo.map(textoDaFatia).join('');
+    // As pontas vêm do laudo: a IA e a edição manual costumam apará-las e colar as palavras.
+    const novo = `${antes.match(/^\s*/)?.[0] ?? ''}${propostos[indice].texto.trim()}${antes.match(/\s*$/)?.[0] ?? ''}`;
+    grupo.forEach(({ no, inicio, fim }, posicao) => no.replaceData(inicio, fim - inicio, posicao ? '' : novo));
+  });
+}
+
 function criarAdaptador<E extends EditorLaudoIa>(
   deps: DependenciasAdaptadorEditor<E>,
   estrategia: EstrategiaEditor<E>,
@@ -138,10 +261,6 @@ function criarAdaptador<E extends EditorLaudoIa>(
     const editor = editorId ? deps.obterEditor(editorId) : null;
     return editorId && editor ? { editorId, editor } : null;
   };
-
-  const cursorNaSecao = (editorId: string, chave: string): boolean => (
-    deps.obterEditorAtivo() === editorId && estrategia.escopoDoCursor() === chave
-  );
 
   /** Monta a seção e espera o editor concluir a preparação antes de usá-lo. */
   const prepararEditor = async (editorId: string, chave: string): Promise<E | null> => {
@@ -154,41 +273,29 @@ function criarAdaptador<E extends EditorLaudoIa>(
     return null;
   };
 
-  const lerConteudoSecao = (chave: string): string | null => (
-    estrategia.listarEscopos().find(escopo => escopo.chave === chave)?.conteudo ?? null
-  );
+  const resumirSelecao = (): ResumoSelecaoIa | null => {
+    const ativo = obterEditorAtivo();
+    if (!ativo || deps.obterEditorAtivo() !== ativo.editorId) return null;
+    const texto = String(ativo.editor.selection.getContent({ format: 'text' })).trim();
+    return texto ? { texto, impedimento: impedimentoDaSelecao(ativo.editor) } : null;
+  };
 
   return {
     listarEscopos: () => estrategia.listarEscopos(),
     escopoDoCursor: () => estrategia.escopoDoCursor(),
+    resumirSelecao,
 
     capturarSelecao() {
       const ativo = obterEditorAtivo();
-      if (!ativo || deps.obterEditorAtivo() !== ativo.editorId) return null;
-      const texto = String(ativo.editor.selection.getContent({ format: 'text' })).trim();
-      if (!texto) return null;
+      const resumo = resumirSelecao();
+      if (!ativo || !resumo) return null;
       return {
         tipo: 'selecao',
         editorId: ativo.editorId,
         chave: estrategia.escopoDoCursor() ?? ESCOPO_DOCUMENTO,
         conteudo: String(ativo.editor.selection.getContent({ format: 'html' })),
-        textoSelecionado: texto,
+        textoSelecionado: resumo.texto,
         bookmark: ativo.editor.selection.getBookmark(2, true),
-      };
-    },
-
-    capturarEscopo(chave) {
-      if (chave === ESCOPO_DOCUMENTO) return estrategia.capturarDocumento();
-      const conteudo = lerConteudoSecao(chave);
-      const editorId = estrategia.editorIdDaSecao(chave);
-      if (conteudo === null || !editorId) return null;
-      const editor = deps.obterEditor(editorId);
-      return {
-        tipo: 'secao',
-        editorId,
-        chave,
-        conteudo,
-        bookmark: editor && cursorNaSecao(editorId, chave) ? editor.selection.getBookmark(2, true) : null,
       };
     },
 
@@ -204,10 +311,8 @@ function criarAdaptador<E extends EditorLaudoIa>(
     },
 
     lerConteudo(alvo) {
-      if (alvo.tipo === 'secao') return lerConteudoSecao(alvo.chave);
       const editor = deps.obterEditor(alvo.editorId);
       if (!editor) return null;
-      if (alvo.tipo === 'laudo_completo') return deps.lerHtml(editor);
       try {
         editor.selection.moveToBookmark(alvo.bookmark);
         return String(editor.selection.getContent({ format: 'html' }));
@@ -217,19 +322,11 @@ function criarAdaptador<E extends EditorLaudoIa>(
     },
 
     async inserir(alvo, html) {
-      const editor = alvo.bookmark
-        ? deps.obterEditor(alvo.editorId)
-        : await prepararEditor(alvo.editorId, alvo.chave);
+      const editor = deps.obterEditor(alvo.editorId);
       if (!editor) return false;
       try {
-        if (alvo.bookmark) {
-          editor.selection.moveToBookmark(alvo.bookmark);
-          editor.undoManager.transact(() => { editor.insertContent(html); });
-        } else {
-          const raiz = estrategia.raizDaSecao(editor, alvo.chave);
-          if (!raiz) return false;
-          editor.undoManager.transact(() => { editor.dom.setHTML(raiz, `${raiz.innerHTML}${html}`); });
-        }
+        editor.selection.moveToBookmark(alvo.bookmark);
+        editor.undoManager.transact(() => { editor.insertContent(html); });
       } catch {
         return false;
       }
@@ -239,24 +336,20 @@ function criarAdaptador<E extends EditorLaudoIa>(
       return true;
     },
 
-    async substituir(alvo, html) {
-      const editor = alvo.tipo === 'secao'
-        ? await prepararEditor(alvo.editorId, alvo.chave)
-        : deps.obterEditor(alvo.editorId);
-      if (!editor) return false;
+    async substituir(alvo, originais, propostos) {
+      const editor = deps.obterEditor(alvo.editorId);
+      if (!editor || originais.length !== propostos.length) return false;
       try {
-        if (alvo.tipo === 'selecao') {
-          editor.selection.moveToBookmark(alvo.bookmark);
-          editor.undoManager.transact(() => { editor.insertContent(html); });
-        } else if (alvo.tipo === 'laudo_completo') {
-          editor.undoManager.transact(() => { editor.setContent(html); });
-        } else if (!estrategia.substituirSecao(editor, alvo.chave, html)) {
-          return false;
-        }
+        editor.selection.moveToBookmark(alvo.bookmark);
+        if (impedimentoDaSelecao(editor)) return false;
+        const grupos = agruparPorFragmento(fatiasSelecionadas(editor.getBody(), editor.selection.getRng()), originais);
+        if (!grupos) return false;
+        editor.undoManager.transact(() => { substituirTextos(grupos, propostos); });
       } catch {
         return false;
       }
       estrategia.sincronizar(editor, alvo.chave);
+      estrategia.revelar(alvo.chave);
       return true;
     },
 
@@ -355,30 +448,10 @@ export function criarAdaptadorDocumentoUnico<E extends EditorLaudoIa>(
     },
     editorIdDaSecao: chave => listarEscopos().some(escopo => escopo.chave === chave) ? EDITOR_UNICO : null,
     editorIdAtivo: () => EDITOR_UNICO,
-    raizDaSecao: (editor, chave) => (
-      noDaSecao(editor, chave)?.querySelector<HTMLElement>(`:scope > ${SELETOR_CONTEUDO_SECAO}`) ?? null
-    ),
     raizDeNavegacao: noDaSecao,
     posicaoValida(editor) {
       return !editor.getBody().querySelector(SELETOR_SECAO)
         || Boolean(elementoDoCursor(editor).closest(SELETOR_CONTEUDO_SECAO));
-    },
-    capturarDocumento() {
-      const editor = deps.obterEditor(EDITOR_UNICO);
-      if (!editor) return null;
-      return {
-        tipo: 'laudo_completo',
-        editorId: EDITOR_UNICO,
-        chave: ESCOPO_DOCUMENTO,
-        conteudo: deps.lerHtml(editor),
-        bookmark: editor.selection.getBookmark(2, true),
-      };
-    },
-    substituirSecao(editor, chave, html) {
-      const raiz = noDaSecao(editor, chave)?.querySelector<HTMLElement>(`:scope > ${SELETOR_CONTEUDO_SECAO}`);
-      if (!raiz) return false;
-      editor.undoManager.transact(() => { editor.dom.setHTML(raiz, html); });
-      return true;
     },
     sincronizar: editor => deps.atualizarDocumento(editor.getContent()),
     revelar: () => undefined,
@@ -420,15 +493,8 @@ export function criarAdaptadorPorSecoes<E extends EditorLaudoIa>(
       return indice < 0 ? null : `secao-${indice}`;
     },
     editorIdAtivo,
-    raizDaSecao: editor => editor.getBody(),
     raizDeNavegacao: editor => editor.getBody(),
     posicaoValida: () => true,
-    // Cada seção tem editor próprio: não há alvo único que represente o documento.
-    capturarDocumento: () => null,
-    substituirSecao(editor, _chave, html) {
-      editor.undoManager.transact(() => { editor.setContent(html); });
-      return true;
-    },
     sincronizar(editor, chave) {
       const indice = indiceDaSecao(chave);
       if (indice >= 0) deps.atualizarSecao(indice, editor.getContent());

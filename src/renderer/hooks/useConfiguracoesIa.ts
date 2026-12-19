@@ -17,6 +17,12 @@ import {
   instrucoesFigurasIaValidas,
   type InstrucoesFigurasIa,
 } from '@shared/types/ia-figuras.types';
+import {
+  CHAVE_INSTRUCAO_REESCRITA_IA,
+  INSTRUCAO_REESCRITA_IA_PADRAO,
+  instrucaoReescritaIaValida,
+  type InstrucaoReescritaIa,
+} from '@shared/types/ia-reescrita.types';
 import { obterModeloIa, obterModeloPadraoIa } from '@shared/catalogos/modelos-ia.catalogo';
 
 export interface CamposProvedorIa {
@@ -35,17 +41,18 @@ export const CONFIGURACAO_PROVEDOR_IA_PADRAO: CamposProvedorIa = {
   modeloGemini: obterModeloPadraoIa('gemini').id,
 };
 
-export type GrupoConfiguracaoIa = 'provedor' | 'perfil' | 'privacidade' | 'imagem' | 'figuras';
+export type GrupoConfiguracaoIa = 'provedor' | 'perfil' | 'privacidade' | 'imagem' | 'figuras' | 'reescrita';
 export type EstadoCarregamentoIa = 'carregando' | 'pronto' | 'erro';
 export type MotivoErroCarregamentoIa = 'falha_leitura' | 'valor_invalido';
 
-const grupos: GrupoConfiguracaoIa[] = ['provedor', 'perfil', 'privacidade', 'imagem', 'figuras'];
+const grupos: GrupoConfiguracaoIa[] = ['provedor', 'perfil', 'privacidade', 'imagem', 'figuras', 'reescrita'];
 const chavesPorGrupo: Record<GrupoConfiguracaoIa, string[]> = {
   provedor: ['provedor_ia', 'modelo_ia_padrao', 'modelo_gemini_padrao'],
   perfil: ['perfil_resposta_ia'],
   privacidade: ['privacidade_ia'],
   imagem: ['qualidade_imagem_ia'],
   figuras: [CHAVE_INSTRUCOES_FIGURAS_IA],
+  reescrita: [CHAVE_INSTRUCAO_REESCRITA_IA],
 };
 
 const camposPorChave = {
@@ -78,18 +85,19 @@ function lerEstrutura<T>(valor: string | null, padrao: T, validar: (entrada: unk
 export function useConfiguracoesIa(formulario: Pick<UseFormReturn<CamposProvedorIa>, 'getFieldState' | 'setValue'>) {
   const formularioRef = useRef(formulario);
   formularioRef.current = formulario;
-  const sequenciasRef = useRef<Record<GrupoConfiguracaoIa, number>>({ provedor: 0, perfil: 0, privacidade: 0, imagem: 0, figuras: 0 });
-  const editadoRef = useRef({ perfil: false, privacidade: false, imagem: false, figuras: false });
+  const sequenciasRef = useRef<Record<GrupoConfiguracaoIa, number>>({ provedor: 0, perfil: 0, privacidade: 0, imagem: 0, figuras: 0, reescrita: 0 });
+  const editadoRef = useRef({ perfil: false, privacidade: false, imagem: false, figuras: false, reescrita: false });
   const [estados, setEstados] = useState<Record<GrupoConfiguracaoIa, EstadoCarregamentoIa>>({
-    provedor: 'carregando', perfil: 'carregando', privacidade: 'carregando', imagem: 'carregando', figuras: 'carregando',
+    provedor: 'carregando', perfil: 'carregando', privacidade: 'carregando', imagem: 'carregando', figuras: 'carregando', reescrita: 'carregando',
   });
   const [motivosErro, setMotivosErro] = useState<Record<GrupoConfiguracaoIa, MotivoErroCarregamentoIa | null>>({
-    provedor: null, perfil: null, privacidade: null, imagem: null, figuras: null,
+    provedor: null, perfil: null, privacidade: null, imagem: null, figuras: null, reescrita: null,
   });
   const [perfil, definirPerfil] = useState<PerfilRespostaIa>(PERFIL_RESPOSTA_IA_PADRAO);
   const [privacidade, definirPrivacidade] = useState<ConfiguracaoPrivacidadeIa>(CONFIGURACAO_PRIVACIDADE_IA_PADRAO);
   const [configuracaoImagem, definirConfiguracaoImagem] = useState<ConfiguracaoImagemIa>(CONFIGURACAO_IMAGEM_IA_PADRAO);
   const [instrucoesFiguras, definirInstrucoesFiguras] = useState<InstrucoesFigurasIa>(INSTRUCOES_FIGURAS_IA_PADRAO);
+  const [instrucaoReescrita, definirInstrucaoReescrita] = useState<InstrucaoReescritaIa>(INSTRUCAO_REESCRITA_IA_PADRAO);
   const [chavesConfiguradas, definirChavesConfiguradas] = useState({ groq: false, gemini: false });
   const [chavesProtegidas, definirChavesProtegidas] = useState(false);
   const atualizarChaveConfigurada = useCallback((provedor: 'groq' | 'gemini', configurada: boolean) => {
@@ -112,6 +120,11 @@ export function useConfiguracoesIa(formulario: Pick<UseFormReturn<CamposProvedor
   const setInstrucoesFiguras: Dispatch<SetStateAction<InstrucoesFigurasIa>> = useCallback(valor => {
     editadoRef.current.figuras = true;
     definirInstrucoesFiguras(valor);
+  }, []);
+
+  const setInstrucaoReescrita: Dispatch<SetStateAction<InstrucaoReescritaIa>> = useCallback(valor => {
+    editadoRef.current.reescrita = true;
+    definirInstrucaoReescrita(valor);
   }, []);
 
   const carregarGrupo = useCallback(async (grupo: GrupoConfiguracaoIa) => {
@@ -161,6 +174,9 @@ export function useConfiguracoesIa(formulario: Pick<UseFormReturn<CamposProvedor
         } else if (grupo === 'figuras') {
           const instrucoesLidas = lerEstrutura(valor, INSTRUCOES_FIGURAS_IA_PADRAO, instrucoesFigurasIaValidas);
           if (!editadoRef.current.figuras) definirInstrucoesFiguras(instrucoesLidas);
+        } else if (grupo === 'reescrita') {
+          const instrucaoLida = lerEstrutura(valor, INSTRUCAO_REESCRITA_IA_PADRAO, instrucaoReescritaIaValida);
+          if (!editadoRef.current.reescrita) definirInstrucaoReescrita(instrucaoLida);
         }
       } catch (erro) {
         // Preferência ilegível pode ser regravada: a tela parte da opção mais restritiva.
@@ -193,6 +209,8 @@ export function useConfiguracoesIa(formulario: Pick<UseFormReturn<CamposProvedor
     setConfiguracaoImagem,
     instrucoesFiguras,
     setInstrucoesFiguras,
+    instrucaoReescrita,
+    setInstrucaoReescrita,
     chavesConfiguradas,
     chavesProtegidas,
     atualizarChaveConfigurada,

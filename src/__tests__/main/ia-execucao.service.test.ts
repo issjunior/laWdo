@@ -1313,6 +1313,38 @@ describe('ia-execucao.service — proteção, modelos e cancelamento', () => {
     expect(sinais().slice(1).map(sinal => sinal.aborted)).toEqual([true, true])
   })
 
+  const executarAcao = async (acao: 'reescrever' | 'clareza' | 'ortografia') => {
+    fetchMock.mockReset().mockResolvedValue(responder('{"fragmentos":[{"id":"texto-0","texto":"Ok."}]}'))
+    await new IaExecucaoService().executar({ ...solicitacaoTexto, acao })
+    return corpos()[0]
+  }
+
+  it.each(['reescrever', 'clareza'] as const)('aplica a instrução de redação em %s, com a salva no lugar do padrão', async acao => {
+    expect(await executarAcao(acao)).toContain('Instrução de redação: Reescreva em linguagem técnico-pericial')
+
+    configurar({ instrucao_reescrita_ia: JSON.stringify({ versao: 1, instrucao: 'Use frases curtas.' }) })
+    const corpo = await executarAcao(acao)
+    expect(corpo).toContain('Instrução de redação: Use frases curtas.')
+    expect(corpo).not.toContain('Reescreva em linguagem técnico-pericial')
+  })
+
+  it('não aplica a instrução de redação na ortografia', async () => {
+    configurar({ instrucao_reescrita_ia: JSON.stringify({ versao: 1, instrucao: 'Use frases curtas.' }) })
+
+    const corpo = await executarAcao('ortografia')
+
+    expect(corpo).not.toContain('Instrução de redação')
+    expect(corpo).not.toContain('Use frases curtas.')
+  })
+
+  it.each(['{invalido', JSON.stringify({ versao: 1, instrucao: '   ' })])('usa o padrão e registra quando a instrução salva é %s', async salva => {
+    logWarnMock.mockReset()
+    configurar({ instrucao_reescrita_ia: salva })
+
+    expect(await executarAcao('reescrever')).toContain('Instrução de redação: Reescreva em linguagem técnico-pericial')
+    expect(logWarnMock).toHaveBeenCalledWith('Instrução de reescrita inválida; usando padrão')
+  })
+
   it.each([
     ['gemini', 'modelo_gemini_padrao', 'gemini-2.5-pro', 'gemini-3.8-flash', false],
     ['groq', 'modelo_ia_padrao', 'meta-llama/llama-4-scout-17b-16e-instruct', 'qwen/qwen3.8-27b', true],

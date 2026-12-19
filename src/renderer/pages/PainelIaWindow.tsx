@@ -82,8 +82,9 @@ export default function PainelIaWindow() {
         onPerguntarDocumentoCompleto={(pergunta) =>
           window.ipcAPI.ia.painelEnviarComando({ tipo: 'perguntar_documento_completo', pergunta })
         }
-        onExecutarAcao={(acao) =>
-          window.ipcAPI.ia.painelEnviarComando({ tipo: 'executar_acao', acao })
+        selecao={estado.selecao}
+        onExecutarAcao={(acao, complemento) =>
+          window.ipcAPI.ia.painelEnviarComando({ tipo: 'executar_acao', acao, ...(complemento ? { complemento } : {}) })
         }
         onDescreverImagens={() =>
           window.ipcAPI.ia.painelEnviarComando({ tipo: 'descrever_imagem' })
@@ -94,13 +95,8 @@ export default function PainelIaWindow() {
         onLiberarDescricao={(mensagemId) =>
           window.ipcAPI.ia.painelEnviarComando({ tipo: 'liberar_descricao', mensagemId })
         }
-        onSendMessage={(mensagem, modo, tamanho) =>
-          window.ipcAPI.ia.painelEnviarComando({
-            tipo: 'enviar_pedido_livre',
-            mensagem,
-            modo,
-            tamanho,
-          })
+        onSendMessage={(mensagem) =>
+          window.ipcAPI.ia.painelEnviarComando({ tipo: 'enviar_pedido_livre', mensagem })
         }
         onReenviarMensagem={(mensagemId) =>
           window.ipcAPI.ia.painelEnviarComando({ tipo: 'reenviar_mensagem', mensagemId })

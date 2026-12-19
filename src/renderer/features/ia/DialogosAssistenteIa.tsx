@@ -1,4 +1,5 @@
 import { DialogoAplicarRespostaIa } from '@/components/ai/DialogoAplicarRespostaIa';
+import { DialogoReescritaIa } from '@/components/ai/DialogoReescritaIa';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -23,16 +24,23 @@ export function DialogosAssistenteIa({ dialogos, onAbrirConfiguracoes }: Dialogo
   return (
     <>
       <DialogoAplicarRespostaIa
-        open={respostaPendente !== null}
-        modo={respostaPendente?.modo}
+        open={respostaPendente?.modo === 'inserir'}
         secaoTitulo={respostaPendente?.tituloAlvo || 'Seção atual'}
-        conteudoAtual={respostaPendente?.conteudoAtual || ''}
-        conteudoProposto={respostaPendente?.conteudoProposto || ''}
-        fragmentosPropostos={respostaPendente?.fragmentosPropostos || []}
-        onAlterarFragmento={dialogos.alterarFragmentoProposto}
+        conteudoProposto={respostaPendente?.texto || ''}
         onOpenChange={aberto => { if (!aberto) dialogos.descartarResposta(); }}
         onConfirmar={dialogos.confirmarResposta}
       />
+      {respostaPendente?.modo === 'substituir' && (
+        <DialogoReescritaIa
+          htmlOriginal={respostaPendente.htmlOriginal}
+          htmlProposto={respostaPendente.htmlProposto}
+          fragmentosOriginais={respostaPendente.fragmentosOriginais}
+          fragmentosPropostos={respostaPendente.fragmentosPropostos}
+          onAlterarFragmento={dialogos.alterarFragmentoProposto}
+          onOpenChange={aberto => { if (!aberto) dialogos.descartarResposta(); }}
+          onConfirmar={dialogos.confirmarResposta}
+        />
+      )}
 
       <AlertDialog open={fallbackModelo !== null} onOpenChange={aberto => {
         if (!aberto) dialogos.descartarFallback();

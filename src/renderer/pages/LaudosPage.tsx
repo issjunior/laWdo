@@ -3580,7 +3580,7 @@ export const LaudosPage: React.FC = () => {
               <div data-diagnostico-id="laudos.editor-scroll" className="pr-2 [overflow-anchor:none]">
                 {editorMode === 'single' ? (
                   <div className="min-w-0 space-y-3 pb-4">
-                    <PlaceholderContextMenu editorId="laudo-single-editor" categorias={categorias} placeholders={placeholders} onInsertPlaceholder={inserirPlaceholder} exameMenuStructure={exameMenuStructure} exameCamposEspecificos={exameCamposEspecificos} categoriaExameId={categoriaExameId}>
+                    <PlaceholderContextMenu editorId="laudo-single-editor" obterReescrita={assistente.prepararReescritaDoMenu} categorias={categorias} placeholders={placeholders} onInsertPlaceholder={inserirPlaceholder} exameMenuStructure={exameMenuStructure} exameCamposEspecificos={exameCamposEspecificos} categoriaExameId={categoriaExameId}>
                       <TinyMceEditor
                         key={criarChaveMontagemEditor('laudo-single-editor', versaoMontagemEditor)}
                         editorId="laudo-single-editor"
@@ -3714,7 +3714,7 @@ export const LaudosPage: React.FC = () => {
                             </div>
                             <CollapsibleContent className={cn(aninhada ? 'px-2 pb-2 pt-2' : 'border-t p-3')} forceMount>
                               {exibirEditor && secoesMontadas.has(idx) && (
-                                <PlaceholderContextMenu editorId={`secao-${idx}`} categorias={categorias} placeholders={placeholders} onInsertPlaceholder={inserirPlaceholder} exameMenuStructure={exameMenuStructure} exameCamposEspecificos={exameCamposEspecificos} categoriaExameId={categoriaExameId}>
+                                <PlaceholderContextMenu editorId={`secao-${idx}`} obterReescrita={assistente.prepararReescritaDoMenu} categorias={categorias} placeholders={placeholders} onInsertPlaceholder={inserirPlaceholder} exameMenuStructure={exameMenuStructure} exameCamposEspecificos={exameCamposEspecificos} categoriaExameId={categoriaExameId}>
                                 <div className={isIlustracoes ? 'relative' : ''}>
                                   <TinyMceEditor
                                     key={criarChaveMontagemEditor(`secao-${idx}`, versaoMontagemEditor)}

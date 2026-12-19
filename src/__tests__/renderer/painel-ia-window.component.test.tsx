@@ -52,6 +52,7 @@ describe('PainelIaWindow', () => {
       erro: null,
       editorDisponivel: true,
       rotuloFigura: null,
+      selecao: { palavras: 3, impedimento: null },
           modoAplicacao: 'substituir',
           progresso: null,
           planoPendente: null,
@@ -61,17 +62,16 @@ describe('PainelIaWindow', () => {
     };
     act(() => receberEstado?.({ tipo: 'snapshot', estado }));
 
-    fireEvent.click(screen.getByRole('button', { name: 'Ortografia' }));
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'Reescrever seleção' }), { button: 0, ctrlKey: false });
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Ortografia' }));
     expect(painelEnviarComando).toHaveBeenCalledWith({ tipo: 'executar_acao', acao: 'ortografia' });
-    fireEvent.change(screen.getByRole('textbox', { name: 'Pedido livre ao assistente IA' }), {
+    fireEvent.change(screen.getByRole('textbox', { name: 'Pergunta ao assistente IA' }), {
       target: { value: 'Torne o texto objetivo.' },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Enviar pedido livre' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Enviar pergunta' }));
     expect(painelEnviarComando).toHaveBeenCalledWith({
       tipo: 'enviar_pedido_livre',
       mensagem: 'Torne o texto objetivo.',
-      modo: 'perguntar',
-      tamanho: 'automatico',
     });
 
     act(() => receberEstado?.({

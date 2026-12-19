@@ -6,14 +6,51 @@ Este documento orienta a implementação futura. A análise do código tomou com
 
 ## Progresso
 
-Situação em 18/12/2026, na branch `feature/assistente-ia-painel`. A seção 2 continua descrevendo a revisão `f76ef2dd`, anterior à implementação.
+Situação em 19/12/2026, na branch `feature/assistente-ia-painel`. A seção 2 continua descrevendo a revisão `f76ef2dd`, anterior à implementação.
 
 | Etapa | Situação |
 | --- | --- |
 | 0 | Implementada no commit `ee519902`. **Aceite incompleto.** |
-| 1 | Implementada. Aceite conferido com IA simulada. |
-| 2 | Implementada. Aceite conferido com IA simulada. |
-| 3 a 6 | Não iniciadas. |
+| 1 | Implementada no commit `cefe5f6f`. Aceite conferido com IA simulada. |
+| 2 | Implementada no commit `1f8e5f26`. Aceite conferido com IA simulada. |
+| 3 | Implementada. Aceite conferido com IA simulada. |
+| 4 a 6 | Não iniciadas. A próxima é a etapa 4, perguntas em texto. |
+
+Antes do PR para a `main`, falta a auditoria `/spec` das specs afetadas pelas etapas já implementadas.
+
+### Etapa 3
+
+**Implementado**
+
+- **Reescrever seleção** no menu de contexto do editor e no Assistente, somente sobre um trecho selecionado. Sem seleção, nenhuma chamada é feita. Figura, título de seção, mais de uma célula ou seção e campo protegido cortado ao meio são recusados com explicação.
+- A instrução de redação é editável em Modelos de IA, com restauração do padrão, fica em `instrucao_reescrita_ia`, entra no backup de configurações e não se aplica a Ortografia, perguntas nem figuras.
+- A comparação mostra original e proposta lado a lado, com destaques, **Editar proposta** e alerta local quando números, medidas, datas, identificadores ou campos saem, entram ou mudam de ordem.
+- A aplicação confere de novo o conteúdo e os limites do trecho e troca somente o texto de cada nó: parágrafos, formatação e campos ficam como estão, e os espaços das bordas são preservados mesmo quando a IA os apara. Inserir o HTML da proposta partia parágrafos em seleções que atravessavam mais de um.
+
+**Mudanças visíveis na interface**
+
+- A aba **Escrever** e o seletor de tamanho saíram. O campo de texto do Assistente só pergunta.
+- Ortografia, Técnico-pericial, Clareza, Resumir e Expandir são atalhos de **Reescrever seleção**, com complemento opcional para o pedido.
+- O Assistente mostra “Seleção: N palavras”.
+
+**Mudança no contrato da janela destacada.** O estado envia `selecao`; `executar_acao` aceita `complemento` e `enviar_pedido_livre` leva só a mensagem.
+
+**Verificado**
+
+- `type-check`, `lint`, `npm test` e smoke E2E sem falhas.
+- Testes de regressão cobrem substituição no editor, bloqueios de seleção, pedido sem seleção (painel encaixado e destacado), comparação de dados, alerta após editar e instrução de redação.
+- No aplicativo, com a IA simulada no processo principal, nas quatro combinações de editor e painel: substituição no meio do parágrafo, com desfazer e refazer no editor integrado. Em documento único também: clique triplo, seleção atravessando parágrafos (e no modo por seções), formatação no trecho, campo protegido inteiro dentro da seleção, célula de tabela, duplo clique, alerta nos dois modos de privacidade (no protegido, após editar), cancelamento, trecho alterado durante a geração, menu com a IA não configurada e saída sem editar. O roteiro foi temporário e não está no repositório.
+
+**Não conferido**
+
+- Provedor real: qualidade da reescrita.
+- No aplicativo: corretor com suas sugestões, figuras e várias células na seleção e salvamento da instrução em Modelos de IA.
+
+**Limites conhecidos**
+
+- Sem a aba Escrever, texto novo só nasce de uma pergunta, que até a etapa 4 responde apenas fatos.
+- A comparação abre pelo botão **Revisar substituição** da resposta, não sozinha.
+- No modo protegido, número colado à unidade (“10cm”) não é mascarado; a comparação local ainda acusa a mudança.
 
 ### Etapa 2
 

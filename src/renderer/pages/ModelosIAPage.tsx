@@ -19,6 +19,7 @@ import {
 } from '@/components/ui/card';
 import { BotaoConfigurarProxy } from '@/components/rede/BotaoConfigurarProxy';
 import { InstrucoesFigurasIaCard } from '@/components/ai/InstrucoesFigurasIaCard';
+import { InstrucaoReescritaIaCard } from '@/components/ai/InstrucaoReescritaIaCard';
 import { Button } from '@/components/ui/button';
 import { CampoSegredo } from '@/components/ui/campo-segredo';
 import { Textarea } from '@/components/ui/textarea';
@@ -237,7 +238,7 @@ export const ModelosIAPage: React.FC = () => {
     defaultValues: CONFIGURACAO_PROVEDOR_IA_PADRAO,
     mode: 'onBlur',
   });
-  const { estados, motivosErro, recarregarGrupo, perfil, setPerfil, privacidade, setPrivacidade, instrucoesFiguras, setInstrucoesFiguras, chavesConfiguradas, chavesProtegidas, atualizarChaveConfigurada } = useConfiguracoesIa(form);
+  const { estados, motivosErro, recarregarGrupo, perfil, setPerfil, privacidade, setPrivacidade, instrucoesFiguras, setInstrucoesFiguras, instrucaoReescrita, setInstrucaoReescrita, chavesConfiguradas, chavesProtegidas, atualizarChaveConfigurada } = useConfiguracoesIa(form);
 
   const provedor = form.watch('provedor');
 
@@ -616,6 +617,15 @@ export const ModelosIAPage: React.FC = () => {
               </div>
             </CardContent>
           </Card>
+
+          <InstrucaoReescritaIaCard
+            instrucao={instrucaoReescrita}
+            onChange={setInstrucaoReescrita}
+            podeSalvar={estados.reescrita === 'pronto' || motivosErro.reescrita === 'valor_invalido'}
+            estadoLeitura={(
+              <EstadoLeituraConfiguracaoIa estado={estados.reescrita} motivoErro={motivosErro.reescrita} nome="a instrução de reescrita" avisoValorInvalido="A instrução salva está em formato inválido e o padrão está em uso. Revise e salve novamente." tentarNovamente={() => void recarregarGrupo('reescrita')} />
+            )}
+          />
 
           <InstrucoesFigurasIaCard
             instrucoes={instrucoesFiguras}

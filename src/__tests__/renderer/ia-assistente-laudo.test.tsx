@@ -120,7 +120,7 @@ function montar() {
 }
 
 const perguntar = (assistente: ReturnType<typeof montar>) => {
-  act(() => assistente.painel().onSendMessage('Quais avarias?', 'perguntar'))
+  act(() => assistente.painel().onSendMessage('Quais avarias?'))
 }
 
 const aguardarResposta = (assistente: ReturnType<typeof montar>) => (
@@ -295,5 +295,54 @@ describe('figuras no assistente', () => {
     await assistente.result.current.gerarLegendaImagem('foto')
     expect(descreverImagem).toHaveBeenLastCalledWith(expect.objectContaining({ modelo: 'qwen/qwen3.8-27b' }))
     expect(assistente.painel().modeloSelecionado).toBe('openai/gpt-oss-120b')
+  })
+})
+
+describe('reescrita sem trecho selecionado', () => {
+  const planejar = vi.fn()
+  const executar = vi.fn()
+  const MENSAGEM = 'Selecione no laudo o trecho que deseja reescrever.'
+
+  const preparar = () => {
+    planejar.mockReset()
+    executar.mockReset()
+    let comandar: (comando: unknown) => void = () => undefined
+    let pronto: (sessionId: string) => void = () => undefined
+    Object.assign(window.ipcAPI.ia, {
+      planejar,
+      executar,
+      onPainelComando: (acao: typeof comandar) => { comandar = acao; return () => undefined },
+      onPainelPronto: (acao: typeof pronto) => { pronto = acao; return () => undefined },
+    })
+    const assistente = montar()
+    act(() => assistente.falso.focar())
+    act(() => assistente.result.current.abrir())
+    return { assistente, comandar: (comando: unknown) => comandar(comando), pronto: () => pronto('sessao') }
+  }
+
+  const esperarRecusa = async (assistente: ReturnType<typeof montar>) => {
+    await waitFor(() => expect(assistente.painel().error).toBe(MENSAGEM))
+    expect(planejar).not.toHaveBeenCalled()
+    expect(executar).not.toHaveBeenCalled()
+    expect(assistente.painel().messages).toHaveLength(0)
+  }
+
+  it('não envia nada a partir do painel encaixado', async () => {
+    const { assistente } = preparar()
+
+    await act(async () => assistente.painel().onExecutarAcao('reescrever'))
+
+    await esperarRecusa(assistente)
+  })
+
+  it('não envia nada a partir do painel destacado', async () => {
+    const { assistente, comandar, pronto } = preparar()
+    act(() => assistente.painel().onDestacar())
+    // Comandos só valem depois de a janela avisar que está pronta.
+    act(() => pronto())
+
+    await act(async () => comandar({ tipo: 'executar_acao', acao: 'clareza' }))
+
+    await esperarRecusa(assistente)
   })
 })

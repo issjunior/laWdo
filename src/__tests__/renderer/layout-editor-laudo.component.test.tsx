@@ -1,7 +1,7 @@
 import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { AssistenteIaCard } from '@/components/ai/AssistenteIaCard';
-import { DialogoAplicarRespostaIa } from '@/components/ai/DialogoAplicarRespostaIa';
+import { DialogoReescritaIa } from '@/components/ai/DialogoReescritaIa';
 import {
   BarraEditorLaudo,
   CabecalhoEditorLaudo,
@@ -194,15 +194,14 @@ describe('layout do editor de laudo', () => {
     });
   });
 
-  it('exige confirmação explícita antes de substituir a seção', () => {
+  it('exige confirmação explícita antes de substituir a seleção', () => {
     const onConfirmar = vi.fn();
     const onAlterarFragmento = vi.fn();
     render(
-      <DialogoAplicarRespostaIa
-        open
-        secaoTitulo="CONCLUSÃO"
-        conteudoAtual="Texto atual"
-        conteudoProposto="Texto revisado"
+      <DialogoReescritaIa
+        htmlOriginal="Texto atual"
+        htmlProposto="Texto revisado"
+        fragmentosOriginais={[{ id: 'texto-0', texto: 'Texto atual' }]}
         fragmentosPropostos={[{ id: 'texto-0', texto: 'Texto revisado' }]}
         onOpenChange={vi.fn()}
         onConfirmar={onConfirmar}
@@ -210,16 +209,15 @@ describe('layout do editor de laudo', () => {
       />,
     );
 
-    expect(screen.getByText(/substituirá todo o conteúdo de “CONCLUSÃO”/)).toBeInTheDocument();
-    expect(screen.getByText('Texto atual')).toBeInTheDocument();
-    expect(screen.getByDisplayValue('Texto revisado')).toBeInTheDocument();
-
-    fireEvent.change(screen.getByRole('textbox', { name: 'Texto proposto texto-0' }), {
+    expect(screen.getByText('atual').closest('del')).not.toBeNull();
+    expect(screen.getByText('revisado').closest('ins')).not.toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Editar proposta' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Trecho 1 da proposta' }), {
       target: { value: 'Texto ajustado' },
     });
     expect(onAlterarFragmento).toHaveBeenCalledWith('texto-0', 'Texto ajustado');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Substituir seção' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Substituir seleção' }));
     expect(onConfirmar).toHaveBeenCalledTimes(1);
   });
 

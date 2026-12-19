@@ -14,7 +14,6 @@ export const ESCOPOS_IA = ['selecao', 'secao', 'laudo_completo', 'cursor'] as co
 
 export type AcaoIa = typeof ACOES_IA[number];
 export type EscopoIa = typeof ESCOPOS_IA[number];
-export type ModoInteracaoIa = 'perguntar' | 'escrever' | 'reescrever';
 export type EstadoConsultaIa = 'respondida' | 'insuficiente' | 'conflitante';
 export type FaseConsultaIa = 'preparando' | 'analisando' | 'consolidando' | 'verificando';
 export type EstadoOperacaoPainelIa = 'ocioso' | 'preparando' | 'analisando' | 'consolidando' | 'verificando' | 'concluido' | 'insuficiente' | 'conflitante' | 'cancelado' | 'erro';
@@ -456,6 +455,12 @@ export interface MensagemPainelIa {
   descricaoInserida?: DestinoDescricaoIa;
 }
 
+export interface SelecaoPainelIa {
+  palavras: number;
+  /** Explicação de por que o trecho não pode ser reescrito; `null` quando pode. */
+  impedimento: string | null;
+}
+
 export interface EstadoPainelIa {
   revisao: number;
   titulo: string;
@@ -466,6 +471,8 @@ export interface EstadoPainelIa {
   editorDisponivel: boolean;
   /** Figura indicada no editor; ausente quando não há indicação. */
   rotuloFigura?: string | null;
+  /** Trecho selecionado no editor; ausente quando não há seleção. */
+  selecao?: SelecaoPainelIa | null;
   modoAplicacao: 'inserir' | 'substituir';
   progresso: ProgressoIa | null;
   progressoConsulta?: ProgressoConsultaIa | null;
@@ -501,6 +508,7 @@ const CAMPOS_ESTADO_PAINEL_IA: Array<keyof CamposEstadoPainelIa> = [
   'avisoLimite',
   'editorDisponivel',
   'rotuloFigura',
+  'selecao',
   'modoAplicacao',
   'progresso',
   'progressoConsulta',
@@ -553,6 +561,12 @@ function campoEstadoPainelIaValido(campo: keyof CamposEstadoPainelIa, valor: unk
     case 'carregando':
     case 'editorDisponivel': return typeof valor === 'boolean';
     case 'rotuloFigura': return valor === undefined || valor === null || typeof valor === 'string';
+    case 'selecao': return valor === undefined || valor === null || (
+      typeof valor === 'object'
+      && Number.isInteger((valor as { palavras?: unknown }).palavras)
+      && ((valor as { impedimento?: unknown }).impedimento === null
+        || typeof (valor as { impedimento?: unknown }).impedimento === 'string')
+    );
     case 'estadoOperacao': return valor === undefined || ['ocioso', 'preparando', 'analisando', 'consolidando', 'verificando', 'concluido', 'insuficiente', 'conflitante', 'cancelado', 'erro'].includes(String(valor));
     case 'erro': return valor === null || typeof valor === 'string';
     case 'modoAplicacao': return valor === 'inserir' || valor === 'substituir';
@@ -620,8 +634,8 @@ export function aplicarAtualizacaoPainelIa(
 }
 
 export type ComandoPainelIa =
-  | { tipo: 'executar_acao'; acao: AcaoIa }
-  | { tipo: 'enviar_pedido_livre'; mensagem: string; modo: ModoInteracaoIa; tamanho: 'automatico' | 'curta' | 'media' | 'longa' }
+  | { tipo: 'executar_acao'; acao: AcaoIa; complemento?: string }
+  | { tipo: 'enviar_pedido_livre'; mensagem: string }
   | { tipo: 'perguntar_documento_completo'; pergunta: string }
   | { tipo: 'reenviar_mensagem'; mensagemId: string }
   | { tipo: 'limpar_conversa' }
@@ -642,13 +656,11 @@ export type ComandoPainelIa =
 export function comandoPainelIaValido(valor: unknown): valor is ComandoPainelIa {
   if (!valor || typeof valor !== 'object') return false;
   const comando = valor as Record<string, unknown>;
-  if (comando.tipo === 'executar_acao') return typeof comando.acao === 'string' && ACOES_IA.includes(comando.acao as AcaoIa);
-  if (comando.tipo === 'enviar_pedido_livre') {
-    return typeof comando.mensagem === 'string'
-      && comando.mensagem.trim().length > 0
-      && (comando.modo === 'perguntar' || comando.modo === 'escrever' || comando.modo === 'reescrever')
-      && ['automatico', 'curta', 'media', 'longa'].includes(String(comando.tamanho));
+  if (comando.tipo === 'executar_acao') {
+    return typeof comando.acao === 'string' && ACOES_IA.includes(comando.acao as AcaoIa)
+      && (comando.complemento === undefined || (typeof comando.complemento === 'string' && comando.complemento.length <= 2_000));
   }
+  if (comando.tipo === 'enviar_pedido_livre') return typeof comando.mensagem === 'string' && comando.mensagem.trim().length > 0;
   if (comando.tipo === 'perguntar_documento_completo') return typeof comando.pergunta === 'string' && Boolean(comando.pergunta.trim());
   if (comando.tipo === 'aplicar_resposta' || comando.tipo === 'reenviar_mensagem' || comando.tipo === 'liberar_descricao') return typeof comando.mensagemId === 'string' && Boolean(comando.mensagemId);
   if (comando.tipo === 'inserir_descricao') {

@@ -2,8 +2,15 @@ import React, { useState, useRef, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Textarea } from '@/components/ui/textarea';
+import { Input } from '@/components/ui/input';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { Alert, AlertDescription } from '@/components/ui/alert';
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { extrairTabelaMarkdownIa, tabelaMarkdownParaHtmlSeguro, tabelaMarkdownParaTexto } from '@/lib/ia-resposta-formatada';
 import {
@@ -16,7 +23,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Bot, ChevronsRight, Send, Loader2, Check, Copy, ExternalLink, PanelRightOpen, Trash2, X, ChevronDown, MapPin } from 'lucide-react';
-import type { AcaoIa, BlocoContextoIa, EstadoConsultaIa, ModoInteracaoIa, ProgressoConsultaIa, ProgressoIa, RetomadaIa } from '@shared/types/ia.types';
+import type { AcaoIa, BlocoContextoIa, EstadoConsultaIa, ProgressoConsultaIa, ProgressoIa, RetomadaIa, SelecaoPainelIa } from '@shared/types/ia.types';
 import type { DestinoDescricaoIa } from '@shared/types/ia-figuras.types';
 import { BotaoConfigurarProxy } from '@/components/rede/BotaoConfigurarProxy';
 import { PropostaDescricaoFigura } from './PropostaDescricaoFigura';
@@ -31,12 +38,11 @@ export interface ChatMessage {
   timestamp: number;
   aplicacao?: 'inserir' | 'substituir';
   acao?: AcaoPainelIa;
-  alvo?: { id: string; conteudo: string; tipo: 'selecao' | 'secao' | 'laudo_completo' | 'cursor' };
+  alvo?: { id: string; conteudo: string; tipo: 'selecao' | 'cursor' };
   conteudoProposto?: string;
   proposalId?: string;
   permiteAplicacao?: boolean;
   permiteReenvio?: boolean;
-  tamanhoResposta?: 'automatico' | 'curta' | 'media' | 'longa';
   evidencias?: BlocoContextoIa[];
   estadoConsulta?: EstadoConsultaIa;
   modeloConsulta?: string;
@@ -52,7 +58,7 @@ export interface ChatMessage {
 const rotulosAcaoIa: Record<AcaoPainelIa, string> = {
   ortografia: 'Ortografia',
   tecnico_pericial: 'Técnico-pericial',
-  reescrever: 'Reescrever',
+  reescrever: 'Reescrever seleção',
   clareza: 'Clareza',
   resumir: 'Resumir',
   expandir: 'Expandir',
@@ -60,18 +66,13 @@ const rotulosAcaoIa: Record<AcaoPainelIa, string> = {
   descrever_imagem: 'Descrever imagem',
 };
 
-const rotulosTamanhoResposta = {
-  automatico: 'Tamanho automático',
-  curta: 'Resposta curta',
-  media: 'Resposta média',
-  longa: 'Resposta longa',
-} as const;
+const ATALHOS_REESCRITA: AcaoIa[] = ['ortografia', 'tecnico_pericial', 'clareza', 'resumir', 'expandir'];
 
 interface AssistenteIaPanelProps {
   secaoTitulo: string;
   editorId: string;
   messages: ChatMessage[];
-  onSendMessage: (message: string, modo: ModoInteracaoIa, tamanho: 'automatico' | 'curta' | 'media' | 'longa') => void;
+  onSendMessage: (pergunta: string) => void;
   onLimparConversa?: () => void;
   onApplyResponse: (mensagem: ChatMessage) => void;
   modoAplicacao?: 'inserir' | 'substituir';
@@ -83,7 +84,9 @@ interface AssistenteIaPanelProps {
   opcoesEscopo?: Array<{ id: number; titulo: string }>;
   escopoSelecionado?: number | null;
   onSelecionarEscopo?: (id: number) => void;
-  onExecutarAcao?: (acao: AcaoIa) => void;
+  onExecutarAcao?: (acao: AcaoIa, complemento?: string) => void;
+  /** Trecho selecionado no editor; é o que a reescrita altera. */
+  selecao?: SelecaoPainelIa | null;
   onDestacar?: () => void;
   onReencaixar?: () => void;
   onRecolher?: () => void;
@@ -140,6 +143,7 @@ export const AssistenteIaPanel: React.FC<AssistenteIaPanelProps> = ({
   escopoSelecionado = null,
   onSelecionarEscopo,
   onExecutarAcao,
+  selecao = null,
   onDestacar,
   onReencaixar,
   onRecolher,
@@ -160,8 +164,7 @@ export const AssistenteIaPanel: React.FC<AssistenteIaPanelProps> = ({
   onPerguntarDocumentoCompleto,
 }) => {
   const [input, setInput] = useState('');
-  const [modoInteracao, setModoInteracao] = useState<ModoInteracaoIa>('perguntar');
-  const [tamanhoResposta, setTamanhoResposta] = useState<'automatico' | 'curta' | 'media' | 'longa'>('automatico');
+  const [complemento, setComplemento] = useState('');
   const [segundosEmProcessamento, setSegundosEmProcessamento] = useState(0);
   const [evidenciasAbertas, setEvidenciasAbertas] = useState<Set<string>>(() => new Set());
   const mensagensContainerRef = useRef<HTMLDivElement>(null);
@@ -229,8 +232,13 @@ export const AssistenteIaPanel: React.FC<AssistenteIaPanelProps> = ({
 
   const handleSend = () => {
     if (!input.trim() || loading) return;
-    onSendMessage(input.trim(), modoInteracao, tamanhoResposta);
+    onSendMessage(input.trim());
     setInput('');
+  };
+
+  const reescrever = (acao: AcaoIa) => {
+    onExecutarAcao?.(acao, complemento.trim() || undefined);
+    setComplemento('');
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -352,33 +360,10 @@ export const AssistenteIaPanel: React.FC<AssistenteIaPanelProps> = ({
         >
           <div className="space-y-4">
             {(editorId || rotuloFigura) && messages.length === 0 && !loading && (
-              <div className="space-y-5 py-4">
-                <div className="text-center text-muted-foreground text-sm">
-                  <p>Escolha uma ação ou descreva o que deseja inserir.</p>
-                  <p className="text-xs mt-1">A IA usa somente o conteúdo do escopo selecionado.</p>
-                </div>
-                <div className="space-y-3">
-                  {editorId && (
-                    <div>
-                      <p className="mb-2 text-xs font-medium text-muted-foreground">Revisar</p>
-                      <div className="grid grid-cols-1 gap-2 min-[430px]:grid-cols-2">
-                        <Button type="button" variant="outline" size="sm" disabled={controlesBloqueados} onClick={() => onExecutarAcao?.('ortografia')}>Ortografia</Button>
-                        <Button type="button" variant="outline" size="sm" disabled={controlesBloqueados} onClick={() => onExecutarAcao?.('tecnico_pericial')}>Técnico-pericial</Button>
-                      </div>
-                    </div>
-                  )}
-                  {!rotuloFigura && <p className="text-xs text-muted-foreground">Para descrever uma imagem, clique nela no laudo.</p>}
-                  {editorId && (
-                    <div>
-                      <p className="mb-2 text-xs font-medium text-muted-foreground">Transformar</p>
-                      <div className="grid grid-cols-1 gap-2 min-[430px]:grid-cols-3">
-                        <Button type="button" variant="outline" size="sm" disabled={controlesBloqueados} onClick={() => onExecutarAcao?.('clareza')}>Clareza</Button>
-                        <Button type="button" variant="outline" size="sm" disabled={controlesBloqueados} onClick={() => onExecutarAcao?.('resumir')}>Resumir</Button>
-                        <Button type="button" variant="outline" size="sm" disabled={controlesBloqueados} onClick={() => onExecutarAcao?.('expandir')}>Expandir</Button>
-                      </div>
-                    </div>
-                  )}
-                </div>
+              <div className="space-y-2 py-4 text-center text-sm text-muted-foreground">
+                <p>Faça uma pergunta sobre o laudo.</p>
+                <p className="text-xs">Para reescrever, selecione um trecho no texto. A IA usa somente a seleção.</p>
+                {!rotuloFigura && <p className="text-xs">Para descrever uma imagem, clique nela no laudo.</p>}
               </div>
             )}
 
@@ -445,11 +430,6 @@ export const AssistenteIaPanel: React.FC<AssistenteIaPanelProps> = ({
                       {rotulosAcaoIa[msg.acao]}
                     </Badge>
                   )}
-                  {msg.role === 'user' && msg.tamanhoResposta && (
-                    <Badge variant="outline" className="h-4 px-1 text-[9px] font-normal">
-                      {rotulosTamanhoResposta[msg.tamanhoResposta]}
-                    </Badge>
-                  )}
                   <span className="text-[10px] text-muted-foreground">
                     {formatTime(msg.timestamp)}
                   </span>
@@ -488,7 +468,7 @@ export const AssistenteIaPanel: React.FC<AssistenteIaPanelProps> = ({
                           className="h-5 px-1.5 text-[10px]"
                           onClick={() => onApplyResponse(msg)}
                           title={obterModoAplicacao(msg) === 'substituir'
-                            ? 'Revisar antes de substituir a seção'
+                            ? 'Revisar antes de substituir a seleção'
                             : 'Inserir resposta na posição atual do cursor'}
                         >
                           <Check size={10} className="mr-0.5" />
@@ -610,27 +590,51 @@ export const AssistenteIaPanel: React.FC<AssistenteIaPanelProps> = ({
             </div>
           )}
           <div className="space-y-2">
-            <Tabs value={modoInteracao} onValueChange={valor => setModoInteracao(valor as ModoInteracaoIa)}>
-              <TabsList className="grid w-full grid-cols-3" aria-label="Modo do assistente">
-                <TabsTrigger value="perguntar" onClick={() => setModoInteracao('perguntar')}>Perguntar</TabsTrigger>
-                <TabsTrigger value="escrever" onClick={() => setModoInteracao('escrever')}>Escrever</TabsTrigger>
-                <TabsTrigger value="reescrever" onClick={() => setModoInteracao('reescrever')}>Reescrever</TabsTrigger>
-              </TabsList>
-            </Tabs>
-            {modoInteracao !== 'perguntar' && <Select value={tamanhoResposta} onValueChange={(valor: 'automatico' | 'curta' | 'media' | 'longa') => setTamanhoResposta(valor)} disabled={controlesBloqueados}>
-              <SelectTrigger className="h-8 text-xs" aria-label="Tamanho da resposta"><SelectValue placeholder="Tamanho da resposta" /></SelectTrigger>
-              <SelectContent><SelectItem value="automatico">Tamanho automático</SelectItem><SelectItem value="curta">Curta</SelectItem><SelectItem value="media">Média</SelectItem><SelectItem value="longa">Longa</SelectItem></SelectContent>
-            </Select>}
+            {selecao && (selecao.impedimento
+              ? <p className="text-xs text-muted-foreground">{selecao.impedimento}</p>
+              : (
+                <div className="space-y-2 rounded-md border bg-muted/40 p-2">
+                  <div className="flex min-w-0 items-center justify-between gap-2 text-xs">
+                    <span className="min-w-0 truncate font-medium">
+                      Seleção: {selecao.palavras} {selecao.palavras === 1 ? 'palavra' : 'palavras'}
+                    </span>
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button type="button" variant="outline" size="sm" className="h-7 shrink-0 gap-1 text-xs" disabled={controlesBloqueados}>
+                          Reescrever seleção
+                          <ChevronDown className="size-3.5" aria-hidden="true" />
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        <DropdownMenuItem onSelect={() => reescrever('reescrever')}>Instrução padrão</DropdownMenuItem>
+                        <DropdownMenuSeparator />
+                        {ATALHOS_REESCRITA.map(acao => (
+                          <DropdownMenuItem key={acao} onSelect={() => reescrever(acao)}>{rotulosAcaoIa[acao]}</DropdownMenuItem>
+                        ))}
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </div>
+                  <Input
+                    value={complemento}
+                    onChange={evento => setComplemento(evento.target.value)}
+                    maxLength={2_000}
+                    disabled={controlesBloqueados}
+                    className="h-8 bg-background text-xs"
+                    placeholder="Complemento opcional para este pedido"
+                    aria-label="Complemento da reescrita"
+                  />
+                </div>
+              ))}
             <div className="flex gap-2">
               <Textarea
                 ref={textareaRef}
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
                 onKeyDown={handleKeyDown}
-                placeholder={modoInteracao === 'perguntar' ? 'Pergunte sobre o escopo selecionado... (Shift+Enter para nova linha)' : modoInteracao === 'escrever' ? 'Descreva o texto que deseja inserir... (Shift+Enter para nova linha)' : 'Descreva como o escopo selecionado deve ser reescrito... (Shift+Enter para nova linha)'}
+                placeholder="Pergunte sobre o escopo selecionado... (Shift+Enter para nova linha)"
                 className="min-h-[60px] resize-none text-sm"
                 disabled={!editorId || controlesBloqueados}
-                aria-label="Pedido livre ao assistente IA"
+                aria-label="Pergunta ao assistente IA"
               />
               <div className="flex w-10 shrink-0 flex-col gap-2">
                 {messages.length > 0 && onLimparConversa && (
@@ -652,7 +656,7 @@ export const AssistenteIaPanel: React.FC<AssistenteIaPanelProps> = ({
                   onClick={handleSend}
                   disabled={!editorId || !input.trim() || controlesBloqueados}
                   className="min-h-0 flex-1"
-                  aria-label="Enviar pedido livre"
+                  aria-label="Enviar pergunta"
                 >
                   <Send size={16} />
                 </Button>
