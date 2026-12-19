@@ -2,7 +2,7 @@
 
 ## Responsabilidades e fontes de verdade
 
-O assistente é um painel do editor de laudos, integrado no dock direito ou em janela destacada. `LaudosPage.tsx` mantém sessão, alvo capturado, histórico, operação, propostas e execuções reenviáveis. `AssistenteIaPanel.tsx` é apresentação compartilhada; `PainelIaWindow.tsx` só projeta a sessão e não acessa TinyMCE. `PainelIaErrorBoundary` isola falhas de renderização nas duas projeções. Contratos ficam em `src/shared/types/ia.types.ts`, catálogo em `src/shared/catalogos/modelos-ia.catalogo.ts`, validação IPC em `ia.handlers.ts` e execução em `ia-execucao.service.ts`.
+O assistente é um painel do editor de laudos, integrado no dock direito ou em janela destacada. `useAssistenteIaLaudo.ts` (`src/renderer/features/ia/`), usado por `LaudosPage.tsx`, mantém sessão, alvo capturado, histórico, operação, propostas e execuções reenviáveis. `AssistenteIaPanel.tsx` é apresentação compartilhada; `PainelIaWindow.tsx` só projeta a sessão e não acessa TinyMCE. `PainelIaErrorBoundary` isola falhas de renderização nas duas projeções. Contratos ficam em `src/shared/types/ia.types.ts`, catálogo em `src/shared/catalogos/modelos-ia.catalogo.ts`, validação IPC em `ia.handlers.ts` e execução em `ia-execucao.service.ts`.
 
 ## Pedido livre, perfil e modelos
 
@@ -20,9 +20,23 @@ Se uma consulta de seção for insuficiente, o painel pode repetir a mesma pergu
 
 O estado da janela destacada é um snapshot seguido de deltas com revisão monotônica. Campos novos de consulta, disponibilidade de modelos e estado da operação são validados como dados não confiáveis antes de atualizar a projeção; lacuna de revisão exige ressíncronização.
 
+## Figuras nas perguntas
+
+Uma consulta pode levar as imagens das figuras do contexto. `figuras-consulta.ts` inventaria, a partir do HTML e sem tocar no editor, as figuras das seções consultadas, com o número que têm no laudo inteiro. Todas as figuras do laudo contam na numeração; ficam fora da lista as molduras de exemplo, as sem `data-image-id` e as de trechos suprimidos ou em prévia de placeholder. Antes do envio, as fotos escolhidas são vinculadas ao laudo (`reconciliarImagens`).
+
+Acima do campo de pergunta, `FigurasPergunta` mostra **Incluir figuras**, com quantidade, qualidade, **Escolher** e as que ficam de fora. Começa ligado quando todas cabem no modelo; senão, desligado, com sugestão quando a pergunta fala de imagens. Fica indisponível no Modo protegido, em modelo sem visão (com atalho para um modelo com visão do mesmo provedor, fora do Modo protegido) e quando o texto do contexto precisa ser dividido. A escolha vale para o contexto e o modelo em que foi feita e não é persistida. Com qualidade **Original** salva e mais de uma imagem, o envio usa **Econômica**, salvo **Manter Original**; a preferência salva não muda. As regras usadas pelo renderer e pelo main ficam em `src/shared/ia-figuras-consulta.ts`.
+
+`ia:consultar` recebe `figuras` (`laudoId`, `itens`, `manterOriginal`); cada item corresponde a um bloco `figura` com o mesmo `imagemId`, sem repetição. Quando o contexto tem figuras e nenhuma segue, `itens` vai vazio e o main instrui o modelo de que as imagens não foram vistas, inclusive nos lotes e na consolidação.
+
+No main, antes de ler qualquer imagem, são recusados o Modo protegido, o modelo sem visão e o contexto que exige divisão (`FIGURAS_CONTEXTO_GRANDE`). `ia-consulta-figuras.service.ts` aceita somente imagens vinculadas ao laudo, usa a mesma redução e o mesmo cache da descrição de figura e envia uma vez cada foto repetida, com os rótulos de todas as ocorrências. Ou todas as figuras pedidas ficam prontas, ou nada é enviado: as que não podem ser lidas voltam em `figurasIlegiveis`. A privacidade é conferida de novo depois da preparação. O pedido é único, sem lotes, e respeita o limite de imagens e o de bytes do modelo, este com folga de 10%; excesso, HTTP 413 ou 400 de tamanho viram `REQUISICAO_GRANDE`, sem nova tentativa. Os logs registram só contagens.
+
+Cada figura enviada pode ser citada como evidência, com `imagemId`; **Ver no laudo** a localiza, e a resposta avisa quando a foto ou a legenda muda (renumeração não conta). Toda resposta factual sobre um contexto com figuras informa quantas foram enviadas ou que foi respondida só com texto e legendas. Esse resumo (`figurasConsulta`) acompanha a conversa gravada, sem bytes de imagem, e a importação de laudo remapeia as imagens citadas. A janela destacada recebe `figurasPergunta` e envia `definir_figuras`, `definir_qualidade_figuras` e `reenviar_mensagem` com `semIlegiveis`.
+
+`ia-consulta-figuras.service.test.ts`, `ia-execucao.service.test.ts`, `ia-figuras-consulta.test.ts` e `ia-figuras-pergunta.component.test.tsx` cobrem preparação, recusas, inventário e controles.
+
 ## Falhas, reenvio e progresso
 
-Para erros transitórios `SEM_CONEXAO`, `LIMITE_REQUISICOES`, `TIMEOUT` e `PROVEDOR_INDISPONIVEL`, o balão da mensagem do usuário oferece reenviar. O controlador preserva a execução preparada e o alvo capturado, solicita um novo planejamento para a mesma solicitação e não duplica a mensagem; o comando remoto usa `mensagemId`. Outros erros não expõem reenvio.
+Para erros transitórios `SEM_CONEXAO`, `DNS_INDISPONIVEL`, `REDE_INDISPONIVEL`, `CONEXAO_INTERROMPIDA`, `LIMITE_REQUISICOES`, `TIMEOUT` e `PROVEDOR_INDISPONIVEL`, o balão da mensagem do usuário oferece **Reenviar** (ações) ou **Tentar novamente** (perguntas). Nas ações, o controlador preserva a execução preparada e o alvo capturado e solicita um novo planejamento; nas perguntas, repete o contexto, o modelo e a escolha de figuras. A mensagem não é duplicada, e o comando remoto usa `mensagemId`. Figuras ilegíveis também oferecem nova tentativa, com ou sem elas. Os demais erros não expõem reenvio.
 
 Lotes seguem sequenciais, sem aplicação parcial; falha após lote concluído pode manter checkpoint em memória por até 30 minutos, sujeito ao mesmo plano.
 
@@ -30,7 +44,7 @@ Lotes seguem sequenciais, sem aplicação parcial; falha após lote concluído p
 
 Cada sessão usa `sessionId`, execução usa `operationId`, mensagem usa identidade estável e proposta usa `proposalId`. O main associa operações ao `webContents`, aceita uma operação ativa e cancela quando o proprietário é destruído.
 
-O alvo é capturado antes da chamada. Placeholders e valores imutáveis são tokenizados; somente texto pode ser proposto. Antes de serializar contexto e evidências, o renderer remove controles transitórios, prévias duplicadas e blocos com `data-cond-suprimido="true"`. Para tabela personalizada, remove a âncora canônica oculta e mantém apenas a cópia local visível. A aplicação revalida alvo e estrutura, usa uma transação única do undo manager e nunca salva automaticamente. Privacidade protegida mascara contexto resolvido e bloqueia descrição de imagens.
+O alvo é capturado antes da chamada. Placeholders e valores imutáveis são tokenizados; somente texto pode ser proposto. Antes de serializar contexto e evidências, o renderer remove controles transitórios, prévias duplicadas e blocos com `data-cond-suprimido="true"`. Para tabela personalizada, remove a âncora canônica oculta e mantém apenas a cópia local visível. A aplicação revalida alvo e estrutura, usa uma transação única do undo manager e nunca salva automaticamente. Privacidade protegida mascara contexto resolvido e bloqueia a descrição de imagens e o envio de figuras nas perguntas (`IMAGEM_PROTEGIDA`).
 
 ## Imagens e verificação
 
@@ -44,6 +58,6 @@ Testes cobrem contratos, lotes, consultas e evidências, falhas, comandos remoto
 
 ## Preferência da imagem enviada
 
-A qualidade de imagem é configurada na página **Imagens** (/imagens), separada da página Modelos de IA. qualidade_imagem_ia mantém JSON versão 1 com qualidade original, alta (até 1536 px), equilibrada (até 768 px), economica (até 512 px/JPEG 70, padrão) ou muito_economica (até 384 px/JPEG 60). Novas instalações sem preferência salva iniciam em Econômica; configuração ausente ou inválida usa esse padrão no serviço de IA. Preferências válidas já salvas continuam prevalecendo, sem migration ou sobrescrita automática. A escolha controla somente a cópia enviada para descrição; perfil_previa_editor controla prévias no editor e perfil_figura_laudo controla impressão e tratamento persistido na conclusão. São preferências independentes. Original envia os bytes locais disponíveis naquele momento, que já podem ter sido tratados se o laudo foi concluído. O hook de configurações da página Modelos ainda lê o grupo imagem, mas essa página não apresenta nem salva o controle; o destino visual e a escrita são ImagensPage.tsx.
+A qualidade de imagem é configurada na página **Imagens** (/imagens), separada da página Modelos de IA. qualidade_imagem_ia mantém JSON versão 1 com qualidade original, alta (até 1536 px), equilibrada (até 768 px), economica (até 512 px/JPEG 70, padrão) ou muito_economica (até 384 px/JPEG 60). Novas instalações sem preferência salva iniciam em Econômica; configuração ausente ou inválida usa esse padrão no serviço de IA. Preferências válidas já salvas continuam prevalecendo, sem migration ou sobrescrita automática. A escolha controla a cópia enviada para descrição e as figuras das perguntas (ver **Figuras nas perguntas**); perfil_previa_editor controla prévias no editor e perfil_figura_laudo controla impressão e tratamento persistido na conclusão. São preferências independentes. Original envia os bytes locais disponíveis naquele momento, que já podem ter sido tratados se o laudo foi concluído. O hook de configurações da página Modelos ainda lê o grupo imagem, mas essa página não apresenta nem salva o controle; o destino visual e a escrita são ImagensPage.tsx.
 
 Alterações devem manter alinhados ImagensPage, contrato de configuração, serviço de execução IA e lista de chaves portáteis de backup. O fluxo de arquivo/estágio está em spec/03 laudo/fluxo_ilustracao.md; modelos-ia-configuracao.component.test.tsx verifica a separação do controle da tela de modelos.

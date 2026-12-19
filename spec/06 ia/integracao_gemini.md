@@ -18,6 +18,8 @@ Enquanto o teste está ativo, a tela mostra cronômetro e botão **Cancelar test
 
 Descrição de imagem exige Gemini com visão e imagem persistida válida. No modo `legenda`, o serviço retorna uma legenda técnico-pericial de uma linha, sem prefixo ou quebra, limitada a 15 palavras; no modo normal retorna descrição simples. O renderer traduz erros de configuração, modelo, formato/tamanho/propriedade da imagem e resposta vazia antes de exibi-los no fluxo de substituição de figura.
 
+A consulta com figuras também exige modelo com visão. Vai num único pedido, sem lotes, com `content` em partes (`text` e `image_url`), sob `limiteImagensPorRequisicao` e `limiteBytesRequisicao` do catálogo. HTTP 413, ou 400 que informe excesso de tamanho, vira `REQUISICAO_GRANDE`, sem nova tentativa. O fluxo está em `spec/06 ia/painel_assistente_ia.md`.
+
 Cada chamada fotografa provedor, modelo, perfil e privacidade antes do planejamento. Documento e contexto são conteúdo não confiável; respostas estruturadas são validadas localmente, com tentativa compatível quando `response_format` é rejeitado. Timeout, retries, checkpoints e privacidade compartilhados estão em `spec/06 ia/painel_assistente_ia.md`. Chaves, prompts, documentos, imagens, respostas brutas e mensagens do provedor não entram em logs.
 
 `ia-execucao.service.test.ts` e `ia-painel.handlers.test.ts` cobrem o contrato do teste e seus erros; o smoke manual deve validar conexão e geração de legenda com a mesma configuração do formulário.

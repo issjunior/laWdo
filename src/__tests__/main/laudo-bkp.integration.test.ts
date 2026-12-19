@@ -11,6 +11,7 @@ let servico: typeof import('../../main/services/laudo-bkp.service');
 let estrutura: typeof import('../../main/services/laudo-estrutura.service');
 let arquivo: string;
 let extraido: string;
+const SENHA = 'senha-do-arquivo';
 
 beforeEach(async () => {
   diretorio = await mkdtemp(path.join(os.tmpdir(), 'lawdo-caso-portavel-'));
@@ -51,8 +52,8 @@ describe('transferência portável de um laudo', () => {
     }
     await sqlite.executeNonQuery('UPDATE laudos SET conteudo = ? WHERE id = ?',
       [`<figure data-image-id="editada" data-image-original-id="original"><img src="data:image/png;base64,${bytes.toString('base64')}"><figcaption>Legenda preservada</figcaption></figure>`, 'laudo']);
-    await servico.exportarBkpLaudo('laudo', arquivo);
-    const pacote = await servico.lerBkpLaudo(arquivo, extraido);
+    await servico.exportarPacoteLaudo('laudo', arquivo);
+    const pacote = await servico.lerPacoteLaudo(arquivo, extraido);
     expect(pacote.imagens.map(imagem => imagem.id).sort()).toEqual(['editada', 'original']);
     const previa = await servico.analisarConflitosBkp(pacote);
     const id = await servico.importarBkpLaudo(pacote, extraido, 'perito', previa.identidade, true);
@@ -71,14 +72,14 @@ describe('transferência portável de um laudo', () => {
     expect(laudo.conteudo).toContain(`data-image-original-id="${original?.id}"`);
     expect(laudo.conteudo).toContain('Legenda preservada');
     for (const imagem of imagens) expect(await readFile(path.join(diretorio, imagem.caminho_relativo))).toEqual(bytes);
-    await servico.exportarBkpLaudo(id, path.join(diretorio, 'imagens-reexportadas.bkp'));
+    await servico.exportarPacoteLaudo(id, path.join(diretorio, 'imagens-reexportadas.bkp'));
   });
 
   it('remapeia conflitos transitivos de placeholders sem sobrescrever valores locais', async () => {
     await sqlite.executeNonQuery("INSERT INTO placeholders (id, chave, valor) VALUES ('intermediario', 'intermediario', '{{minha_chave}}'), ('externo', 'externo', '{{intermediario}}')");
     await sqlite.executeNonQuery("UPDATE laudos SET conteudo = '<p>{{externo}}</p>' WHERE id = 'laudo'");
-    await servico.exportarBkpLaudo('laudo', arquivo);
-    const pacote = await servico.lerBkpLaudo(arquivo, extraido);
+    await servico.exportarPacoteLaudo('laudo', arquivo);
+    const pacote = await servico.lerPacoteLaudo(arquivo, extraido);
     expect(pacote.placeholders.map(item => item.chave).sort()).toEqual(['externo', 'intermediario', 'minha_chave']);
     await sqlite.executeNonQuery("UPDATE placeholders SET valor = 'Valor exclusivo do destino' WHERE chave = 'minha_chave'");
     const locaisAntes = await sqlite.executeQuery('SELECT * FROM placeholders ORDER BY id');
@@ -97,16 +98,16 @@ describe('transferência portável de um laudo', () => {
     expect(laudo.conteudo).toBe(`<p>{{${externo?.chave}}}</p>`);
     expect(estrutura.lerEstruturaIncorporada(laudo)?.template.secoes[0].conteudo).toBe(`<p>{{${interno?.chave}}}</p>`);
     const novoArquivo = path.join(diretorio, 'reexportado.bkp');
-    await servico.exportarBkpLaudo(id, novoArquivo);
-    const reexportado = await servico.lerBkpLaudo(novoArquivo, path.join(diretorio, 'reexportado'));
+    await servico.exportarPacoteLaudo(id, novoArquivo);
+    const reexportado = await servico.lerPacoteLaudo(novoArquivo, path.join(diretorio, 'reexportado'));
     expect(reexportado.placeholders.map(item => item.chave).sort()).toEqual(importados.map(item => item.chave).sort());
   });
 
   it('renomeia personalizado do pacote com chave de sistema e descarta a cópia de sistema vazia', async () => {
     await sqlite.executeNonQuery("INSERT INTO placeholders (id, chave, valor) VALUES ('antigo', 'numero_rep', 'Número digitado'), ('vazio', 'local_fato', '')");
     await sqlite.executeNonQuery("UPDATE laudos SET conteudo = '<p>{{minha_chave}}</p>' WHERE id = 'laudo'");
-    await servico.exportarBkpLaudo('laudo', arquivo);
-    const pacote = await servico.lerBkpLaudo(arquivo, extraido);
+    await servico.exportarPacoteLaudo('laudo', arquivo);
+    const pacote = await servico.lerPacoteLaudo(arquivo, extraido);
     pacote.placeholders.push(
       { chave: 'numero_rep', valor: 'Número digitado', descricao: null },
       { chave: 'local_fato', valor: '', descricao: null },
@@ -134,21 +135,26 @@ describe('transferência portável de um laudo', () => {
     ['imagem externa', '<img src="https://exemplo.invalid/imagem.png">'],
     ['figura ausente', '<figure data-image-id="ausente">Foto</figure>'],
   ])('recusa %s no conteúdo importado antes de permitir substituição', async (_tipo, html) => {
-    await servico.exportarBkpLaudo('laudo', arquivo);
-    const pacote = await servico.lerBkpLaudo(arquivo, extraido);
+    await servico.exportarPacoteLaudo('laudo', arquivo);
+    const pacote = await servico.lerPacoteLaudo(arquivo, extraido);
     pacote.laudo.conteudo = html;
     const { criarArquivoLaudo } = await import('../../main/services/laudo-bkp-arquivo.service');
     const alterado = path.join(diretorio, 'alterado.bkp');
     await criarArquivoLaudo(alterado, '0.1.22', [{ nome: 'laudo.json', conteudo: Buffer.from(JSON.stringify(pacote)) }]);
     const antes = await sqlite.executeQuery('SELECT * FROM laudos');
-    await expect(servico.lerBkpLaudo(alterado, path.join(diretorio, 'alterado'))).rejects.toThrow(/não permitido|não permitida|ausente/);
+    await expect(servico.lerPacoteLaudo(alterado, path.join(diretorio, 'alterado'))).rejects.toThrow(/não permitido|não permitida|ausente/);
+    // O `.bkp` vem de terceiros e a senha não torna o conteúdo confiável.
+    const { criarArquivoBackup } = await import('../../main/services/backup-arquivo.service');
+    const cifrado = path.join(diretorio, 'alterado-cifrado.bkp');
+    await criarArquivoBackup(cifrado, SENHA, 'laudo', '1', 1, [{ nome: 'laudo.json', conteudo: Buffer.from(JSON.stringify(pacote)) }]);
+    await expect(servico.lerBkpLaudo(cifrado, SENHA, path.join(diretorio, 'alterado-cifrado'))).rejects.toThrow(/não permitido|não permitida|ausente/);
     expect(await sqlite.executeQuery('SELECT * FROM laudos')).toEqual(antes);
   });
 
   it('importa sem cadastro do template e preserva acesso, outros cadastros, autoria local, status e datas', async () => {
-    await servico.exportarBkpLaudo('laudo', arquivo);
+    await servico.exportarPacoteLaudo('laudo', arquivo);
     expect((await readFile(arquivo)).includes(Buffer.from('segredo-local'))).toBe(false);
-    const pacote = await servico.lerBkpLaudo(arquivo, extraido);
+    const pacote = await servico.lerPacoteLaudo(arquivo, extraido);
     const colunasRep = await sqlite.executeQuery<{ name: string }>('PRAGMA table_info(reps)');
     expect(Object.keys(pacote.rep).every(chave => colunasRep.some(coluna => coluna.name === chave))).toBe(true);
     await sqlite.executeNonQuery("DELETE FROM laudos WHERE id = 'laudo'");
@@ -169,19 +175,19 @@ describe('transferência portável de um laudo', () => {
     expect(await sqlite.executeQuery('SELECT * FROM templates ORDER BY id')).toEqual(templatesAntes);
     expect(await sqlite.executeQuery('SELECT * FROM users ORDER BY id')).toEqual(credenciaisAntes);
     expect(await sqlite.executeQuery('SELECT * FROM configuracoes ORDER BY chave')).toEqual(configuracoesAntes);
-    await servico.exportarBkpLaudo(id, path.join(diretorio, 'segunda.bkp'));
+    await servico.exportarPacoteLaudo(id, path.join(diretorio, 'segunda.bkp'));
   });
 
   it('inclui a apresentação original somente no pacote destinado ao Google Drive', async () => {
     const pacoteDrive = path.join(diretorio, 'drive.bkp');
-    await servico.exportarBkpLaudo('laudo', pacoteDrive, { incluirApresentacao: true });
-    const lido = await servico.lerBkpLaudo(pacoteDrive, path.join(diretorio, 'drive-extraido'));
+    await servico.exportarPacoteLaudo('laudo', pacoteDrive, { incluirApresentacao: true });
+    const lido = await servico.lerPacoteLaudo(pacoteDrive, path.join(diretorio, 'drive-extraido'));
     expect(lido.laudo.apresentacao_json).toContain('Origem');
   });
 
   it('impede substituição sem confirmação, prévia desatualizada e REP com vários laudos', async () => {
-    await servico.exportarBkpLaudo('laudo', arquivo);
-    const pacote = await servico.lerBkpLaudo(arquivo, extraido);
+    await servico.exportarPacoteLaudo('laudo', arquivo);
+    const pacote = await servico.lerPacoteLaudo(arquivo, extraido);
     const previa = await servico.analisarConflitosBkp(pacote);
     await expect(servico.importarBkpLaudo(pacote, extraido, 'perito', previa.identidade, false)).rejects.toThrow('Confirme');
     await sqlite.executeNonQuery("UPDATE laudos SET conteudo = '<p>Edição local</p>' WHERE id = 'laudo'");
@@ -199,8 +205,8 @@ describe('transferência portável de um laudo', () => {
     for (const id of ['usada', 'nao-usada']) await sqlite.executeNonQuery('INSERT INTO imagens_laudo (id, laudo_id, nome_arquivo, caminho_relativo, mime_type, tamanho, sha256) VALUES (?, ?, ?, ?, ?, ?, ?)',
       [id, 'laudo', 'foto.png', relativo, 'image/png', bytes.length, createHash('sha256').update(bytes).digest('hex')]);
     await sqlite.executeNonQuery('UPDATE laudos SET conteudo = ? WHERE id = ?', [`<figure data-image-id="usada"><img src="data:image/png;base64,${bytes.toString('base64')}" /></figure>`, 'laudo']);
-    await servico.exportarBkpLaudo('laudo', arquivo);
-    const pacote = await servico.lerBkpLaudo(arquivo, extraido);
+    await servico.exportarPacoteLaudo('laudo', arquivo);
+    const pacote = await servico.lerPacoteLaudo(arquivo, extraido);
     expect(pacote.imagens.map(imagem => imagem.id)).toEqual(['usada']);
     const previa = await servico.analisarConflitosBkp(pacote);
     const laudosAntes = await sqlite.executeQuery('SELECT * FROM laudos');
@@ -223,8 +229,8 @@ describe('transferência portável de um laudo', () => {
     await sqlite.executeNonQuery('INSERT INTO regras_wizard (id, wizard_id, peca_id, secao_template_id, condicoes, ordem) VALUES (?, ?, ?, ?, ?, ?)',
       ['regra', 'wizard', 'peca', 'secao', JSON.stringify({ etapa: 'sim' }), 1]);
     await sqlite.executeNonQuery('UPDATE laudos SET wizard_id = ?, respostas_wizard = ? WHERE id = ?', ['wizard', JSON.stringify({ etapa: 'sim' }), 'laudo']);
-    await servico.exportarBkpLaudo('laudo', arquivo);
-    const pacote = await servico.lerBkpLaudo(arquivo, extraido);
+    await servico.exportarPacoteLaudo('laudo', arquivo);
+    const pacote = await servico.lerPacoteLaudo(arquivo, extraido);
     const previa = await servico.analisarConflitosBkp(pacote);
     const id = await servico.importarBkpLaudo(pacote, extraido, 'perito', previa.identidade, true);
     const laudos = (await import('../../main/services/laudo.service')).laudoService;
@@ -248,8 +254,8 @@ describe('transferência portável de um laudo', () => {
   });
 
   it('mantém seções e edições ao sincronizar um template ausente do catálogo', async () => {
-    await servico.exportarBkpLaudo('laudo', arquivo);
-    const pacote = await servico.lerBkpLaudo(arquivo, extraido);
+    await servico.exportarPacoteLaudo('laudo', arquivo);
+    const pacote = await servico.lerPacoteLaudo(arquivo, extraido);
     const previa = await servico.analisarConflitosBkp(pacote);
     const id = await servico.importarBkpLaudo(pacote, extraido, 'perito', previa.identidade, true);
     await sqlite.executeNonQuery("DELETE FROM secoes_template WHERE template_id = 'template'");
@@ -262,8 +268,8 @@ describe('transferência portável de um laudo', () => {
   });
 
   it('preserva estrutura e apresentação ao reconciliar uma restrição legada por REP', async () => {
-    await servico.exportarBkpLaudo('laudo', arquivo);
-    const pacote = await servico.lerBkpLaudo(arquivo, extraido);
+    await servico.exportarPacoteLaudo('laudo', arquivo);
+    const pacote = await servico.lerPacoteLaudo(arquivo, extraido);
     const previa = await servico.analisarConflitosBkp(pacote);
     const id = await servico.importarBkpLaudo(pacote, extraido, 'perito', previa.identidade, true);
     const antes = await sqlite.executeQuery('SELECT * FROM laudos WHERE id = ?', [id]);
@@ -296,15 +302,15 @@ describe('conversa do assistente de IA na transferência de um laudo', () => {
 
   async function empacotar(conversa?: string) {
     const { criarArquivoLaudo } = await import('../../main/services/laudo-bkp-arquivo.service');
-    await servico.exportarBkpLaudo('laudo', arquivo);
-    const pacote = await servico.lerBkpLaudo(arquivo, extraido);
+    await servico.exportarPacoteLaudo('laudo', arquivo);
+    const pacote = await servico.lerPacoteLaudo(arquivo, extraido);
     const alterado = path.join(diretorio, 'alterado.bkp');
     const destino = path.join(diretorio, 'alterado');
     await criarArquivoLaudo(alterado, '0.1.29', [
       { nome: 'laudo.json', conteudo: Buffer.from(JSON.stringify(pacote)) },
       ...(conversa === undefined ? [] : [{ nome: 'conversa-ia.json', conteudo: Buffer.from(conversa) }]),
     ]);
-    return { pacote: await servico.lerBkpLaudo(alterado, destino), destino };
+    return { pacote: await servico.lerPacoteLaudo(alterado, destino), destino };
   }
 
   async function importar(pacote: Awaited<ReturnType<typeof empacotar>>['pacote'], destino: string) {
@@ -317,8 +323,8 @@ describe('conversa do assistente de IA na transferência de um laudo', () => {
     await gravar('Resposta reservada');
     const exportar = async (nome: string, opcoes?: { incluirConversa?: boolean }) => {
       const destino = path.join(diretorio, nome);
-      await servico.exportarBkpLaudo('laudo', path.join(diretorio, `${nome}.bkp`), opcoes);
-      await servico.lerBkpLaudo(path.join(diretorio, `${nome}.bkp`), destino);
+      await servico.exportarPacoteLaudo('laudo', path.join(diretorio, `${nome}.bkp`), opcoes);
+      await servico.lerPacoteLaudo(path.join(diretorio, `${nome}.bkp`), destino);
       return readFile(path.join(destino, 'conversa-ia.json'), 'utf8').catch(() => null);
     };
 
@@ -346,8 +352,8 @@ describe('conversa do assistente de IA na transferência de um laudo', () => {
       ],
       figura: { imagemId: 'foto', ocorrenciaId: null },
     });
-    await servico.exportarBkpLaudo('laudo', arquivo, { incluirConversa: true });
-    const pacote = await servico.lerBkpLaudo(arquivo, extraido);
+    await servico.exportarPacoteLaudo('laudo', arquivo, { incluirConversa: true });
+    const pacote = await servico.lerPacoteLaudo(arquivo, extraido);
     await gravar('Conversa local posterior');
 
     const { id, previa, mensagens } = await importar(pacote, extraido);
@@ -382,4 +388,81 @@ describe('conversa do assistente de IA na transferência de um laudo', () => {
     expect(id).toBe('laudo');
     expect(mensagens).toEqual([]);
   });
+});
+
+describe('BKP cifrado de um laudo', () => {
+  let conversas: typeof import('../../main/services/conversa-ia.service');
+  let conteiner: typeof import('../../main/services/backup-arquivo.service');
+
+  beforeEach(async () => {
+    conversas = await import('../../main/services/conversa-ia.service');
+    conteiner = await import('../../main/services/backup-arquivo.service');
+    await sqlite.executeNonQuery("UPDATE laudos SET status = 'Em andamento', data_conclusao = NULL, data_entrega = NULL WHERE id = 'laudo'");
+    const { geracao } = await conversas.conversaIaService.carregar('laudo');
+    await conversas.conversaIaService.gravar('laudo', geracao, [{ id: 'm', role: 'assistant', content: 'Resposta reservada', timestamp: 1 }]);
+  });
+
+  async function importar(origem: string) {
+    const pacote = await servico.lerBkpLaudo(origem, SENHA, extraido);
+    const previa = await servico.analisarConflitosBkp(pacote, extraido);
+    const id = await servico.importarBkpLaudo(pacote, extraido, 'perito', previa.identidade, true);
+    return { pacote, previa: previa.previa, mensagens: (await conversas.conversaIaService.carregar(id)).mensagens };
+  }
+
+  it.each([
+    ['com a conversa', true, 'valida', ['Resposta reservada']],
+    ['sem a conversa', false, undefined, []],
+  ])('faz a ida e volta %s sem deixar texto legível no arquivo', async (_caso, incluirConversa, situacao, esperadas) => {
+    await servico.exportarBkpLaudo('laudo', arquivo, SENHA, { incluirConversa });
+    const bytes = await readFile(arquivo);
+    for (const texto of ['Resposta reservada', 'TESTE/2026', 'Valor de origem', 'laudo.json']) {
+      expect(bytes.includes(Buffer.from(texto))).toBe(false);
+    }
+
+    const { pacote, previa, mensagens } = await importar(arquivo);
+
+    expect(previa.conversaNoArquivo).toBe(situacao);
+    expect(mensagens.map(mensagem => mensagem.content)).toEqual(esperadas);
+    // A apresentação do perito de origem só acompanha o pacote do Google Drive.
+    expect(pacote.laudo.apresentacao_json).toBeNull();
+  });
+
+  it('recusa senha errada sem extrair nada', async () => {
+    await servico.exportarBkpLaudo('laudo', arquivo, SENHA);
+
+    await expect(servico.lerBkpLaudo(arquivo, 'senha-errada-123', extraido)).rejects.toBeInstanceOf(conteiner.ErroSenhaBackup);
+    await expect(readFile(path.join(extraido, 'laudo.json'))).rejects.toThrow();
+  });
+
+  it('recusa um backup do sistema renomeado e o pacote interno sem cifragem', async () => {
+    const sistema = path.join(diretorio, 'renomeado.bkp');
+    await conteiner.criarArquivoBackup(sistema, SENHA, 'configuracao', '1', 1, [{ nome: 'configuracao.json', conteudo: Buffer.from('{}') }]);
+    await expect(servico.lerBkpLaudo(sistema, SENHA, path.join(diretorio, 'sistema'))).rejects.toThrow('backup de um laudo');
+
+    const interno = path.join(diretorio, 'interno.bkp');
+    await servico.exportarPacoteLaudo('laudo', interno);
+    await expect(servico.lerBkpLaudo(interno, SENHA, path.join(diretorio, 'antigo'))).rejects.toThrow('versão anterior');
+  });
+
+  it('recusa entradas que não pertencem ao laudo', async () => {
+    await servico.exportarBkpLaudo('laudo', arquivo, SENHA);
+    const pacote = await servico.lerBkpLaudo(arquivo, SENHA, extraido);
+    const alterado = path.join(diretorio, 'sobrando.bkp');
+    await conteiner.criarArquivoBackup(alterado, SENHA, 'laudo', '1', 1, [
+      { nome: 'laudo.json', conteudo: Buffer.from(JSON.stringify(pacote)) },
+      { nome: 'extra.txt', conteudo: Buffer.from('x') },
+    ]);
+
+    await expect(servico.lerBkpLaudo(alterado, SENHA, path.join(diretorio, 'sobrando'))).rejects.toThrow('não corresponde ao laudo');
+  });
+
+  it('aplica o limite de tamanho do JSON antes de interpretá-lo', async () => {
+    const grande = path.join(diretorio, 'grande.bkp');
+    await conteiner.criarArquivoBackup(grande, SENHA, 'laudo', '1', 1, [
+      { nome: 'laudo.json', conteudo: Buffer.from('{}') },
+      { nome: 'conversa-ia.json', conteudo: Buffer.alloc(64 * 1024 * 1024 + 1) },
+    ]);
+
+    await expect(servico.lerBkpLaudo(grande, SENHA, extraido)).rejects.toThrow('JSON excede');
+  }, 30_000);
 });

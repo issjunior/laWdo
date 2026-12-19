@@ -1,5 +1,6 @@
 import { codigoExameParaFormulario, normalizarCodigoExame } from '@shared/gdl/natureza-exame';
 import { ImportarBkpLaudo } from '@/components/laudo/ImportarBkpLaudo';
+import { ExportarBkpLaudoDialog } from '@/components/laudo/ExportarBkpLaudoDialog';
 import { EnviarCopiaGoogleDriveDialog } from '@/components/google-drive/EnviarCopiaGoogleDriveDialog';
 import { permiteEdicaoCampo } from '@/lib/politica-edicao-conteudo';
 import { materializarEdicaoPontual } from '@/lib/adaptadores-conteudo-laudo';
@@ -363,6 +364,7 @@ export const LaudosPage: React.FC = () => {
   const [nomeArquivoPreview, setNomeArquivoPreview] = useState('laudo.pdf');
   const [carregandoPreview, setCarregandoPreview] = useState(false);
   const [exportando, setExportando] = useState(false);
+  const [exportarBkpAberto, setExportarBkpAberto] = useState(false);
   const [libreOfficeDisponivel, setLibreOfficeDisponivel] = useState<boolean | null>(null);
   const [listaPreviewOpen, setListaPreviewOpen] = useState(false);
   const [numeroRepListaPreview, setNumeroRepListaPreview] = useState('');
@@ -2306,9 +2308,7 @@ export const LaudosPage: React.FC = () => {
       setErroPdf(null);
       if (formato === 'bkp') {
         if (estadoSalvamento !== 'salvo' && !(await handleSalvar())) return;
-        const resultado = await window.ipcAPI.laudo.exportarBkp(editando.id);
-        if (resultado.success) toast.success('BKP do laudo exportado com sucesso.', { description: 'A conversa do Assistente IA não acompanha este arquivo.' });
-        else if (!resultado.canceled) toast.error(resultado.error || 'Não foi possível exportar o BKP.');
+        setExportarBkpAberto(true);
         return;
       }
 
@@ -3844,6 +3844,14 @@ export const LaudosPage: React.FC = () => {
           open={indicePlaceholdersOpen}
           onOpenChange={setIndicePlaceholdersOpen}
           itens={itensIndicePlaceholders}
+        />
+
+        <ExportarBkpLaudoDialog
+          aberto={exportarBkpAberto}
+          laudoId={editando.id}
+          emAndamento={editando.status === 'Em andamento'}
+          falhaConversa={assistente.propsPainel.falhaConversa}
+          onAbertoChange={setExportarBkpAberto}
         />
 
         <Dialog open={dialogoCampoReservadoAberto} onOpenChange={aberto => {

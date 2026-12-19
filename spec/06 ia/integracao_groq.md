@@ -12,4 +12,6 @@ A página também persiste `perfil_resposta_ia`: tom, detalhamento, instruções
 
 A descrição multimodal requer modelo Groq com visão. No modo `legenda`, a solicitação exige uma única linha técnico-pericial, sem prefixo ou quebra, com no máximo 15 palavras; no modo normal retorna descrição simples para cópia manual. O renderer envia somente IDs, e o main valida vínculo, MIME e tamanho antes de ler a imagem persistida.
 
+A consulta com figuras também exige modelo com visão. Vai num único pedido, sem lotes, com `content` em partes (`text` e `image_url`), sob `limiteImagensPorRequisicao` e `limiteBytesRequisicao` do catálogo. HTTP 413, ou 400 que informe excesso de tamanho, vira `REQUISICAO_GRANDE`, sem nova tentativa. O fluxo está em `spec/06 ia/painel_assistente_ia.md`.
+
 Timeout, retries, cancelamento, checkpoints e privacidade são compartilhados com Gemini e descritos em `spec/06 ia/painel_assistente_ia.md`. Chaves, prompts, respostas, documentos e imagens não entram em logs.

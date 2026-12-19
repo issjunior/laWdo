@@ -421,7 +421,10 @@
         "src/renderer/lib/tabelas-balistica-layout.ts",
         "src/__tests__/main/templates-figuras-padrao.test.ts",
         "src/shared/placeholders/**",
-        "src/renderer/lib/placeholders/**"
+        "src/renderer/lib/placeholders/**",
+        "src/renderer/components/laudo/ExportarBkpLaudoDialog.tsx",
+        "src/main/services/laudo-bkp.service.ts",
+        "src/main/services/laudo-bkp-arquivo.service.ts"
       ]
     },
     {
@@ -499,7 +502,11 @@
         "src/__tests__/main/status-rep-laudo.integration.test.ts",
         "src/renderer/lib/pendencias-conclusao-laudo.ts",
         "src/__tests__/renderer/pendencias-conclusao-laudo.test.ts",
-        "src/main/services/atualizacao-rep-gdl.service.ts"
+        "src/main/services/atualizacao-rep-gdl.service.ts",
+        "src/main/services/laudo-bkp.service.ts",
+        "src/main/ipc/handlers/laudo-bkp.handlers.ts",
+        "src/shared/types/laudo-bkp.types.ts",
+        "src/renderer/components/laudo/ImportarBkpLaudo.tsx"
       ]
     },
     {
@@ -685,7 +692,10 @@
         "src/renderer/pages/LaudosPage.tsx",
         "src/renderer/pages/ModelosIAPage.tsx",
         "src/renderer/pages/PainelIaWindow.tsx",
-        "src/renderer/pages/ImagensPage.tsx"
+        "src/renderer/pages/ImagensPage.tsx",
+        "src/renderer/features/ia/**",
+        "src/shared/ia-figuras-consulta.ts",
+        "src/main/services/ia-consulta-figuras.service.ts"
       ]
     },
     {

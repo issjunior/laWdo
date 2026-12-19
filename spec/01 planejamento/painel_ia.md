@@ -66,7 +66,7 @@ Substitui o que os registros anteriores dizem sobre a conversa se perder ao fech
 
 - A conversa de laudo em andamento é gravada em `userData/conversas-ia/<laudoId>.json`, pelos canais `ia:carregar-conversa` e `ia:gravar-conversa`, com sessão exigida, formato validado, limite de 10 MB, troca por arquivo temporário e uma escrita por vez por laudo. O arquivo não leva fotos, miniaturas, HTML nem proposta aplicável.
 - Concluir, excluir o laudo ou a REP apaga a conversa. Na reabertura, inclusive pela atualização do GDL, a remoção é confirmada antes; se falhar, o laudo não reabre. A inicialização remove arquivos órfãos e temporários, e um arquivo ilegível é separado, com aviso.
-- O backup completo leva as conversas dos laudos em andamento e, na restauração, troca a pasta junto com o banco e as imagens, com reversão. O envio manual ao Google Drive de laudo em andamento leva a conversa, com seções e imagens remapeadas na importação. O `.bkp` individual e a cópia pré-atualização não levam.
+- O backup completo leva as conversas dos laudos em andamento e, na restauração, troca a pasta junto com o banco e as imagens, com reversão. O envio manual ao Google Drive de laudo em andamento leva a conversa, com seções e imagens remapeadas na importação. O `.bkp` individual cifrado a leva quando o perito mantém a caixa marcada (seção 7). A cópia pré-atualização não leva.
 
 **Mudanças visíveis na interface**
 
@@ -86,7 +86,6 @@ Substitui o que os registros anteriores dizem sobre a conversa se perder ao fech
 
 - Restauração do backup completo pela interface.
 - Restauração de uma cópia com conversa pelo Google Drive simulado, de ponta a ponta.
-- Abertura do `.bkp` exportado na versão anterior.
 - Provedor real e comparação de desempenho com a referência da etapa 0.
 
 **Limites conhecidos**
@@ -294,7 +293,7 @@ As mesmas regras valem para **documento único** e **por seções**, com o **pai
 
 | Tema | Decisão |
 | --- | --- |
-| Histórico da conversa | Arquivo local por laudo, incluído somente nos backups cifrados: completo e Google Drive. Sem tabela e sem migration. O `.bkp` individual só passará a levá-la depois de cifrado (seção 7). |
+| Histórico da conversa | Arquivo local por laudo, incluído somente nos backups cifrados: completo, `.bkp` individual e Google Drive. Sem tabela e sem migration. |
 | Incluir figuras nas perguntas | Começa ligado quando todas as figuras do contexto cabem em uma requisição, situação esperada no Gemini. Em modelos com limite menor, começa desligado, com sugestão. |
 | Ações existentes | A aba **Escrever** sai. Ortografia, Técnico-pericial, Clareza, Resumir e Expandir viram atalhos de **Reescrever seleção**. |
 | Descrição de figura | Disponível em Ilustrações e no Assistente, com o mesmo serviço e as mesmas ações. |
@@ -496,7 +495,7 @@ Gravar em `userData/conversas-ia/<laudoId>.json`, com versão de formato e valid
 | Meio | Tratamento |
 | --- | --- |
 | Completo, `.lawdo-backup` (cifrado) | Incluir as conversas dos laudos em andamento. Acrescentar a pasta à troca, ao marcador e à reversão da restauração. |
-| Laudo individual, `.bkp` (**não cifrado**) | **Não inclui por enquanto.** A mensagem de exportação concluída informa que a conversa não acompanha o arquivo. Passará a incluir quando for cifrado (seção 7). |
+| Laudo individual, `.bkp` (**cifrado**) | Incluir em laudo em andamento, pela caixa **Incluir a conversa do Assistente IA**, marcada por padrão. Na importação, remapear identidades de seções e imagens (seção 7). |
 | Google Drive (**cifrado** antes do envio) | Incluir no envio manual de laudo em andamento. O envio automático ocorre após a conclusão, sem conversa. Na importação, remapear identidades de seções e imagens. |
 | Pré-atualização (**não cifrado**) | Não inclui. A atualização não altera a pasta de conversas. |
 | Configuração | Não inclui, pois não transporta laudos. |
@@ -504,8 +503,8 @@ Gravar em `userData/conversas-ia/<laudoId>.json`, com versão de formato e valid
 **Compatibilidade**
 
 - Backups completos existentes continuam restauráveis. Seus laudos voltam com conversas vazias.
-- O Google Drive reutiliza `exportarBkpLaudo`, que também gera o `.bkp`. A conversa entra por opção explícita, usada só pelo Drive, como já ocorre com `incluirApresentacao`. O padrão é não incluir.
-- Versões anteriores do laWdo recusam uma cópia do Drive que contenha a conversa, porque `main/services/laudo-bkp.service.ts` 134 exige a lista exata de arquivos. Informar isso no envio. O `.bkp` e as cópias sem conversa continuam compatíveis.
+- O Google Drive usa `exportarPacoteLaudo`, que gera o pacote interno sem cifragem própria. A conversa e a apresentação (`incluirApresentacao`) entram por opção explícita; o padrão é não incluir.
+- Versões anteriores do laWdo recusam uma cópia do Drive que contenha a conversa, porque `main/services/laudo-bkp.service.ts` exige a lista exata de arquivos. Informar isso no envio. As cópias sem conversa continuam compatíveis.
 - Importar um pacote sem conversa sobre um laudo existente descarta a conversa local, cujas referências deixam de valer. A prévia informa isso antes da confirmação.
 - Restaurar o backup completo substitui as conversas locais, como já ocorre com banco e imagens.
 
@@ -655,28 +654,15 @@ Seguir o [fluxo de desenvolvimento](../17%20processo%20desenvolvimento/fluxo_des
 - Não recomendar o envio de material pericial real enquanto o pré-requisito da seção 2.2 não estiver confirmado.
 - Se o componente visual falhar, manter o equivalente local. Se um modelo não puder receber o conteúdo, preservar a pergunta e oferecer alternativas seguras.
 
-## 7. A planejar: cifragem do `.bkp` individual
+## 7. Cifragem do `.bkp` individual
 
-Trabalho **futuro**, fora das etapas 0 a 6, com plano próprio antes da implementação. O `.bkp` hoje deixa laudo, dados da REP e figuras legíveis para quem tiver o arquivo.
+Implementada, fora das etapas 0 a 6, pelo plano em [bkp_cifrado.md](bkp_cifrado.md). Prevalece sobre o que a etapa 5 prevê para o `.bkp`.
 
-**Objetivo.** Cifrar o backup individual com o mesmo formato e os mesmos módulos das demais formas de backup, sem criar outra implementação de cifragem.
-
-**Ponto de partida**
-
-| Forma | Contêiner atual | Cifragem | Módulo |
+| Forma | Contêiner | Cifragem | Módulo |
 | --- | --- | --- | --- |
-| Completo e configuração | `LAWDO-BKP-1` | AES-256-GCM, chave derivada da senha | `backup-arquivo.service.ts` |
-| Laudo individual | `LAWDO-LAUDO-1` | Nenhuma | `laudo-bkp-arquivo.service.ts` |
-| Google Drive | `LAWDO-DRIVE-1`, com o pacote individual dentro | AES-256-GCM, chave guardada na área privada do Drive | `google-drive-pacote.service.ts` |
+| Completo e configuração | `LAWDO-BKP-1` | AES-256-GCM, chave derivada da senha de acesso | `backup-arquivo.service.ts` |
+| Laudo individual | `LAWDO-BKP-1`, modalidade `laudo` | AES-256-GCM, chave derivada da senha do arquivo | `backup-arquivo.service.ts` |
+| Google Drive | `LAWDO-DRIVE-1`, com o pacote `LAWDO-LAUDO-1` dentro | AES-256-GCM, chave guardada na área privada do Drive | `google-drive-pacote.service.ts` |
 
-**Direção.** Usar `criarArquivoBackup` e `extrairArquivoBackup`, acrescentando a modalidade `laudo` ao manifesto. O conteúdo do laudo e a importação continuam em `laudo-bkp.service.ts`.
-
-**A decidir nesse plano**
-
-- **Senha.** O backup completo exige a senha de acesso ao laWdo. O individual pode ser entregue a outra pessoa, e reutilizar essa senha obrigaria o perito a revelá-la. Avaliar uma senha própria do arquivo e deixar claro que, sem ela, não há recuperação.
-- **Arquivos existentes.** Manter a leitura dos `.bkp` atuais e definir se ainda será possível exportar sem cifragem.
-- **Versões anteriores.** Elas não abrirão o novo formato. Definir o aviso.
-- **Versão do banco.** O manifesto compartilhado registra o schema. No laudo individual, ele não pode impedir a importação entre versões diferentes, que hoje é permitida.
-- **Google Drive.** Definir se ele adota o mesmo contêiner, evitando cifrar duas vezes, sem perder o acesso às cópias já enviadas.
-
-**Depois da cifragem.** Incluir a conversa no `.bkp` de laudo em andamento, com a mesma opção já usada pelo Google Drive, e atualizar a tabela da seção 3.4.
+- O `.bkp` sem cifragem não é aceito na importação; é preciso exportar o laudo de novo na origem.
+- Versões anteriores do laWdo não abrem o `.bkp` cifrado.

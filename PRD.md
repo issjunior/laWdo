@@ -79,7 +79,7 @@ O **laWdo** é uma aplicação desktop nativa em **Electron** para Peritos Crimi
 - **Configuração de PDF:** Personalização de cabeçalho institucional (texto, imagem, alinhamento) e margens da página via páginas dedicadas (CabecalhoPage, MargensPage).
 - **Log de Auditoria:** Registro de login, exclusões, backup/restauração e transições de status de REPs e Laudos com snapshot antes/depois na tabela `logs_auditoria`. Logs de sistema em JSON estruturado com filtro por módulo e viewer com abas Sistema/Auditoria.
 - **Backup/Restauração:** Arquivo `.lawdo-backup` cifrado por senha, nas modalidades Completo (banco e imagens utilizadas) e Configuração (estruturas de trabalho, preferências e perfil), com prévia e restauração autenticadas. Login, e-mail e senha local não são transportados; chaves de IA e credenciais GDL viajam cifradas no arquivo.
-- **Transporte de Laudo:** Exportação e importação individual de um laudo com sua REP, estrutura incorporada e imagens necessárias, com prévia e confirmação.
+- **Transporte de Laudo:** Exportação e importação individual de um laudo em arquivo `.bkp` cifrado por senha própria, com sua REP, estrutura incorporada, imagens necessárias e, em laudo em andamento, a conversa do Assistente IA quando incluída, com prévia e confirmação.
 - **Cópias no Google Drive:** Cópias cifradas de laudos em conta institucional, com envio manual ou automático na conclusão, uma cópia por REP entre computadores, prévia, restauração e acesso à pasta no Drive.
 
 ### FR9: Wizard de Peças e Laudo Assistido

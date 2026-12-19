@@ -1834,10 +1834,10 @@ contextBridge.exposeInMainWorld('ipcAPI', {
 
   laudo: {
     obterBlocoCondicionalOriginal: (laudoId: string, origem: string) => invocarComDiagnostico('laudo:obterBlocoCondicionalOriginal', laudoId, origem),
-    exportarBkp: laudoId => invocarComDiagnostico('laudo:exportarBkp', laudoId),
+    exportarBkp: (laudoId, senha, incluirConversa) => invocarComDiagnostico('laudo:exportarBkp', laudoId, senha, incluirConversa),
     selecionarBkp: () => invocarComDiagnostico('laudo:selecionarBkp'),
-    analisarBkp: selecaoId => invocarComDiagnostico('laudo:analisarBkp', selecaoId),
-    importarBkp: (operacaoId, confirmar) => invocarComDiagnostico('laudo:importarBkp', operacaoId, confirmar),
+    analisarBkp: (selecaoId, senha) => invocarComDiagnostico('laudo:analisarBkp', selecaoId, senha),
+    importarBkp: (operacaoId, senha, confirmar) => invocarComDiagnostico('laudo:importarBkp', operacaoId, senha, confirmar),
     cancelarBkp: id => invocarComDiagnostico('laudo:cancelarBkp', id),
     contextoWizard: (laudoId: string) => invocarComDiagnostico('laudo:contextoWizard', laudoId),
     calcularPecasWizard: (laudoId: string, respostas: RespostasIncorporadas, wizardId?: string) => invocarComDiagnostico('laudo:calcularPecasWizard', laudoId, respostas, wizardId),
