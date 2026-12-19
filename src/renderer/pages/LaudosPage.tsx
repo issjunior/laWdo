@@ -68,6 +68,7 @@ import { aplicarAjustePar, atualizarNumeroFigura, centralizarFigurasSozinhasHtml
 import { ajusteVisualParFigurasValido, alturaParFigurasValida, type AjusteVisualParFiguras } from '@shared/figura/enquadramento';
 import { ehImagemLaudoPainel as isImagemLaudo } from '@shared/figura/painel';
 import type { ResultadoAtualizacaoFiguras, ResultadoExclusaoArquivoImagem, ResultadoInsercaoFiguras, ResultadoOperacaoPainelFiguras } from '@shared/types/imagem-laudo.types';
+import type { ResultadoFiguraIa } from '@shared/types/ia-figuras.types';
 import type { LaudoConteudo, LaudoResumoLista } from '@shared/types/laudo.types';
 import {
   Dialog,
@@ -332,7 +333,7 @@ export const LaudosPage: React.FC = () => {
   } = useGerenciadorAlteracoesLaudo(() => ({ montagem: versaoMontagemEditor, modo: editorMode }));
   const sessaoEditor = obterSessao();
   const editoresFigurasAlteradosRef = useRef(new Set<string>());
-  const { extrairFigurasDoEditor, obterAlvoFigura, obterImagensProtegidas, obterFigurasDevolvidas, consumirFigurasDevolvidas, inserirFiguraNaSelecao, inserirFigurasDocumentoUnico, inserirFigurasEmEditor, substituirFigura, atualizarLegendaFigura, ajustarParFigura: ajustarParNoControle, removerFiguraDocumentoUnico, removerFiguraSecao, iniciarProcessamentoImagem, haOperacoesPendentes, executarOperacaoFigura } = useControleFigurasLaudo({ editorMode, singleEditorHtml, secoes, secoesAtuaisRef, sessaoEditor, obterSessao, sessaoAtual, obterEditor: obterEditorTinyMce, editoresFigurasAlteradosRef });
+  const { extrairFigurasDoEditor, obterAlvoFigura, obterImagensProtegidas, obterFigurasDevolvidas, consumirFigurasDevolvidas, inserirFiguraNaSelecao, inserirFigurasDocumentoUnico, inserirFigurasEmEditor, substituirFigura, atualizarLegendaFigura, conferirLegendaFigura, ajustarParFigura: ajustarParNoControle, removerFiguraDocumentoUnico, removerFiguraSecao, iniciarProcessamentoImagem, haOperacoesPendentes, executarOperacaoFigura } = useControleFigurasLaudo({ editorMode, singleEditorHtml, secoes, secoesAtuaisRef, sessaoEditor, obterSessao, sessaoAtual, obterEditor: obterEditorTinyMce, editoresFigurasAlteradosRef });
   const registrarEventoPagina = useCallback((evento: 'visualizacao_aplicada' | 'tabelas_corrigidas' | 'editor_pronto', dados: { ocultosAtual?: number; previasAtual?: number; atualTamanho?: number } = {}) => {
     registrarDiagnosticoEditorLaudo({ evento, sessao: obterSessao(), montagem: versaoMontagemEditor, modo: editorMode, origem: 'automatica', ...dados });
   }, [editorMode, obterSessao, versaoMontagemEditor]);
@@ -719,7 +720,7 @@ export const LaudosPage: React.FC = () => {
   });
 
   // Estáveis entre renderizações: entram nas dependências dos efeitos sem reinscrevê-los.
-  const { fechar: fecharAssistente, removerFiguraIndicada, gerarLegendaImagem } = assistente;
+  const { fechar: fecharAssistente, removerFiguraIndicada, gerarLegendaImagem, cancelarOperacaoEmAndamento } = assistente;
 
   const painelLateralAtivo: PainelLateralAtivo = assistente.aberto
     ? 'ia'
@@ -1294,7 +1295,9 @@ export const LaudosPage: React.FC = () => {
     onConfirmarAlturaPar: (indice: number, alturaPercentual: number, ocorrenciaId?: string) => Promise<boolean> | boolean;
     onCancelarAlturaPar: (indice: number, ocorrenciaId?: string) => void;
     onDefinirAjusteVisualPar: (indice: number, ajusteVisual: AjusteVisualParFiguras, ocorrenciaId?: string) => Promise<boolean> | boolean;
-    onGerarLegenda: (imageId: string) => Promise<string | null>;
+    onGerarLegenda: (imageId: string, modelo?: string) => Promise<ResultadoFiguraIa>;
+    onAplicarLegenda: (imageId: string, esperada: string, nova: string, ocorrenciaId?: string) => Promise<boolean>;
+    onDescreverFigura: (imageId: string, ocorrenciaId?: string) => void;
     syncCurrentState: (resultadoAtualizacao?: ResultadoAtualizacaoFiguras, resultadoOperacao?: ResultadoOperacaoPainelFiguras) => void;
   }>({
     onInsertImage: () => false,
@@ -1312,7 +1315,9 @@ export const LaudosPage: React.FC = () => {
     onConfirmarAlturaPar: () => false,
     onCancelarAlturaPar: () => {},
     onDefinirAjusteVisualPar: () => false,
-    onGerarLegenda: async () => null,
+    onGerarLegenda: async () => ({ tipo: 'erro', mensagem: 'A geração de legenda não está disponível.' }),
+    onAplicarLegenda: async () => false,
+    onDescreverFigura: () => {},
     syncCurrentState: () => {},
   });
 
@@ -1737,7 +1742,15 @@ export const LaudosPage: React.FC = () => {
     },
     onSyncToggle: (enabled) => { setSyncEnabled(enabled); },
     onScrollToFigure: (imageId, ocorrenciaId) => { handleScrollToFigure(imageId, ocorrenciaId); },
-    onGerarLegenda: (imageId) => gerarLegendaImagem(imageId),
+    onGerarLegenda: (imageId, modelo) => gerarLegendaImagem(imageId, modelo),
+    // Comparação e escrita na mesma operação da fila: nada se intromete entre as duas.
+    onAplicarLegenda: async (imageId, esperada, nova, ocorrenciaId) => {
+      const alvo = conferirLegendaFigura(imageId, esperada, ocorrenciaId);
+      if (!alvo) return false;
+      await operacoesFigurasRef.current.onUpdateLegenda(imageId, nova, alvo.ocorrenciaId);
+      return true;
+    },
+    onDescreverFigura: (imageId, ocorrenciaId) => { assistente.descreverFiguraDoLaudo(imageId, ocorrenciaId); },
     onReplaceImage: async (imageId, imagem, indice) => {
       if (!editando?.id) return false;
       const sessaoInicial = obterSessao();
@@ -1840,6 +1853,13 @@ export const LaudosPage: React.FC = () => {
       await operacoesFigurasRef.current.onUpdateLegenda(...args);
     });
   };
+  callbacksFiguras.onAplicarLegenda = (...args) => {
+    const sessao = obterSessao();
+    return executarOperacaoFigura(async () => {
+      if (!sessaoAtual(sessao)) throw new Error('A sessão do laudo foi encerrada.');
+      return await operacoesFigurasRef.current.onAplicarLegenda(...args);
+    });
+  };
   callbacksFiguras.onRefreshHtml = (...args) => {
     const sessao = obterSessao();
     return executarOperacaoFigura(async () => {
@@ -1914,7 +1934,18 @@ export const LaudosPage: React.FC = () => {
               await cbs.onEditImage(parametros[0], parametros[1], parametros[2], parametros[3]);
               return true;
             }
-            if (operacao === 'generateCaption' && isString(parametros[0])) return await cbs.onGerarLegenda(parametros[0]);
+            if (operacao === 'generateCaption' && isString(parametros[0])) return await cbs.onGerarLegenda(parametros[0], isString(parametros[1]) ? parametros[1] : undefined);
+            if (operacao === 'applyCaption' && isString(parametros[0]) && isString(parametros[1]) && isString(parametros[2])) {
+              return await cbs.onAplicarLegenda(parametros[0], parametros[1], parametros[2], isString(parametros[3]) ? parametros[3] : undefined);
+            }
+            if (operacao === 'describeFigure' && isString(parametros[0])) {
+              cbs.onDescreverFigura(parametros[0], isString(parametros[1]) ? parametros[1] : undefined);
+              return true;
+            }
+            if (operacao === 'cancelAi') {
+              await cancelarOperacaoEmAndamento();
+              return true;
+            }
             if (operacao === 'refreshHtml' && typeof parametros[0] === 'boolean') return await cbs.onRefreshHtml(parametros[0]);
             if (operacao === 'commitPairHeight' && typeof parametros[0] === 'number' && Number.isInteger(parametros[0]) && alturaParFigurasValida(parametros[1])) {
               return await cbs.onConfirmarAlturaPar(parametros[0], parametros[1], isString(parametros[2]) ? parametros[2] : undefined);
@@ -2013,7 +2044,7 @@ export const LaudosPage: React.FC = () => {
           break;
       }
     });
-  }, [fecharAssistente, panelPoppedOut, sessaoAtual]);
+  }, [cancelarOperacaoEmAndamento, fecharAssistente, panelPoppedOut, sessaoAtual]);
 
   useEffect(() => {
     if (!panelPoppedOut) return;
@@ -3386,7 +3417,12 @@ export const LaudosPage: React.FC = () => {
         onFechar={() => setIlustracoesPanelOpen(false)}
         onReplaceImage={panelCallbacksRef.current.onReplaceImage}
         onEditImage={panelCallbacksRef.current.onEditImage}
-        onGerarLegenda={gerarLegendaImagem}
+        legendaIa={{
+          gerar: panelCallbacksRef.current.onGerarLegenda,
+          aplicar: panelCallbacksRef.current.onAplicarLegenda,
+          cancelar: cancelarOperacaoEmAndamento,
+        }}
+        onDescreverFigura={panelCallbacksRef.current.onDescreverFigura}
         legendaIaBloqueada={legendaIaBloqueada}
         figuraSubstituicaoSolicitada={figuraSubstituicaoSolicitada}
         ocorrenciaSubstituicaoSolicitada={ocorrenciaSubstituicaoSolicitada}

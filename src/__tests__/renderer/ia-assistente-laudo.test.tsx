@@ -50,6 +50,8 @@ afterEach(() => {
 })
 
 function editorFalso() {
+  const container = document.createElement('div')
+  container.innerHTML = '<iframe data-diagnostico-pronto="true"></iframe>'
   const body = document.createElement('body')
   body.innerHTML = '<p>Primeiro</p><p>Segundo</p>'
   const paragrafos = body.querySelectorAll('p')
@@ -60,7 +62,7 @@ function editorFalso() {
     on: (nome: string, acao: (evento?: unknown) => void) => { eventos.set(nome, acao) },
     getBody: () => body,
     getContent: () => body.innerHTML,
-    getContainer: () => null,
+    getContainer: () => container,
     setContent: (html: string) => { body.innerHTML = html },
     insertContent: (html: string) => { no.insertAdjacentHTML('beforeend', html) },
     selection: {
@@ -185,5 +187,113 @@ describe('controlador do assistente no laudo', () => {
 
     expect(assistente.painel().messages).toHaveLength(0)
     expect(assistente.painel().loading).toBe(false)
+  })
+})
+
+describe('figuras no assistente', () => {
+  const descreverImagem = vi.fn()
+  const FIGURA = '<figure class="laudo-figure" data-image-id="foto" data-figure-id="f1"><img><figcaption>Figura 01</figcaption></figure>'
+
+  const respostaFigura = (pedido: { operationId: string }, extras: Record<string, unknown> = {}) => ({
+    success: true,
+    data: { operationId: pedido.operationId, descricao: 'Objeto escuro.', miniaturaDataUri: 'data:,', limitePalavras: 100, excedeuLimite: false, ...extras },
+  })
+
+  beforeEach(() => {
+    descreverImagem.mockReset()
+    descreverImagem.mockImplementation(async (pedido: { operationId: string }) => respostaFigura(pedido))
+    Object.assign(window.ipcAPI.ia, {
+      descreverImagem,
+      obterContexto: vi.fn(async () => ({ success: true, data: { provedor: 'groq', modelo: 'openai/gpt-oss-120b' } })),
+    })
+  })
+
+  const comFigura = () => {
+    const assistente = montar()
+    assistente.falso.editor.getBody().insertAdjacentHTML('beforeend', FIGURA)
+    return assistente
+  }
+
+  const descrever = async (assistente: ReturnType<typeof montar>) => {
+    act(() => assistente.result.current.descreverFiguraDoLaudo('foto', 'f1'))
+    await waitFor(() => expect(assistente.painel().messages).toHaveLength(2))
+    return assistente.painel().messages[1]
+  }
+
+  it('descreve a figura pedida em Ilustrações e insere o texto editado abaixo dela', async () => {
+    const assistente = comFigura()
+    const proposta = await descrever(assistente)
+
+    expect(proposta).toMatchObject({ acao: 'descrever_imagem', content: 'Objeto escuro.' })
+    expect(assistente.painel().messages[0].content).toBe('Descrever Figura 1')
+    expect(assistente.registrarAlteracao).not.toHaveBeenCalled()
+
+    act(() => assistente.painel().onInserirDescricao(proposta.id, 'abaixo', 'Texto revisado.'))
+
+    await waitFor(() => expect(assistente.registrarAlteracao).toHaveBeenCalledTimes(1))
+    expect(assistente.falso.editor.getBody().querySelector('figure + p')?.textContent).toBe('Texto revisado.')
+
+    // Uma descrição entra uma vez só, por qualquer dos dois destinos, até o perito liberar.
+    const mensagem = () => assistente.painel().messages.find((item: { id: string }) => item.id === proposta.id)
+    expect(mensagem()?.descricaoInserida).toBe('abaixo')
+    await act(async () => assistente.painel().onInserirDescricao(proposta.id, 'abaixo', 'Texto revisado.'))
+    await act(async () => assistente.painel().onInserirDescricao(proposta.id, 'cursor', 'Texto revisado.'))
+    expect(assistente.registrarAlteracao).toHaveBeenCalledTimes(1)
+
+    act(() => assistente.painel().onLiberarDescricao(proposta.id))
+    expect(mensagem()?.descricaoInserida).toBeUndefined()
+    await act(async () => assistente.painel().onInserirDescricao(proposta.id, 'abaixo', 'Texto revisado.'))
+    expect(assistente.registrarAlteracao).toHaveBeenCalledTimes(2)
+  })
+
+  it('não insere no cursor quando ele está dentro de uma figura', async () => {
+    const assistente = comFigura()
+    const proposta = await descrever(assistente)
+    act(() => assistente.falso.focar())
+    assistente.falso.posicionar(assistente.falso.editor.getBody().querySelector('img')!)
+
+    act(() => assistente.painel().onInserirDescricao(proposta.id, 'cursor', 'Texto.'))
+
+    await waitFor(() => expect(assistente.painel().error).toContain('fora de figuras'))
+    expect(assistente.registrarAlteracao).not.toHaveBeenCalled()
+    // A recusa não consome a inserção: o outro destino continua disponível.
+    await act(async () => assistente.painel().onInserirDescricao(proposta.id, 'abaixo', 'Texto.'))
+    expect(assistente.registrarAlteracao).toHaveBeenCalledTimes(1)
+  })
+
+  it('responde ocupado durante uma consulta, sem interrompê-la, e permite cancelá-la', async () => {
+    consultar.mockImplementation(() => new Promise(() => undefined))
+    const assistente = comFigura()
+    perguntar(assistente)
+    await waitFor(() => expect(consultar).toHaveBeenCalled())
+
+    await expect(assistente.result.current.gerarLegendaImagem('foto')).resolves.toEqual({ tipo: 'ocupada' })
+    act(() => assistente.result.current.descreverFiguraDoLaudo('foto', 'f1'))
+
+    expect(descreverImagem).not.toHaveBeenCalled()
+    expect(assistente.painel().loading).toBe(true)
+    expect(assistente.painel().error).toContain('operação de IA em andamento')
+    await act(() => assistente.result.current.cancelarOperacaoEmAndamento())
+    expect(window.ipcAPI.ia.cancelar).toHaveBeenCalledWith(consultar.mock.calls[0][0].operationId)
+  })
+
+  it('devolve o excesso e oferece modelo com visão do mesmo provedor', async () => {
+    const assistente = comFigura()
+    await waitFor(() => expect(assistente.painel().opcoesModelo.length).toBeGreaterThan(0))
+
+    descreverImagem.mockImplementationOnce(async pedido => respostaFigura(pedido, { excedeuLimite: true, limitePalavras: 1 }))
+    await expect(assistente.result.current.gerarLegendaImagem('foto'))
+      .resolves.toEqual({ tipo: 'excesso', texto: 'Objeto escuro.', limite: 1 })
+
+    descreverImagem.mockResolvedValueOnce({ success: false, error: 'MODELO_INCOMPATIVEL' })
+    await expect(assistente.result.current.gerarLegendaImagem('foto'))
+      .resolves.toMatchObject({ tipo: 'modelo_incompativel', modelo: { id: 'qwen/qwen3.8-27b' } })
+    expect(descreverImagem).toHaveBeenLastCalledWith(expect.objectContaining({ modo: 'legenda', modelo: 'openai/gpt-oss-120b' }))
+
+    // O modelo aceito vale para os próximos pedidos de figura, sem trocar o das respostas de texto.
+    await assistente.result.current.gerarLegendaImagem('foto', 'qwen/qwen3.8-27b')
+    await assistente.result.current.gerarLegendaImagem('foto')
+    expect(descreverImagem).toHaveBeenLastCalledWith(expect.objectContaining({ modelo: 'qwen/qwen3.8-27b' }))
+    expect(assistente.painel().modeloSelecionado).toBe('openai/gpt-oss-120b')
   })
 })

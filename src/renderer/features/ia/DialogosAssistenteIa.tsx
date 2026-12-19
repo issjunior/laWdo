@@ -46,7 +46,7 @@ export function DialogosAssistenteIa({ dialogos, onAbrirConfiguracoes }: Dialogo
                 : fallbackModelo?.codigo === 'MODELO_INCOMPATIVEL'
                   ? 'O modelo selecionado não é compatível com esta solicitação.'
                   : 'A configuração do modelo ou da chave precisa de atenção antes de continuar.'}
-              {' '}A pergunta e o escopo foram preservados.
+              {' '}{fallbackModelo?.figura ? 'A figura indicada foi preservada.' : 'A pergunta e o escopo foram preservados.'}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter className="gap-2 sm:flex-wrap">

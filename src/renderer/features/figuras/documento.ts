@@ -7,6 +7,7 @@ import {
   alturaEnquadramentoLegado,
   alturaParFigurasValida,
   ALTURA_PADRAO_PAR_FIGURAS,
+  ATRIBUTO_LAYOUT_PARES_FIGURAS,
   enquadramentoParFigurasValido,
   normalizarAlturaParFiguras,
   normalizarAjusteVisualParFiguras,
@@ -54,7 +55,7 @@ const ATRIBUTO_ENQUADRAMENTO = 'data-enquadramento-figura';
 const ATRIBUTO_LAYOUT_LINHA = 'data-layout-figuras';
 const ATRIBUTO_ALTURA_PAR = 'data-altura-par-figuras';
 const ATRIBUTO_AJUSTE_VISUAL_PAR = 'data-ajuste-visual-par';
-const ATRIBUTO_LAYOUT_TABELA = 'data-layout-pares-figuras';
+const ATRIBUTO_LAYOUT_TABELA = ATRIBUTO_LAYOUT_PARES_FIGURAS;
 const ATRIBUTO_TABELA_SEM_BORDA = 'data-tabela-sem-borda';
 const ATRIBUTO_QUADRO_IMAGEM = 'data-quadro-figura';
 const ATRIBUTO_CONTÊINER_QUADRO = 'data-conteiner-quadro-figura';

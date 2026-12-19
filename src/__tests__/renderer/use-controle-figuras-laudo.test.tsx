@@ -53,6 +53,28 @@ describe('useControleFigurasLaudo', () => {
     expect(result.current.haOperacoesPendentes()).toBe(false);
   });
 
+  it('confere a legenda da ocorrência pedida, com a seção recolhida, antes de aplicar ou desfazer', () => {
+    const figura = (ocorrencia: string, legenda: string, imagem = 'foto') => (
+      `<figure class="laudo-figure" data-image-id="${imagem}" data-figure-id="${ocorrencia}"><img src="data:,a"><figcaption>${legenda}</figcaption></figure>`
+    );
+    const secoes = [{ conteudo: figura('a', 'Figura 01: Frente') + figura('b', 'Figura 02: Verso') + figura('c', 'Figura 03', 'outra') }];
+    const opcoes = { ...criarOpcoes(1, () => 1), editorMode: 'multi' as const, secoes, secoesAtuaisRef: { current: secoes } };
+    const { result } = renderHook(() => useControleFigurasLaudo(opcoes));
+    const conferir = result.current.conferirLegendaFigura;
+
+    expect(conferir('foto', 'Verso', 'b')).toEqual({ ocorrenciaId: 'b' });
+    expect(conferir('foto', '\u00a0Verso ', 'b')).toEqual({ ocorrenciaId: 'b' });
+    expect(conferir('foto', 'Frente', 'b')).toBeNull();
+    expect(conferir('nova', 'Verso', 'b')).toBeNull();
+    expect(conferir('foto', 'Frente', 'sumiu')).toBeNull();
+    // Legenda vazia é um estado válido para voltar no Desfazer.
+    expect(conferir('outra', '', 'c')).toEqual({ ocorrenciaId: 'c' });
+    // Sem ocorrência informada, a foto repetida é ambígua.
+    expect(conferir('foto', 'Frente')).toBeNull();
+
+    expect(result.current.atualizarLegendaFigura('foto', 'Nova', 'b')?.html).toContain('Figura 02: Nova');
+  });
+
   it('isola pendências de uma sessão encerrada da sessão seguinte', async () => {
     const pendente = criarPromessaControlada<void>();
     let sessaoAtual = 1;

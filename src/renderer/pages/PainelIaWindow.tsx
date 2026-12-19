@@ -88,6 +88,12 @@ export default function PainelIaWindow() {
         onDescreverImagens={() =>
           window.ipcAPI.ia.painelEnviarComando({ tipo: 'descrever_imagem' })
         }
+        onInserirDescricao={(mensagemId, destino, texto) =>
+          window.ipcAPI.ia.painelEnviarComando({ tipo: 'inserir_descricao', mensagemId, destino, texto })
+        }
+        onLiberarDescricao={(mensagemId) =>
+          window.ipcAPI.ia.painelEnviarComando({ tipo: 'liberar_descricao', mensagemId })
+        }
         onSendMessage={(mensagem, modo, tamanho) =>
           window.ipcAPI.ia.painelEnviarComando({
             tipo: 'enviar_pedido_livre',

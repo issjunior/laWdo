@@ -1,11 +1,17 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { toast } from 'sonner';
 import { useSearchParams } from 'react-router';
 import { IlustracoesPanel, type ImagemLaudo } from '@/components/laudo/IlustracoesPanel';
+import type { AcoesLegendaIa } from '@/components/laudo/useGeracaoLegendaIa';
+import { resultadoFiguraIaValido } from '@shared/types/ia-figuras.types';
 import type { AjusteVisualParFiguras } from '@shared/figura/enquadramento';
 import { ehEstadoPainelFiguras, ehResultadoAtualizacaoFiguras, ehResultadoExclusaoArquivoImagem, ehResultadoInsercaoFiguras } from '@shared/figura/painel';
 import { Button } from '@/components/ui/button';
 import { PanelRightOpen } from 'lucide-react';
 import type { OperacaoPainelFiguras, ResultadoAtualizacaoFiguras, ResultadoOperacaoPainelFiguras } from '@shared/types/imagem-laudo.types';
+
+const PRAZO_OPERACAO_MS = 60_000;
+const PRAZO_GERACAO_MS = 300_000;
 
 const IlustracoesPanelWindow: React.FC = () => {
   const [searchParams] = useSearchParams();
@@ -83,7 +89,8 @@ const IlustracoesPanelWindow: React.FC = () => {
       const temporizador = setTimeout(() => {
         operacoesPendentesRef.current.delete(solicitacaoId);
         rejeitar(new Error('O editor não confirmou a operação. Confira o documento antes de tentar novamente.'));
-      }, 60000);
+      // A IA tem prazo próprio e ainda pode fazer uma correção de tamanho.
+      }, operacao === 'generateCaption' ? PRAZO_GERACAO_MS : PRAZO_OPERACAO_MS);
       operacoesPendentesRef.current.set(solicitacaoId, { resolver, rejeitar, temporizador });
       sendAction('solicitarOperacao', solicitacaoId, laudoId, sessaoId, operacao, ...args);
     })
@@ -158,9 +165,21 @@ const IlustracoesPanelWindow: React.FC = () => {
     await solicitarOperacao('editImage', indice, imagem, imagemOrigemId, imagemAnteriorId);
   }, [solicitarOperacao]);
 
-  const handleGerarLegenda = useCallback(async (imageId: string): Promise<string | null> => {
-    const resultado = await solicitarOperacao('generateCaption', imageId);
-    return typeof resultado === 'string' ? resultado : null;
+  const legendaIa = useMemo<AcoesLegendaIa>(() => ({
+    gerar: async (imageId, modelo) => {
+      const resultado = await solicitarOperacao('generateCaption', imageId, modelo);
+      if (!resultadoFiguraIaValido(resultado)) throw new Error('Resposta inválida do editor.');
+      return resultado;
+    },
+    aplicar: async (imageId, esperada, nova, ocorrenciaId) => (
+      await solicitarOperacao('applyCaption', imageId, esperada, nova, ocorrenciaId) === true
+    ),
+    cancelar: async () => { await solicitarOperacao('cancelAi'); },
+  }), [solicitarOperacao]);
+
+  const handleDescreverFigura = useCallback((imageId: string, ocorrenciaId?: string) => {
+    void solicitarOperacao('describeFigure', imageId, ocorrenciaId)
+      .catch((erro: unknown) => toast.error(erro instanceof Error ? erro.message : 'Não foi possível descrever a figura.'));
   }, [solicitarOperacao]);
 
   const handleReintegrarAoEditor = () => {
@@ -212,7 +231,8 @@ const IlustracoesPanelWindow: React.FC = () => {
             onDefinirAjusteVisualPar={handleDefinirAjusteVisualPar}
             onReplaceImage={handleReplaceImage}
             onEditImage={handleEditImage}
-            onGerarLegenda={handleGerarLegenda}
+            legendaIa={legendaIa}
+            onDescreverFigura={handleDescreverFigura}
             legendaIaBloqueada={legendaIaBloqueada}
             figurasNoEditor={figurasNoEditor}
             figurasDevolvidas={figurasDevolvidas}

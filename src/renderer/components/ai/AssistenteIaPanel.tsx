@@ -17,7 +17,9 @@ import {
 } from '@/components/ui/select';
 import { Bot, ChevronsRight, Send, Loader2, Check, Copy, ExternalLink, PanelRightOpen, Trash2, X, ChevronDown, MapPin } from 'lucide-react';
 import type { AcaoIa, BlocoContextoIa, EstadoConsultaIa, ModoInteracaoIa, ProgressoConsultaIa, ProgressoIa, RetomadaIa } from '@shared/types/ia.types';
+import type { DestinoDescricaoIa } from '@shared/types/ia-figuras.types';
 import { BotaoConfigurarProxy } from '@/components/rede/BotaoConfigurarProxy';
+import { PropostaDescricaoFigura } from './PropostaDescricaoFigura';
 import { MENSAGEM_PROXY_AUTENTICACAO } from '@shared/types/rede.types';
 
 type AcaoPainelIa = AcaoIa | 'descrever_imagem';
@@ -41,6 +43,10 @@ export interface ChatMessage {
   recomendacao?: string;
   perguntaConsulta?: string;
   miniaturaDataUri?: string;
+  /** Ocorrência descrita, para inserir o texto abaixo dela. */
+  figura?: { imagemId: string; ocorrenciaId: string | null };
+  limiteExcedido?: number;
+  descricaoInserida?: DestinoDescricaoIa;
 }
 
 const rotulosAcaoIa: Record<AcaoPainelIa, string> = {
@@ -86,6 +92,8 @@ interface AssistenteIaPanelProps {
   onRetomarOperacao?: () => void;
   retomada?: RetomadaIa | null;
   onDescreverImagens?: () => void;
+  onInserirDescricao?: (mensagemId: string, destino: DestinoDescricaoIa, texto: string) => void;
+  onLiberarDescricao?: (mensagemId: string) => void;
   onReenviarMensagem?: (mensagemId: string) => void;
   /** Figura indicada no editor, como "Figura 3". Não substitui o contexto das perguntas. */
   rotuloFigura?: string | null;
@@ -140,6 +148,8 @@ export const AssistenteIaPanel: React.FC<AssistenteIaPanelProps> = ({
   onRetomarOperacao,
   retomada = null,
   onDescreverImagens,
+  onInserirDescricao,
+  onLiberarDescricao,
   onReenviarMensagem,
   rotuloFigura = null,
   onRemoverFigura,
@@ -378,15 +388,24 @@ export const AssistenteIaPanel: React.FC<AssistenteIaPanelProps> = ({
                 className={`flex flex-col ${msg.role === 'user' ? 'items-end' : 'items-start'}`}
               >
                 <div
-                  className={`max-w-[90%] rounded-xl px-4 py-3 text-sm ${
+                  className={`${msg.role === 'assistant' && msg.acao === 'descrever_imagem' ? 'w-full' : 'max-w-[90%]'} rounded-xl px-4 py-3 text-sm ${
                     msg.role === 'user'
                       ? 'bg-primary text-primary-foreground rounded-br-sm'
                       : 'bg-muted text-foreground rounded-bl-sm'
                   }`}
                 >
-                  {msg.role === 'assistant' && extrairTabelaMarkdownIa(msg.content)
-                    ? <TabelaResposta texto={msg.content} />
-                    : <div className="break-words whitespace-pre-wrap [overflow-wrap:anywhere]">{msg.content}</div>}
+                  {msg.role === 'assistant' && msg.acao === 'descrever_imagem'
+                    ? <PropostaDescricaoFigura
+                        texto={msg.content}
+                        limiteExcedido={msg.limiteExcedido}
+                        onCopiar={handleCopy}
+                        onInserir={onInserirDescricao && ((destino, texto) => onInserirDescricao(msg.id, destino, texto))}
+                        inserida={msg.descricaoInserida}
+                        onLiberar={onLiberarDescricao && (() => onLiberarDescricao(msg.id))}
+                      />
+                    : msg.role === 'assistant' && extrairTabelaMarkdownIa(msg.content)
+                      ? <TabelaResposta texto={msg.content} />
+                      : <div className="break-words whitespace-pre-wrap [overflow-wrap:anywhere]">{msg.content}</div>}
                   {msg.role === 'user' && msg.miniaturaDataUri && (
                     <img
                       src={msg.miniaturaDataUri}
@@ -451,7 +470,7 @@ export const AssistenteIaPanel: React.FC<AssistenteIaPanelProps> = ({
                       Reenviar
                     </Button>
                   )}
-                  {msg.role === 'assistant' && (
+                  {msg.role === 'assistant' && msg.acao !== 'descrever_imagem' && (
                     <>
                       <Button
                         variant="ghost"
@@ -462,7 +481,7 @@ export const AssistenteIaPanel: React.FC<AssistenteIaPanelProps> = ({
                       >
                         <Copy size={10} />
                       </Button>
-                      {msg.acao !== 'descrever_imagem' && msg.permiteAplicacao !== false && (
+                      {msg.permiteAplicacao !== false && (
                         <Button
                           variant="ghost"
                           size="sm"
@@ -589,11 +608,6 @@ export const AssistenteIaPanel: React.FC<AssistenteIaPanelProps> = ({
                 <X className="size-3.5" />
               </Button>
             </div>
-          )}
-          {rotuloFigura && (
-            <p className="mb-2 text-xs text-muted-foreground">
-              A descrição não será inserida automaticamente. Use o botão de copiar e cole o texto onde desejar.
-            </p>
           )}
           <div className="space-y-2">
             <Tabs value={modoInteracao} onValueChange={valor => setModoInteracao(valor as ModoInteracaoIa)}>

@@ -1,3 +1,5 @@
+import type { DestinoDescricaoIa } from './ia-figuras.types.js';
+
 export const ACOES_IA = [
   'ortografia',
   'tecnico_pericial',
@@ -165,6 +167,7 @@ export function deveMascararConteudoIa(configuracao: ConfiguracaoPrivacidadeIa):
 }
 
 export const MENSAGEM_LEGENDA_IA_BLOQUEADA = 'Legenda com IA desativada no Modo protegido. Ative o Conteúdo integral em Modelos de IA.';
+export const MENSAGEM_DESCRICAO_IA_BLOQUEADA = 'Descrição com IA desativada no Modo protegido. Ative o Conteúdo integral em Modelos de IA.';
 
 // Main e renderer precisam da mesma regra: divergir faz a interface liberar o que o main bloqueia.
 export function interpretarPrivacidadeIa(valor: string | null | undefined): ConfiguracaoPrivacidadeIa {
@@ -253,6 +256,8 @@ export interface SolicitacaoDescricaoImagemIa {
   laudoId: string;
   imagemId: string;
   modo?: 'descricao' | 'legenda';
+  /** Substitui o modelo configurado nesta chamada. */
+  modelo?: string;
 }
 
 export interface ContextoIa {
@@ -424,6 +429,8 @@ export interface RespostaDescricaoImagemIa {
   operationId: string;
   descricao: string;
   miniaturaDataUri: string;
+  limitePalavras: number;
+  excedeuLimite: boolean;
 }
 
 export type AcaoPainelIa = AcaoIa | 'descrever_imagem';
@@ -443,6 +450,10 @@ export interface MensagemPainelIa {
   permiteAplicacao?: boolean;
   proposalId?: string;
   miniaturaDataUri?: string;
+  /** Limite de palavras que a descrição não conseguiu respeitar. */
+  limiteExcedido?: number;
+  /** Destino em que a descrição já foi inserida. */
+  descricaoInserida?: DestinoDescricaoIa;
 }
 
 export interface EstadoPainelIa {
@@ -511,6 +522,8 @@ function mensagensPainelIaValidas(valor: unknown): valor is MensagemPainelIa[] {
       && typeof item.content === 'string'
       && typeof item.timestamp === 'number'
       && (item.miniaturaDataUri === undefined || typeof item.miniaturaDataUri === 'string')
+      && (item.limiteExcedido === undefined || Number.isInteger(item.limiteExcedido))
+      && (item.descricaoInserida === undefined || item.descricaoInserida === 'cursor' || item.descricaoInserida === 'abaixo')
       && (item.evidencias === undefined || Array.isArray(item.evidencias))
       && (item.estadoConsulta === undefined || ['respondida', 'insuficiente', 'conflitante'].includes(String(item.estadoConsulta)))
       && (item.modeloConsulta === undefined || typeof item.modeloConsulta === 'string')
@@ -619,6 +632,8 @@ export type ComandoPainelIa =
   | { tipo: 'confirmar_execucao' }
   | { tipo: 'cancelar_confirmacao' }
   | { tipo: 'descrever_imagem' }
+  | { tipo: 'inserir_descricao'; mensagemId: string; destino: DestinoDescricaoIa; texto: string }
+  | { tipo: 'liberar_descricao'; mensagemId: string }
   | { tipo: 'remover_figura' }
   | { tipo: 'solicitar_ressincronizacao' }
   | { tipo: 'selecionar_escopo'; indice: number }
@@ -635,7 +650,12 @@ export function comandoPainelIaValido(valor: unknown): valor is ComandoPainelIa 
       && ['automatico', 'curta', 'media', 'longa'].includes(String(comando.tamanho));
   }
   if (comando.tipo === 'perguntar_documento_completo') return typeof comando.pergunta === 'string' && Boolean(comando.pergunta.trim());
-  if (comando.tipo === 'aplicar_resposta' || comando.tipo === 'reenviar_mensagem') return typeof comando.mensagemId === 'string' && Boolean(comando.mensagemId);
+  if (comando.tipo === 'aplicar_resposta' || comando.tipo === 'reenviar_mensagem' || comando.tipo === 'liberar_descricao') return typeof comando.mensagemId === 'string' && Boolean(comando.mensagemId);
+  if (comando.tipo === 'inserir_descricao') {
+    return typeof comando.mensagemId === 'string' && Boolean(comando.mensagemId)
+      && (comando.destino === 'cursor' || comando.destino === 'abaixo')
+      && typeof comando.texto === 'string' && Boolean(comando.texto.trim()) && comando.texto.length <= 20_000;
+  }
   if (comando.tipo === 'navegar_evidencia') return blocoContextoIaValido(comando.evidencia);
   if (comando.tipo === 'cancelar_operacao'
     || comando.tipo === 'retomar_operacao'

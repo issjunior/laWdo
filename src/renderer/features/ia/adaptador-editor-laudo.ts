@@ -3,6 +3,7 @@
  * visualização (documento único ou por seções) e o único que altera o documento.
  */
 import type { BlocoContextoIa } from '@shared/types/ia.types';
+import { ATRIBUTO_LAYOUT_PARES_FIGURAS } from '@shared/figura/enquadramento';
 import { normalizarTituloSecao } from '@/lib/estrutura-laudo';
 import { destacarEvidencia, localizarAlvoEvidencia } from '@/lib/ia-evidencia-navegacao';
 import { chaveSecao, type SecaoIdentificavel } from '@/lib/identidade-secao';
@@ -12,6 +13,9 @@ export const ESCOPO_DOCUMENTO = 'documento';
 const EDITOR_UNICO = 'laudo-single-editor';
 const SELETOR_SECAO = 'section[data-laudo-secao="true"]';
 const SELETOR_CONTEUDO_SECAO = '[data-laudo-secao-content="true"]';
+const SELETOR_PAR_FIGURAS = `table[${ATRIBUTO_LAYOUT_PARES_FIGURAS}]`;
+// Inserir ali substituiria a imagem, quebraria a legenda ou desfaria o par lado a lado.
+const SELETOR_ESTRUTURA_FIGURA = `.laudo-figure, ${SELETOR_PAR_FIGURAS}`;
 const TENTATIVAS_EDITOR = 100;
 const INTERVALO_EDITOR_MS = 100;
 
@@ -84,6 +88,8 @@ export interface AdaptadorEditorLaudo {
   substituir(alvo: AlvoEdicaoIa, html: string): Promise<boolean>;
   navegar(evidencia: BlocoContextoIa, preparar: (html: string) => string): Promise<boolean>;
   rotuloFigura(imagemId: string, ocorrenciaId: string | null): string | null;
+  /** Insere um bloco logo abaixo da ocorrência ou, se ela fizer par, abaixo do par. */
+  inserirAposFigura(imagemId: string, ocorrenciaId: string | null, html: string): Promise<boolean>;
 }
 
 /** O que muda entre os modos; o restante do contrato é comum. */
@@ -113,6 +119,14 @@ function montarEscopos(secoes: SecaoLaudoIa[], chaves: string[]): EscopoSecaoIa[
     chavePai: secao.parentId || null,
     conteudo: secao.conteudo,
   }));
+}
+
+/** Sem ocorrência conhecida, só serve a imagem que aparece uma única vez. */
+function localizarFigura(raiz: ParentNode, imagemId: string, ocorrenciaId: string | null): HTMLElement | null {
+  const daImagem = Array.from(raiz.querySelectorAll<HTMLElement>('.laudo-figure[data-image-id]'))
+    .filter(figura => figura.getAttribute('data-image-id') === imagemId);
+  if (ocorrenciaId) return daImagem.find(figura => figura.getAttribute('data-figure-id') === ocorrenciaId) ?? null;
+  return daImagem.length === 1 ? daImagem[0] : null;
 }
 
 function criarAdaptador<E extends EditorLaudoIa>(
@@ -180,7 +194,8 @@ function criarAdaptador<E extends EditorLaudoIa>(
 
     capturarPosicao() {
       const ativo = obterEditorAtivo();
-      if (!ativo || deps.obterEditorAtivo() !== ativo.editorId || !estrategia.posicaoValida(ativo.editor)) return null;
+      if (!ativo || deps.obterEditorAtivo() !== ativo.editorId || !estrategia.posicaoValida(ativo.editor)
+        || ativo.editor.selection.getNode().closest(SELETOR_ESTRUTURA_FIGURA)) return null;
       return {
         editorId: ativo.editorId,
         chave: estrategia.escopoDoCursor() ?? ESCOPO_DOCUMENTO,
@@ -252,6 +267,26 @@ function criarAdaptador<E extends EditorLaudoIa>(
       const raiz = editor ? estrategia.raizDeNavegacao(editor, evidencia.secaoId) : null;
       if (!raiz) return false;
       destacarEvidencia(localizarAlvoEvidencia(raiz, evidencia, preparar));
+      return true;
+    },
+
+    async inserirAposFigura(imagemId, ocorrenciaId, html) {
+      const escopo = estrategia.listarEscopos().find(item => localizarFigura(
+        new DOMParser().parseFromString(item.conteudo, 'text/html'), imagemId, ocorrenciaId,
+      ));
+      const editorId = escopo && estrategia.editorIdDaSecao(escopo.chave);
+      if (!escopo || !editorId) return false;
+      const editor = await prepararEditor(editorId, escopo.chave);
+      const figura = editor ? localizarFigura(editor.getBody(), imagemId, ocorrenciaId) : null;
+      if (!editor || !figura) return false;
+      const estrutura = figura.closest<HTMLElement>(SELETOR_PAR_FIGURAS) ?? figura;
+      try {
+        editor.undoManager.transact(() => { estrutura.insertAdjacentHTML('afterend', html); });
+      } catch {
+        return false;
+      }
+      estrategia.sincronizar(editor, escopo.chave);
+      estrategia.revelar(escopo.chave);
       return true;
     },
 

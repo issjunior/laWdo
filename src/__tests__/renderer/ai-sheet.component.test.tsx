@@ -68,7 +68,9 @@ describe('AssistenteIaPanel — descrição de imagem', () => {
     expect(document.querySelector('[data-slot="sheet-overlay"]')).not.toBeInTheDocument()
   })
 
-  it('deve permitir copiar a descrição sem oferecer aplicação automática', () => {
+  it('deve permitir copiar e editar a descrição sem oferecer aplicação automática', () => {
+    const copiarResposta = vi.fn().mockResolvedValue({ success: true })
+    Object.assign(window.ipcAPI.ia, { copiarResposta })
     render(
       <AssistenteIaPanel
         secaoTitulo="Documento completo"
@@ -87,7 +89,10 @@ describe('AssistenteIaPanel — descrição de imagem', () => {
     )
 
     expect(screen.getByText('Observa-se um objeto metálico sobre superfície clara.')).toBeInTheDocument()
-    expect(screen.getByTitle('Copiar resposta')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Editar' }))
+    fireEvent.change(screen.getByRole('textbox', { name: 'Editar descrição' }), { target: { value: 'Texto revisado.' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Copiar' }))
+    expect(copiarResposta).toHaveBeenCalledWith('Texto revisado.')
     expect(screen.getByRole('button', { name: 'Descrever' })).toBeInTheDocument()
     expect(screen.queryByText('Inserir no cursor')).not.toBeInTheDocument()
     expect(screen.queryByText('Revisar substituição')).not.toBeInTheDocument()

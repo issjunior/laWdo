@@ -20,27 +20,13 @@ import type {
 function solicitacaoDescricaoImagemValida(valor: unknown): valor is SolicitacaoDescricaoImagemIa {
   if (!valor || typeof valor !== 'object') return false;
   const registro = valor as Record<string, unknown>;
-  const chaves = Object.keys(registro).sort();
-  const chavesValidas = (
-    chaves.length === 3
-    && chaves[0] === 'imagemId'
-    && chaves[1] === 'laudoId'
-    && chaves[2] === 'operationId'
-  ) || (
-    chaves.length === 4
-    && chaves[0] === 'imagemId'
-    && chaves[1] === 'laudoId'
-    && chaves[2] === 'modo'
-    && chaves[3] === 'operationId'
-  );
-  return chavesValidas
-    && typeof registro.operationId === 'string'
-    && registro.operationId.length > 0
-    && typeof registro.laudoId === 'string'
-    && registro.laudoId.length > 0
-    && typeof registro.imagemId === 'string'
-    && registro.imagemId.length > 0
-    && (registro.modo === undefined || registro.modo === 'descricao' || registro.modo === 'legenda');
+  const identificadores = ['operationId', 'laudoId', 'imagemId'];
+  const permitidas = [...identificadores, 'modo', 'modelo'];
+  return Object.keys(registro).every(chave => permitidas.includes(chave))
+    && identificadores.every(chave => typeof registro[chave] === 'string' && Boolean(registro[chave]))
+    && (registro.modo === undefined || registro.modo === 'descricao' || registro.modo === 'legenda')
+    && (registro.modelo === undefined
+      || (typeof registro.modelo === 'string' && Boolean(registro.modelo.trim()) && registro.modelo.length <= 200));
 }
 
 /**

@@ -62,8 +62,7 @@ function editorFalso(html: string) {
   }
 }
 
-function cenario(modo: ModoAdaptadorEditor) {
-  const estado = secoesBase()
+function cenario(modo: ModoAdaptadorEditor, estado = secoesBase()) {
   const editores = new Map<string, ReturnType<typeof editorFalso>>()
   // No modo por seções, as duas últimas ainda não foram montadas.
   if (modo === 'single') editores.set('laudo-single-editor', editorFalso(montarDocumento(estado)))
@@ -179,6 +178,54 @@ describe.each<ModoAdaptadorEditor>(['single', 'multi'])('contrato do editor no m
     vi.runAllTimers()
     expect(body.innerHTML).toBe(modo === 'single' ? montarDocumento(secoesBase()) : secoesBase()[4].conteudo)
     expect(c.falso(4).historico).toHaveLength(0)
+  })
+
+  it('insere abaixo da ocorrência indicada, mesmo sem a seção montada, e permite desfazer', async () => {
+    const c = cenario(modo)
+
+    expect(await c.adaptador.inserirAposFigura('a', '1', '<p>Descrição</p>')).toBe(true)
+
+    expect(Array.from(c.raiz(4).children, filho => filho.getAttribute('data-figure-id') ?? filho.textContent))
+      .toEqual(['Intro', '1', 'Descrição', '2', 'Fim'])
+    if (modo === 'multi') expect(c.revelar).toHaveBeenCalledWith([4])
+    c.falso(4).desfazer()
+    expect(c.raiz(4).innerHTML).toBe(secoesBase()[4].conteudo)
+  })
+
+  it('insere abaixo do par lado a lado, sem dividir a tabela', async () => {
+    const secoes = secoesBase()
+    secoes[1].conteudo = '<table data-layout-pares-figuras="true"><tbody><tr>'
+      + '<td><figure class="laudo-figure" data-image-id="a" data-figure-id="1"></figure></td>'
+      + '<td><figure class="laudo-figure" data-image-id="b" data-figure-id="2"></figure></td></tr></tbody></table><p>Depois</p>'
+    const c = cenario(modo, secoes)
+
+    expect(await c.adaptador.inserirAposFigura('a', '1', '<p>Descrição</p>')).toBe(true)
+
+    expect(Array.from(c.raiz(1).children, filho => filho.tagName)).toEqual(['TABLE', 'P', 'P'])
+    expect(c.raiz(1).children[1].textContent).toBe('Descrição')
+  })
+
+  it('recusa figura trocada, ausente ou ambígua sem alterar o texto', async () => {
+    const c = cenario(modo)
+
+    expect(await c.adaptador.inserirAposFigura('b', '1', '<p>x</p>')).toBe(false)
+    expect(await c.adaptador.inserirAposFigura('a', '9', '<p>x</p>')).toBe(false)
+    expect(await c.adaptador.inserirAposFigura('a', null, '<p>x</p>')).toBe(false)
+    expect(c.adaptador.listarEscopos()[4].conteudo).toBe(secoesBase()[4].conteudo)
+  })
+
+  it('recusa posição dentro de uma figura, que seria substituída', () => {
+    const c = cenario(modo)
+    c.ativar(c.idEditor(1))
+    const raiz = c.raiz(1)
+    raiz.insertAdjacentHTML('beforeend', '<figure class="laudo-figure"><img><figcaption>Figura 01</figcaption></figure>')
+
+    for (const seletor of ['img', 'figcaption']) {
+      c.falso(1).posicionar(raiz.querySelector(seletor)!)
+      expect(c.adaptador.capturarPosicao()).toBeNull()
+    }
+    c.falso(1).posicionar(raiz.querySelector('p')!)
+    expect(c.adaptador.capturarPosicao()).not.toBeNull()
   })
 
   it('numera cada ocorrência da figura e recusa seção ausente', () => {

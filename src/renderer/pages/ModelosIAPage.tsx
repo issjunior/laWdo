@@ -18,6 +18,7 @@ import {
   CardTitle,
 } from '@/components/ui/card';
 import { BotaoConfigurarProxy } from '@/components/rede/BotaoConfigurarProxy';
+import { InstrucoesFigurasIaCard } from '@/components/ai/InstrucoesFigurasIaCard';
 import { Button } from '@/components/ui/button';
 import { CampoSegredo } from '@/components/ui/campo-segredo';
 import { Textarea } from '@/components/ui/textarea';
@@ -236,7 +237,7 @@ export const ModelosIAPage: React.FC = () => {
     defaultValues: CONFIGURACAO_PROVEDOR_IA_PADRAO,
     mode: 'onBlur',
   });
-  const { estados, motivosErro, recarregarGrupo, perfil, setPerfil, privacidade, setPrivacidade, chavesConfiguradas, chavesProtegidas, atualizarChaveConfigurada } = useConfiguracoesIa(form);
+  const { estados, motivosErro, recarregarGrupo, perfil, setPerfil, privacidade, setPrivacidade, instrucoesFiguras, setInstrucoesFiguras, chavesConfiguradas, chavesProtegidas, atualizarChaveConfigurada } = useConfiguracoesIa(form);
 
   const provedor = form.watch('provedor');
 
@@ -615,6 +616,16 @@ export const ModelosIAPage: React.FC = () => {
               </div>
             </CardContent>
           </Card>
+
+          <InstrucoesFigurasIaCard
+            instrucoes={instrucoesFiguras}
+            onChange={setInstrucoesFiguras}
+            // Valor salvo ilegível pode ser substituído; falha de leitura não.
+            podeSalvar={estados.figuras === 'pronto' || motivosErro.figuras === 'valor_invalido'}
+            estadoLeitura={(
+              <EstadoLeituraConfiguracaoIa estado={estados.figuras} motivoErro={motivosErro.figuras} nome="as instruções de figuras" avisoValorInvalido="As instruções salvas estão em formato inválido e os padrões estão em uso. Revise e salve novamente." tentarNovamente={() => void recarregarGrupo('figuras')} />
+            )}
+          />
 
           {/* ── Card: Configuração do Provedor ── */}
           <Dialog open={configuracaoAberta} onOpenChange={alterarAberturaConfiguracao}>

@@ -12,7 +12,46 @@ Situação em 18/12/2026, na branch `feature/assistente-ia-painel`. A seção 2 
 | --- | --- |
 | 0 | Implementada no commit `ee519902`. **Aceite incompleto.** |
 | 1 | Implementada. Aceite conferido com IA simulada. |
-| 2 a 6 | Não iniciadas. |
+| 2 | Implementada. Aceite conferido com IA simulada. |
+| 3 a 6 | Não iniciadas. |
+
+### Etapa 2
+
+**Implementado**
+
+- Modelos de IA traz o cartão “Legenda e descrição de figuras”, com instrução e limite de palavras por ação e restauração do padrão. A preferência fica em `instrucoes_figuras_ia` e entra no backup de configurações.
+- O processo principal separa as regras fixas da instrução editável e impõe o limite numérico. O excesso é reformulado uma única vez, sem reenviar a imagem. Se persistir, nada é truncado nem aplicado.
+- A legenda é aplicada à ocorrência escolhida somente se o documento não mudou e não houve digitação durante a geração. O **Desfazer** faz a mesma conferência antes de voltar e funciona com a seção recolhida. Quando não aplica, a sugestão fica editável para aplicar, copiar ou gerar de novo.
+- Operação em andamento e modelo sem visão são explicados junto ao botão, com aguardar ou cancelar e com a oferta de um modelo compatível do mesmo provedor. O modelo aceito vale para as figuras da sessão, sem trocar o das respostas de texto.
+- A descrição pode ser copiada, editada, inserida no cursor ou em parágrafo abaixo da figura (depois da tabela, no par lado a lado).
+- Cada descrição entra uma vez: depois de inserida, os dois destinos ficam bloqueados até o perito liberar (por exemplo, após desfazer). O balão ocupa toda a largura do Assistente. O comando `liberar_descricao` atende a janela destacada.
+- A inserção no cursor é recusada dentro de figura ou de par lado a lado, inclusive para respostas de perguntas. Antes, com a imagem selecionada, o texto podia substituí-la.
+
+**Mudanças visíveis na interface**
+
+- Ilustrações ganha o botão **Descrever** ao lado de **Gerar legenda**. Ele abre o Assistente já com a figura indicada e gera a descrição ali; com o painel integrado, o Assistente ocupa o lugar de Ilustrações.
+- A mensagem de descrição traz os botões **Copiar**, **Editar**, **Inserir no cursor** e **Abaixo da figura**. O aviso “a descrição não será inserida automaticamente” saiu.
+- A legenda aplicada gera o aviso “Legenda aplicada à Figura N” com **Desfazer**, por 15 segundos.
+
+**Mudança no contrato das janelas destacadas.** Ilustrações ganha as operações `applyCaption`, `cancelAi` e `describeFigure`, e `generateCaption` devolve um resultado estruturado. O Assistente ganha o comando `inserir_descricao`.
+
+**Verificado**
+
+- `type-check`, `lint` e smoke E2E sem falhas.
+- `npm test`: 2306 testes passaram; 6, de importação GDL em REPs e de ODT, estouraram o tempo limite e passaram isolados. A suíte completa começou antes dos últimos ajustes (modelo lembrado para figuras e comparação de espaços na legenda), cobertos depois pelos testes dos arquivos afetados.
+- `test:regressao-laudo`: as falhas são todas do projeto `node` do Vitest, que executa testes de tela sem DOM; os projetos com DOM passaram. A configuração não foi alterada nesta etapa.
+- No aplicativo, com a IA simulada no processo principal, nos dois modos de editor, com Ilustrações e Assistente integrados e destacados: instruções salvas em Modelos de IA, legenda em uma de duas ocorrências com desfazer, edição manual durante a geração, excesso de palavras, descrição a partir de Ilustrações, inserção abaixo da figura com desfazer, recusa da inserção sobre a imagem, cancelamento de consulta em andamento e abertura sem pendência. O roteiro foi temporário e não está no repositório.
+
+**Não conferido**
+
+- Provedor real: qualidade das respostas e respeito ao limite de palavras.
+- No aplicativo: troca para um modelo com visão, restauração do padrão das instruções, seletor de figuras, **Copiar** e **Inserir no cursor** bem-sucedido da descrição.
+
+**Limites conhecidos**
+
+- O campo de instrução da Reescrita (seção 1.3) fica para a etapa 3, quando passa a ter efeito.
+- O modelo padrão da Groq não analisa imagens: o primeiro pedido de figura de cada sessão pede a troca.
+- A edição feita na proposta de descrição se perde ao destacar ou reencaixar o Assistente.
 
 ### Etapa 1
 

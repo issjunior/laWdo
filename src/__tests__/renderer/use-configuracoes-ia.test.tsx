@@ -27,10 +27,12 @@ describe('useConfiguracoesIa', () => {
   it('aplica padrões apenas para configurações ausentes', async () => {
     const { result } = renderHook(useConfiguracoesTeste);
 
-    await waitFor(() => expect(Object.values(result.current.estados)).toEqual(['pronto', 'pronto', 'pronto', 'pronto']));
+    await waitFor(() => expect(Object.values(result.current.estados)).toEqual(['pronto', 'pronto', 'pronto', 'pronto', 'pronto']));
     expect(result.current.formulario.getValues()).toEqual(CONFIGURACAO_PROVEDOR_IA_PADRAO);
     expect(result.current.privacidade.enviarConteudoIntegral).toBe(true);
-    expect(obter).toHaveBeenCalledTimes(6);
+    expect(result.current.instrucoesFiguras.legenda.maxPalavras).toBe(15);
+    expect(result.current.instrucoesFiguras.descricao.maxPalavras).toBe(100);
+    expect(obter).toHaveBeenCalledTimes(7);
     expect(obterEstadoCredenciais).toHaveBeenCalledTimes(1);
   });
 
