@@ -11,6 +11,8 @@ export interface ModeloIaCatalogo {
   rotulo: string;
   emPrevia?: true;
   suportaVisao: boolean;
+  /** Aceita áudio; é o que habilita o ditado por voz no painel. */
+  suportaAudio: boolean;
   mimesImagem: readonly string[];
   limiteBytesImagem: number;
   limiteImagensPorRequisicao: number;
@@ -49,6 +51,7 @@ export const MODELOS_IA: readonly ModeloIaCatalogo[] = [
     id: 'openai/gpt-oss-120b',
     provedor: 'groq',
     rotulo: 'OpenAI/GPT-OSS/120B',
+    suportaAudio: false,
     janelaContextoCaracteres: 96_000,
     reservaRespostaCaracteres: 16_000,
     aceitaTemperatura: true,
@@ -64,6 +67,7 @@ export const MODELOS_IA: readonly ModeloIaCatalogo[] = [
     limiteBytesImagem: 4 * MEGABYTE,
     limiteImagensPorRequisicao: 3,
     limiteBytesRequisicao: 20 * MEGABYTE,
+    suportaAudio: false,
     janelaContextoCaracteres: 96_000,
     reservaRespostaCaracteres: 16_000,
     aceitaTemperatura: true,
@@ -74,6 +78,7 @@ export const MODELOS_IA: readonly ModeloIaCatalogo[] = [
     id: 'openai/gpt-oss-20b',
     provedor: 'groq',
     rotulo: 'OpenAI/GPT-OSS/20B',
+    suportaAudio: false,
     janelaContextoCaracteres: 96_000,
     reservaRespostaCaracteres: 16_000,
     aceitaTemperatura: true,
@@ -84,6 +89,7 @@ export const MODELOS_IA: readonly ModeloIaCatalogo[] = [
     id: 'gemini-3.5-flash-lite',
     provedor: 'gemini',
     rotulo: 'Google/Gemini 3.5/Flash-Lite',
+    suportaAudio: true,
     janelaContextoCaracteres: 80_000,
     reservaRespostaCaracteres: 20_000,
     aceitaTemperatura: false,
@@ -94,6 +100,7 @@ export const MODELOS_IA: readonly ModeloIaCatalogo[] = [
     id: 'gemini-3.8-flash',
     provedor: 'gemini',
     rotulo: 'Google/Gemini 3.8/Flash',
+    suportaAudio: true,
     janelaContextoCaracteres: 160_000,
     reservaRespostaCaracteres: 20_000,
     aceitaTemperatura: false,
@@ -158,6 +165,7 @@ const CAPACIDADES_MODELO_IA: readonly { rotulo: string; atende: (modelo: ModeloI
   { rotulo: 'equilibrado', atende: modelo => modelo.perfil === 'equilibrado' },
   { rotulo: 'maior precisão', atende: modelo => modelo.perfil === 'maior_precisao' },
   { rotulo: 'imagem', atende: modelo => modelo.suportaVisao },
+  { rotulo: 'áudio', atende: modelo => modelo.suportaAudio },
 ];
 
 export interface CapacidadeModeloIa {
@@ -187,6 +195,11 @@ export function opcoesModelosIa(provedor: ProvedorIa): OpcaoModeloIa[] {
       modelo.emPrevia && 'em prévia',
     ].filter(situacao => typeof situacao === 'string'),
   }));
+}
+
+/** Primeira opção capaz de transcrever o ditado, na ordem em que o seletor as oferece. */
+export function localizarOpcaoComAudioIa(opcoes: readonly OpcaoModeloIa[]): OpcaoModeloIa | undefined {
+  return opcoes.find(opcao => localizarModeloIaPorId(opcao.id)?.suportaAudio);
 }
 
 export function calcularOrcamentoEntradaIa(modelo: ModeloIaCatalogo): number {

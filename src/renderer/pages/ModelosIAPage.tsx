@@ -529,11 +529,17 @@ export const ModelosIAPage: React.FC = () => {
                   <AlertTitle>{mascaramentoAtivo ? 'Modo protegido ativo' : 'Modo conteúdo integral ativo'}</AlertTitle>
                   <AlertDescription>
                     {mascaramentoAtivo
-                      ? 'Dados sensíveis são mascarados antes do envio.'
+                      ? 'Dados sensíveis do texto são mascarados antes do envio. A voz do ditado não é.'
                       : 'O conteúdo é enviado sem mascaramento.'}
                   </AlertDescription>
                 </Alert>
               </div>
+              <Alert>
+                <AlertTitle>Ditado por voz</AlertTitle>
+                <AlertDescription>
+                  A gravação é enviada ao provedor do modelo escolhido para ser transcrita, sem mascaramento, inclusive no Modo protegido. Nesse modo, evite ditar dados sensíveis. O laWdo não guarda o áudio.
+                </AlertDescription>
+              </Alert>
               <Alert className="border-amber-500/40 bg-amber-500/5 dark:border-amber-400/40 dark:bg-amber-500/10">
                 <AlertTitle>Antes de enviar dados periciais reais</AlertTitle>
                 <AlertDescription>

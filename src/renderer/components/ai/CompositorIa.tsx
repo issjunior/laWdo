@@ -19,10 +19,14 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
+import { BotaoConfigurarProxy } from '@/components/rede/BotaoConfigurarProxy';
 import { cn } from '@/lib/utils';
-import type { OpcaoModeloIa } from '@shared/catalogos/modelos-ia.catalogo';
+import { localizarModeloIaPorId, type OpcaoModeloIa } from '@shared/catalogos/modelos-ia.catalogo';
 import { perguntaTrataDeImagens } from '@shared/ia-figuras-consulta';
 import type { AcaoIa, FigurasPerguntaIa, OpcaoEscopoIa, SelecaoPainelIa } from '@shared/types/ia.types';
+import { MENSAGEM_PROXY_AUTENTICACAO } from '@shared/types/rede.types';
+import { BarraDitadoIa, BotaoDitadoIa } from './ditado/ControleDitadoIa';
+import { useDitadoIa } from './ditado/useDitadoIa';
 import { FigurasPergunta, type AcoesFigurasPergunta } from './FigurasPergunta';
 import { SeletorModeloIa } from './SeletorModeloIa';
 import { ATALHOS_REESCRITA, rotulosAcaoIa } from './tipos-conversa';
@@ -51,6 +55,8 @@ interface CompositorIaProps extends AcoesFigurasPergunta {
   modeloSelecionado?: string;
   onSelecionarModelo?: (modelo: string) => void;
 }
+
+const LIMITE_PERGUNTA = 10_000;
 
 function descricaoMemoria(quantidade: number): string {
   return quantidade === 1 ? 'Considera 1 pergunta anterior' : `Considera ${quantidade} perguntas anteriores`;
@@ -84,6 +90,7 @@ export function CompositorIa({
   // O texto digitado fica aqui: cada tecla não redesenha a conversa nem a página do laudo.
   const [pergunta, setPergunta] = useState(rascunho);
   const [complemento, setComplemento] = useState('');
+  const [avisoDitado, setAvisoDitado] = useState<string | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const idSugestao = useId();
 
@@ -97,14 +104,32 @@ export function CompositorIa({
     onRascunho?.(texto);
   };
 
-  const enviar = () => {
-    if (!pergunta.trim() || !podeEnviar || loading) return;
-    onSendMessage(pergunta.trim());
+  const enviar = (texto: string) => {
+    if (!texto.trim() || !podeEnviar || loading) return;
+    onSendMessage(texto.trim());
     alterarPergunta('');
+    setAvisoDitado(null);
     textareaRef.current?.focus();
   };
 
-  const sugestaoVisivel = !pergunta && !loading ? sugestao : null;
+  // O ditado entra depois do que já estava digitado.
+  const ditado = useDitadoIa((transcricao, enviarDireto) => {
+    const completo = !pergunta || /\s$/.test(pergunta) ? `${pergunta}${transcricao}` : `${pergunta} ${transcricao}`;
+    const cortado = completo.length > LIMITE_PERGUNTA;
+    setAvisoDitado(cortado ? 'O ditado passou do limite da pergunta: ficou só o que coube. Revise antes de enviar.' : null);
+    if (enviarDireto && !cortado && podeEnviar && !loading) {
+      enviar(completo);
+      return;
+    }
+    alterarPergunta(completo.slice(0, LIMITE_PERGUNTA));
+    textareaRef.current?.focus();
+  });
+  const cancelarDitado = () => {
+    ditado.cancelar();
+    textareaRef.current?.focus();
+  };
+
+  const sugestaoVisivel = !pergunta && !loading && !ditado.ativo ? sugestao : null;
   const aceitarSugestao = () => {
     if (!sugestaoVisivel) return;
     alterarPergunta(sugestaoVisivel);
@@ -130,7 +155,7 @@ export function CompositorIa({
               </span>
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                  <Button type="button" variant="outline" size="sm" className="h-7 shrink-0 gap-1 text-xs" disabled={loading}>
+                  <Button type="button" variant="outline" size="sm" className="h-7 shrink-0 gap-1 text-xs" disabled={loading || ditado.ativo}>
                     Reescrever seleção
                     <ChevronDown className="size-3.5" aria-hidden="true" />
                   </Button>
@@ -158,7 +183,7 @@ export function CompositorIa({
       {rotuloFigura && (
         <div className="flex min-w-0 items-center gap-2 rounded-md border bg-muted/40 py-1 pl-3 pr-1 text-xs">
           <span className="min-w-0 flex-1 truncate font-medium">{rotuloFigura}</span>
-          <Button type="button" variant="outline" size="sm" className="h-7 text-xs" disabled={loading} onClick={onDescreverImagens}>Descrever</Button>
+          <Button type="button" variant="outline" size="sm" className="h-7 text-xs" disabled={loading || ditado.ativo} onClick={onDescreverImagens}>Descrever</Button>
           <Button type="button" variant="ghost" size="icon" className="size-7" onClick={onRemoverFigura} aria-label={`Remover indicação da ${rotuloFigura}`}>
             <X className="size-3.5" />
           </Button>
@@ -174,7 +199,15 @@ export function CompositorIa({
           onSelecionarModelo={onSelecionarModelo}
         />
       )}
-      <div className="rounded-xl border bg-card p-1.5 shadow-sm transition-shadow focus-within:ring-1 focus-within:ring-ring">
+      <div
+        className="rounded-xl border bg-card p-1.5 shadow-sm transition-shadow focus-within:ring-1 focus-within:ring-ring"
+        onKeyDown={evento => {
+          if (evento.key !== 'Escape' || !ditado.ativo) return;
+          evento.preventDefault();
+          evento.stopPropagation();
+          cancelarDitado();
+        }}
+      >
         <Select
           value={escopoSelecionado === null ? '' : String(escopoSelecionado)}
           onValueChange={valor => onSelecionarEscopo?.(Number(valor))}
@@ -201,19 +234,23 @@ export function CompositorIa({
           <Textarea
             ref={textareaRef}
             value={pergunta}
-            onChange={evento => alterarPergunta(evento.target.value)}
+            readOnly={ditado.ativo}
+            onChange={evento => {
+              alterarPergunta(evento.target.value);
+              setAvisoDitado(null);
+            }}
             onKeyDown={evento => {
               if (evento.nativeEvent.isComposing) return;
               if (evento.key === 'Enter' && !evento.shiftKey) {
                 evento.preventDefault();
-                enviar();
+                if (!ditado.ativo) enviar(pergunta);
               } else if (sugestaoVisivel && (evento.key === 'Tab' || evento.key === 'ArrowRight')
                 && !evento.shiftKey && !evento.ctrlKey && !evento.altKey && !evento.metaKey) {
                 evento.preventDefault();
                 aceitarSugestao();
               }
             }}
-            maxLength={10_000}
+            maxLength={LIMITE_PERGUNTA}
             placeholder={sugestaoVisivel ?? 'Shift + Enter para nova linha'}
             className={cn(
               'field-sizing-content max-h-40 min-h-14 resize-none border-0 px-2 py-1.5 focus-visible:ring-0 focus-visible:ring-offset-0',
@@ -239,37 +276,72 @@ export function CompositorIa({
             </>
           )}
         </div>
-        <div className="flex min-w-0 items-center justify-between gap-2">
-          <div className="min-w-0">
-            {opcoesModelo.length > 0 && (
-              <SeletorModeloIa
-                opcoes={opcoesModelo}
-                selecionado={modeloSelecionado}
-                desabilitado={loading}
-                onSelecionar={onSelecionarModelo}
-              />
+        {ditado.ativo ? (
+          <BarraDitadoIa
+            estado={ditado.estado}
+            limiteAtingido={ditado.limiteAtingido}
+            podeEnviarDireto={podeEnviar && !loading}
+            lerNivel={ditado.lerNivel}
+            onCancelar={cancelarDitado}
+            onConcluir={ditado.concluir}
+          />
+        ) : (
+          <>
+            {ditado.erro && (
+              <div role="alert" className="mx-1 mb-1.5 space-y-1.5 rounded-md border border-destructive/50 px-2 py-1.5 text-xs">
+                <p>{ditado.erro}</p>
+                <div className="flex flex-wrap gap-1">
+                  <Button type="button" variant="outline" size="sm" className="h-7 text-xs" disabled={loading || !localizarModeloIaPorId(modeloSelecionado)?.suportaAudio} onClick={() => modeloSelecionado && ditado.tentarNovamente(modeloSelecionado)}>
+                    Tentar novamente
+                  </Button>
+                  <Button type="button" variant="ghost" size="sm" className="h-7 text-xs" onClick={cancelarDitado}>Descartar</Button>
+                  {ditado.erro.startsWith(MENSAGEM_PROXY_AUTENTICACAO) && !window.location.hash.startsWith('#/painel-ia') && <BotaoConfigurarProxy />}
+                </div>
+              </div>
             )}
-          </div>
-          {loading && onParar ? (
-            <Button type="button" variant="secondary" size="icon" className="size-8 shrink-0 rounded-full" onClick={onParar} aria-label="Parar" title="Parar">
-              <Square className="fill-current" aria-hidden="true" />
-            </Button>
-          ) : (
-            <Button
-              type="button"
-              size="icon"
-              className="size-8 shrink-0 rounded-full"
-              onClick={enviar}
-              disabled={!podeEnviar || !pergunta.trim() || loading}
-              aria-label="Enviar pergunta"
-              title="Enviar pergunta"
-            >
-              <ArrowUp aria-hidden="true" />
-            </Button>
-          )}
-        </div>
+            <div className="flex min-w-0 items-center justify-between gap-2">
+              <div className="min-w-0">
+                {opcoesModelo.length > 0 && (
+                  <SeletorModeloIa
+                    opcoes={opcoesModelo}
+                    selecionado={modeloSelecionado}
+                    desabilitado={loading}
+                    onSelecionar={onSelecionarModelo}
+                  />
+                )}
+              </div>
+              <div className="flex shrink-0 items-center gap-1">
+                <BotaoDitadoIa
+                  modelo={modeloSelecionado}
+                  opcoesModelo={opcoesModelo}
+                  desabilitado={loading}
+                  onGravar={ditado.iniciar}
+                  onSelecionarModelo={onSelecionarModelo}
+                />
+                {loading && onParar ? (
+                  <Button type="button" variant="secondary" size="icon" className="size-8 shrink-0 rounded-full" onClick={onParar} aria-label="Parar" title="Parar">
+                    <Square className="fill-current" aria-hidden="true" />
+                  </Button>
+                ) : (
+                  <Button
+                    type="button"
+                    size="icon"
+                    className="size-8 shrink-0 rounded-full"
+                    onClick={() => enviar(pergunta)}
+                    disabled={!podeEnviar || !pergunta.trim() || loading}
+                    aria-label="Enviar pergunta"
+                    title="Enviar pergunta"
+                  >
+                    <ArrowUp aria-hidden="true" />
+                  </Button>
+                )}
+              </div>
+            </div>
+          </>
+        )}
       </div>
       <div className="space-y-0.5 px-1 text-[11px] text-muted-foreground">
+        {avisoDitado && <p role="status" className="font-medium text-foreground">{avisoDitado}</p>}
         {(semContexto || memoriaConsiderada > 0) && (
           <p>{semContexto ? 'Escolha o contexto da pergunta antes de enviar.' : descricaoMemoria(memoriaConsiderada)}</p>
         )}

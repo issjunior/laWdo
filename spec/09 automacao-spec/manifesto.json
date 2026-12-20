@@ -672,7 +672,9 @@
         "src/main/services/ia-execucao.service.ts",
         "src/shared/catalogos/modelos-ia.catalogo.ts",
         "src/renderer/components/ai/**",
-        "src/renderer/pages/ModelosIAPage.tsx"
+        "src/renderer/pages/ModelosIAPage.tsx",
+        "src/main/services/ia-transcricao.service.ts",
+        "src/shared/types/ia-ditado.types.ts"
       ]
     },
     {
@@ -695,7 +697,9 @@
         "src/renderer/pages/ImagensPage.tsx",
         "src/renderer/features/ia/**",
         "src/shared/ia-figuras-consulta.ts",
-        "src/main/services/ia-consulta-figuras.service.ts"
+        "src/main/services/ia-consulta-figuras.service.ts",
+        "src/main/services/ia-transcricao.service.ts",
+        "src/shared/types/ia-ditado.types.ts"
       ]
     },
     {

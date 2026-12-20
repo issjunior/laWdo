@@ -605,10 +605,7 @@ const createWindow = async (): Promise<void> => {
     fechamentoPendente = true;
     janela.webContents.send('janela:solicitar-fechamento');
   });
-  const endereco = process.env.NODE_ENV === 'development'
-    ? 'http://localhost:3000'
-    : path.join(__dirname, '../renderer/index.html');
-  const enderecoNavegacao = process.env.NODE_ENV === 'development' ? endereco : pathToFileURL(endereco).href;
+  const { endereco, enderecoNavegacao } = obterEnderecoAplicacao();
   logDebug('Carregamento do conteúdo da janela principal iniciado', { modo: process.env.NODE_ENV === 'development' ? 'servidor' : 'arquivo' });
   if (process.env.NODE_ENV === 'development') {
     janela.webContents.openDevTools();
@@ -693,6 +690,23 @@ async function criarJanelaAtualizacaoAgendada(): Promise<BrowserWindow> {
   return janela;
 }
 
+function obterEnderecoAplicacao(): { endereco: string; enderecoNavegacao: string } {
+  if (process.env.NODE_ENV === 'development') {
+    return { endereco: 'http://localhost:3000', enderecoNavegacao: 'http://localhost:3000' };
+  }
+  const endereco = path.join(__dirname, '../renderer/index.html');
+  return { endereco, enderecoNavegacao: pathToFileURL(endereco).href };
+}
+
+function janelaAutenticada(conteudoId: number): boolean {
+  try {
+    authSessaoService.exigir(conteudoId);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 // Função para alternar DevTools
 const toggleDevTools = () => {
   if (mainWindow) {
@@ -709,7 +723,7 @@ app.whenReady().then(async () => {
   try {
     // Inicializar sistemas
     logDebug('Inicialização do aplicativo iniciada', { versao: app.getVersion() });
-    setupSecurity();
+    setupSecurity({ enderecoAplicacao: obterEnderecoAplicacao().enderecoNavegacao, janelaAutenticada });
     logDebug('Verificando atualização agendada');
     const janelaAtualizacao = atualizacaoService.possuiPendencia() ? await criarJanelaAtualizacaoAgendada() : null;
     if (await atualizacaoService.processarPendenciaInicializacao()) return;

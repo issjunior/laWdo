@@ -41,6 +41,7 @@ vi.mock('../../main/utils/logger.js', () => ({
 }))
 
 import { ErroExecucaoIa, IaExecucaoService } from '../../main/services/ia-execucao.service'
+import { gerarWav } from '../../renderer/components/ai/ditado/audio-wav'
 
 const solicitacao = {
   operationId: 'operacao-1',
@@ -1530,5 +1531,95 @@ describe('ia-execucao.service — consulta com figuras', () => {
 
     expect(cancelarProcessamentoImagensMock).toHaveBeenCalledWith(comFiguras.operationId)
     expect(fetchMock).not.toHaveBeenCalled()
+  })
+})
+
+describe('ia-execucao.service — ditado por voz', () => {
+  const audio = gerarWav(new Float32Array(16_000).fill(0.2))
+  const pedido = { operationId: 'ditado-1', modelo: 'gemini-3.5-flash-lite', audio }
+  let privacidade: string | null = null
+
+  const responder = (conteudo: string, status = 200) => new Response(
+    JSON.stringify({ choices: [{ message: { content: conteudo } }] }),
+    { status, headers: { 'Content-Type': 'application/json' } },
+  )
+  const corpoEnviado = (indice = 0) => JSON.parse(String((fetchMock.mock.calls[indice][1] as RequestInit).body))
+
+  beforeEach(() => {
+    privacidade = null
+    configuracaoObterMock.mockReset()
+    fetchMock.mockReset()
+    logInfoMock.mockReset()
+    logWarnMock.mockReset()
+    fetchMock.mockImplementation(async () => responder('{"transcricao":"  calibre ponto quarenta "}'))
+    configuracaoObterMock.mockImplementation(async (chave: string) => {
+      if (chave === 'privacidade_ia') return privacidade
+      const configuracoes: Record<string, string> = { api_key_gemini: 'chave-teste', api_key_groq: 'chave-teste' }
+      return configuracoes[chave] ?? null
+    })
+  })
+
+  it('envia o WAV ao modelo e devolve o texto, sem registrá-lo no log', async () => {
+    const resposta = await new IaExecucaoService().transcreverAudio(pedido)
+
+    expect(resposta).toEqual({ operationId: 'ditado-1', transcricao: 'calibre ponto quarenta', modelo: 'gemini-3.5-flash-lite' })
+    const corpo = corpoEnviado()
+    expect(corpo.model).toBe('gemini-3.5-flash-lite')
+    expect(corpo.messages[1].content[1]).toEqual({
+      type: 'input_audio',
+      input_audio: { data: Buffer.from(audio).toString('base64'), format: 'wav' },
+    })
+    expect(logInfoMock).toHaveBeenCalledWith('Ditado transcrito', {
+      operationId: 'ditado-1', modelo: 'gemini-3.5-flash-lite', duracaoSegundos: 1, bytes: audio.byteLength,
+    })
+  })
+
+  it('repete uma vez sem response_format quando o provedor recusa a solicitação', async () => {
+    fetchMock.mockImplementation(async () => responder('recusado', 400))
+
+    await expect(new IaExecucaoService().transcreverAudio(pedido)).rejects.toThrow('ENTRADA_INVALIDA')
+
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(corpoEnviado(0).response_format).toEqual({ type: 'json_object' })
+    expect(corpoEnviado(1)).not.toHaveProperty('response_format')
+  })
+
+  it('não chama o provedor para um modelo sem áudio', async () => {
+    await expect(new IaExecucaoService().transcreverAudio({ ...pedido, modelo: 'openai/gpt-oss-120b' }))
+      .rejects.toThrow('MODELO_INCOMPATIVEL')
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('não chama o provedor com áudio fora do formato', async () => {
+    await expect(new IaExecucaoService().transcreverAudio({ ...pedido, audio: new Uint8Array([1, 2, 3]) }))
+      .rejects.toThrow('AUDIO_INVALIDO')
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('envia a voz também no Modo protegido', async () => {
+    privacidade = JSON.stringify({ versao: 1, enviarConteudoIntegral: false })
+
+    await new IaExecucaoService().transcreverAudio(pedido)
+
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('não envia quando a preferência de privacidade está corrompida', async () => {
+    privacidade = '{inválido'
+
+    await expect(new IaExecucaoService().transcreverAudio(pedido)).rejects.toThrow('PRIVACIDADE_INVALIDA')
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it.each(['texto solto', '{"resposta":"outra chave"}', '{"transcricao":10}'])('recusa a resposta fora do formato: %s', async conteudo => {
+    fetchMock.mockImplementation(async () => responder(conteudo))
+
+    await expect(new IaExecucaoService().transcreverAudio(pedido)).rejects.toThrow('RESPOSTA_INVALIDA')
+  })
+
+  it('devolve texto vazio quando o provedor não identifica fala', async () => {
+    fetchMock.mockImplementation(async () => responder('{"transcricao":""}'))
+
+    await expect(new IaExecucaoService().transcreverAudio(pedido)).resolves.toMatchObject({ transcricao: '' })
   })
 })

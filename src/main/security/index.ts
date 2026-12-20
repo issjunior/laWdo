@@ -4,6 +4,7 @@ const log = getLogger('sistema')
 
 import { app, session, shell } from 'electron'
 import { urlExternaPermitida } from './navegacao.js'
+import { permitirMicrofone, type RegraMicrofone } from './permissoes.js'
 
 
 /**
@@ -12,11 +13,12 @@ import { urlExternaPermitida } from './navegacao.js'
  * https://www.electronjs.org/docs/latest/tutorial/security
  */
 
-export const setupSecurity = (): void => {
+/** Sem a regra do microfone, toda permissão é negada. */
+export const setupSecurity = (regraMicrofone?: RegraMicrofone): void => {
   log.info('Configurando medidas de segurança...');
 
   // 1. Configurar permissões da sessão
-  setupSessionPermissions();
+  setupSessionPermissions(regraMicrofone);
 
   // 2. Configurar headers de segurança
   setupSecurityHeaders();
@@ -45,11 +47,26 @@ const contentSecurityPolicy = `
 /**
  * Configura permissões da sessão
  */
-const setupSessionPermissions = (): void => {
-  session.defaultSession.setPermissionCheckHandler(() => false);
-  session.defaultSession.setPermissionRequestHandler((_webContents, permission, callback) => {
-    log.warn(`Permissão ${permission} solicitada - negada por padrão`);
-    callback(false);
+const setupSessionPermissions = (regraMicrofone?: RegraMicrofone): void => {
+  session.defaultSession.setPermissionCheckHandler((webContents, permission, _origem, detalhes) => (
+    permitirMicrofone({
+      permissao: permission,
+      conteudoId: webContents?.id ?? null,
+      midias: detalhes.mediaType ? [detalhes.mediaType] : [],
+      quadroPrincipal: detalhes.isMainFrame,
+      endereco: detalhes.requestingUrl,
+    }, regraMicrofone)
+  ));
+  session.defaultSession.setPermissionRequestHandler((webContents, permission, callback, detalhes) => {
+    const permitida = permitirMicrofone({
+      permissao: permission,
+      conteudoId: webContents?.id ?? null,
+      midias: 'mediaTypes' in detalhes ? detalhes.mediaTypes ?? [] : [],
+      quadroPrincipal: detalhes.isMainFrame,
+      endereco: detalhes.requestingUrl,
+    }, regraMicrofone);
+    if (!permitida) log.warn(`Permissão ${permission} solicitada - negada por padrão`);
+    callback(permitida);
   });
 
   log.info('Permissões da sessão configuradas');
@@ -71,7 +88,7 @@ const setupSecurityHeaders = (): void => {
       'X-Frame-Options': ['DENY'],
       'X-XSS-Protection': ['1; mode=block'],
       'Referrer-Policy': ['strict-origin-when-cross-origin'],
-      'Permissions-Policy': ['geolocation=(), microphone=(), camera=(), payment=()'],
+      'Permissions-Policy': ['geolocation=(), microphone=(self), camera=(), payment=()'],
     };
 
     callback({

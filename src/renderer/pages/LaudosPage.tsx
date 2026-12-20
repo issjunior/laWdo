@@ -3385,6 +3385,7 @@ export const LaudosPage: React.FC = () => {
     const conteudoPainelLateral = painelLateralAtivo === 'ia' ? (
       <PainelIaErrorBoundary>
       <AssistenteIaPanel
+        key={editando.id}
         {...assistente.propsPainel}
         onFechar={fecharAssistente}
       />

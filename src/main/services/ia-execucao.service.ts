@@ -3,6 +3,7 @@ import { configuracaoService } from './configuracao.service.js';
 import { obterImagemLaudoPorId, obterMiniaturasImagensLaudo } from './imagem-laudo.service.js';
 import { cancelarProcessamentoImagens, comContextoImagens } from './processador-imagens.service.js';
 import { OPCOES_REDUCAO_IMAGEM_IA, prepararFigurasConsulta, type ImagemConsultaIa } from './ia-consulta-figuras.service.js';
+import { interpretarTranscricao, montarPedidoTranscricao, validarAudioDitado } from './ia-transcricao.service.js';
 import { consultaIaExigeDivisao, limiteBytesPedidoFiguras } from '../../shared/ia-figuras-consulta.js';
 import { getLogger } from '../utils/logger.js';
 import { buscarRedeExterna, classificarErroRedeExterna, respostaPareceBloqueio } from '../utils/rede-externa.js';
@@ -34,6 +35,7 @@ import {
   INSTRUCAO_REESCRITA_IA_PADRAO,
   instrucaoReescritaIaValida,
 } from '../../shared/types/ia-reescrita.types.js';
+import type { SolicitacaoTranscricaoIa, TranscricaoIa } from '../../shared/types/ia-ditado.types.js';
 import type {
   ConfiguracaoImagemIa,
   ContextoIa,
@@ -1215,6 +1217,39 @@ export class IaExecucaoService {
       }
       if (solicitacao.retomadaId) this.checkpoints.delete(solicitacao.retomadaId);
       throw error;
+    } finally {
+      this.encerrarOperacao(solicitacao.operationId);
+    }
+  }
+
+  /** O áudio fica só em memória; os logs não recebem o que foi falado. */
+  async transcreverAudio(solicitacao: SolicitacaoTranscricaoIa): Promise<TranscricaoIa> {
+    try {
+      const { modelo, chave } = await this.resolverModelo(solicitacao.modelo);
+      if (!modelo.suportaAudio) throw new Error('MODELO_INCOMPATIVEL');
+      // A voz segue sem máscara nos dois modos; só a preferência corrompida bloqueia o envio.
+      await this.deveMascararConteudo();
+      const { duracaoSegundos } = validarAudioDitado(solicitacao.audio);
+      const corpo = montarCorpoIa(modelo, 0, montarPedidoTranscricao(solicitacao.audio));
+      let resposta: Response;
+      try {
+        resposta = await this.chamarProvedor(solicitacao.operationId, modelo.provedor, chave, corpo);
+      } catch (erro: unknown) {
+        if (!(erro instanceof Error) || erro.message !== 'ENTRADA_INVALIDA') throw erro;
+        const corpoCompativel = { ...corpo };
+        delete corpoCompativel.response_format;
+        resposta = await this.chamarProvedor(solicitacao.operationId, modelo.provedor, chave, corpoCompativel);
+      }
+      const corpoResposta: unknown = await resposta.json().catch(() => null);
+      const transcricao = interpretarTranscricao(extrairJsonResposta(extrairTextoResposta(corpoResposta)));
+      if (transcricao === null) throw new Error('RESPOSTA_INVALIDA');
+      log.info('Ditado transcrito', {
+        operationId: solicitacao.operationId,
+        modelo: modelo.id,
+        duracaoSegundos: Math.round(duracaoSegundos),
+        bytes: solicitacao.audio.byteLength,
+      });
+      return { operationId: solicitacao.operationId, transcricao, modelo: modelo.id };
     } finally {
       this.encerrarOperacao(solicitacao.operationId);
     }

@@ -11,10 +11,12 @@ import type { ApiCorretor } from './types.js';
 import type { ProjetilPersonalizadoEntrada, ProjetilReferencia } from '../shared/types/projetil.types.js';
 import type { FalhaPdf } from '../shared/types/pdf.types.js';
 import type { FalhaImagemImpressao } from '../shared/types/imagem-laudo.types.js';
+import type { SolicitacaoTranscricaoIa, TranscricaoIa } from '../shared/types/ia-ditado.types.js';
 import type { EstadoPainelFiguras } from '../shared/figura/painel.js';
 import type {
   AtualizacaoPainelIa,
   ContextoIa,
+  LimiteUsoIa,
   PerfilRespostaIa,
   PlanoExecucaoIaResumo,
   RespostaDescricaoImagemIa,
@@ -433,6 +435,7 @@ export interface IpcAPI {
     planejar: (solicitacao: SolicitacaoIa) => Promise<UserResponse<PlanoExecucaoIaResumo>>;
     executar: (solicitacao: SolicitacaoIa) => Promise<RespostaExecucaoIaIpc>;
     consultar: (solicitacao: SolicitacaoConsultaIa) => Promise<UserResponse<RespostaConsultaIa>>;
+    transcreverAudio: (solicitacao: SolicitacaoTranscricaoIa) => Promise<UserResponse<TranscricaoIa> & { limiteRequisicoes?: LimiteUsoIa }>;
     descreverImagem: (solicitacao: SolicitacaoDescricaoImagemIa) => Promise<UserResponse<RespostaDescricaoImagemIa>>;
     cancelar: (operationId: string) => Promise<UserResponse>;
     descartarRetomada: (retomadaId: string) => Promise<UserResponse>;
@@ -813,6 +816,7 @@ const ALLOWED_CHANNELS = new Set([
   'ia:planejar',
   'ia:executar',
   'ia:consultar',
+  'ia:transcrever-audio',
   'ia:cancelar',
   'ia:descartar-retomada',
   'ia:carregar-conversa',
@@ -939,6 +943,8 @@ function tamanhoAproximado(valor: unknown, profundidade = 0): number {
   if (valor == null) return 0;
   if (typeof valor === 'string') return valor.length;
   if (typeof valor === 'number' || typeof valor === 'boolean') return 8;
+  // Binários têm o tamanho conhecido; percorrê-los byte a byte travaria a interface.
+  if (ArrayBuffer.isView(valor)) return valor.byteLength;
   if (profundidade >= 2 || typeof valor !== 'object') return 0;
   if (Array.isArray(valor)) return valor.slice(0, 20).reduce((total, item) => total + tamanhoAproximado(item, profundidade + 1), 0);
   return Object.entries(valor as Record<string, unknown>).slice(0, 20).reduce((total, [chave, item]) => total + chave.length + tamanhoAproximado(item, profundidade + 1), 0);
@@ -1935,6 +1941,7 @@ contextBridge.exposeInMainWorld('ipcAPI', {
     planejar: (solicitacao: SolicitacaoIa) => invocarComDiagnostico('ia:planejar', solicitacao),
     executar: (solicitacao: SolicitacaoIa) => invocarComDiagnostico('ia:executar', solicitacao),
     consultar: (solicitacao: SolicitacaoConsultaIa) => invocarComDiagnostico('ia:consultar', solicitacao),
+    transcreverAudio: (solicitacao: SolicitacaoTranscricaoIa) => invocarComDiagnostico('ia:transcrever-audio', solicitacao),
     descreverImagem: (solicitacao: SolicitacaoDescricaoImagemIa) => invocarComDiagnostico('ia:descrever-imagem', solicitacao),
     cancelar: (operationId: string) => invocarComDiagnostico('ia:cancelar', operationId),
     descartarRetomada: (retomadaId: string) => invocarComDiagnostico('ia:descartar-retomada', retomadaId),

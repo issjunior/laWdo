@@ -7,6 +7,7 @@ import { ErroExecucaoIa, iaExecucaoService } from '../../services/ia-execucao.se
 import { ErroFigurasIlegiveis } from '../../services/ia-consulta-figuras.service.js';
 import { conversaIaService, ERRO_CONVERSA_ENCERRADA, ERRO_CONVERSA_GRANDE } from '../../services/conversa-ia.service.js';
 import { esquemaMensagensConversaIa } from '../../../shared/types/conversa-ia.types.js';
+import { solicitacaoTranscricaoIaValida } from '../../../shared/types/ia-ditado.types.js';
 import { carregarDimensoesJanela, observarDimensoesJanela } from '../../utils/dimensoes-janela.js';
 import {
   atualizacaoPainelIaValida,
@@ -384,6 +385,27 @@ export const registerIAHandlers = (opcoes: IaHandlerOptions): void => {
       const mensagem = error instanceof Error ? error.message : 'ERRO_INTERNO';
       logError('Erro ao descrever imagem com IA', { codigo: mensagem.split(':')[0] });
       return { success: false, error: mensagem };
+    }
+  });
+
+  ipcMain.handle('ia:transcrever-audio', async (event, solicitacao: unknown) => {
+    try {
+      exigirSessaoIa(event);
+      if (!solicitacaoTranscricaoIaValida(solicitacao)) return { success: false, error: 'ENTRADA_INVALIDA' };
+      if (!registrarOperacao(event, solicitacao.operationId)) return { success: false, error: 'OPERACAO_EM_ANDAMENTO' };
+      try {
+        return { success: true, data: await iaExecucaoService.transcreverAudio(solicitacao) };
+      } finally {
+        removerOperacao(event.sender.id, solicitacao.operationId);
+      }
+    } catch (error: unknown) {
+      const mensagem = error instanceof Error ? error.message : 'ERRO_INTERNO';
+      logError('Erro ao transcrever ditado', { codigo: mensagem.split(':')[0] });
+      return {
+        success: false,
+        error: mensagem,
+        ...(error instanceof ErroExecucaoIa && error.limiteRequisicoes ? { limiteRequisicoes: error.limiteRequisicoes } : {}),
+      };
     }
   });
 

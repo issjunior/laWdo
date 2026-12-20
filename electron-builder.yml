@@ -60,6 +60,8 @@ mac:
     - dmg
   icon: build/icon.icns
   category: public.app-category.productivity
+  extendInfo:
+    NSMicrophoneUsageDescription: O laWdo usa o microfone somente durante o ditado por voz no painel de IA.
 
 linux:
   target:

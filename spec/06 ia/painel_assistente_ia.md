@@ -34,6 +34,22 @@ Cada figura enviada pode ser citada como evidência, com `imagemId`; **Ver no la
 
 `ia-consulta-figuras.service.test.ts`, `ia-execucao.service.test.ts`, `ia-figuras-consulta.test.ts` e `ia-figuras-pergunta.component.test.tsx` cobrem preparação, recusas, inventário e controles.
 
+## Ditado por voz
+
+O perito pode falar a pergunta em vez de digitá-la. `components/ai/ditado/` concentra o fluxo no renderer (`useDitadoIa`, `gravador-voz.ts`, `audio-wav.ts`, `ControleDitadoIa.tsx` e `mensagens-ditado.ts`), usado por `CompositorIa`. Funciona no dock e na janela destacada, cada qual gravando na própria janela, sem passar pelo controlador da sessão nem pelos comandos remotos.
+
+O botão de microfone fica sempre visível. Em modelo sem áudio (`suportaAudio`), aparece como indisponível (`aria-disabled`) e o clique explica o motivo, oferecendo um modelo com áudio entre as opções ou orientando a configurar o Gemini. Os estados são `ocioso`, `solicitando`, `gravando`, `preparando`, `transcrevendo` e `erro`. Na gravação, a barra da caixa mostra volume, tempo, **Cancelar**, **Transcrever** e **Enviar direto** (indisponível sem contexto ou com resposta em andamento); Esc cancela. Com o ditado ativo, a caixa fica somente leitura, e a reescrita da seleção e **Descrever** ficam desativadas.
+
+A gravação para aos 2 minutos e aguarda a escolha, sem enviar sozinha. Com menos de 0,5 s ou sem trecho audível (`LIMIAR_SILENCIO`), nada é enviado. A transcrição entra depois do texto já digitado; **Enviar direto** transcreve e envia. Se o total passar de 10.000 caracteres, fica o que couber, com aviso e sem envio.
+
+O áudio existe só em memória. Falha de transcrição conserva a gravação para **Tentar novamente**, com o modelo selecionado naquele momento, ou **Descartar**. Cancelar, fechar, recolher ou destacar o painel e trocar de laudo liberam o microfone, cancelam a operação e descartam a resposta atrasada.
+
+No envio, o renderer converte a gravação em WAV PCM16 mono a 16 kHz e chama `ia:transcrever-audio` (`operationId`, `modelo`, `audio`), com contratos e validadores em `src/shared/types/ia-ditado.types.ts`. O handler exige sessão, valida a forma e o tamanho e registra a operação. O serviço recusa modelo sem áudio (`MODELO_INCOMPATIVEL`), confere o cabeçalho e a duração (`AUDIO_INVALIDO`, em `ia-transcricao.service.ts`) e pede apenas a transcrição fiel: a fala é conteúdo, nunca instrução. O log registra somente operação, modelo, duração e bytes.
+
+A voz segue **sem mascaramento, inclusive no Modo protegido**; só a preferência de privacidade corrompida bloqueia o envio. A página Modelos de IA avisa disso. O texto transcrito, ao ser enviado, segue as mesmas regras de uma pergunta digitada.
+
+A permissão do microfone está em `spec/15 seguranca/seguranca_electron.md` e o formato do pedido em `spec/06 ia/integracao_gemini.md`. `ia-ditado.component.test.tsx`, `ia-ditado-audio.test.ts`, `ia-execucao.service.test.ts` e `ia-painel.handlers.test.ts` cobrem o fluxo; microfone real e limiar de silêncio são verificação manual.
+
 ## Falhas, reenvio e progresso
 
 Para erros transitórios `SEM_CONEXAO`, `DNS_INDISPONIVEL`, `REDE_INDISPONIVEL`, `CONEXAO_INTERROMPIDA`, `LIMITE_REQUISICOES`, `TIMEOUT` e `PROVEDOR_INDISPONIVEL`, o balão da mensagem do usuário oferece **Reenviar** (ações) ou **Tentar novamente** (perguntas). Nas ações, o controlador preserva a execução preparada e o alvo capturado e solicita um novo planejamento; nas perguntas, repete o contexto, o modelo e a escolha de figuras. A mensagem não é duplicada, e o comando remoto usa `mensagemId`. Figuras ilegíveis também oferecem nova tentativa, com ou sem elas. Os demais erros não expõem reenvio.
@@ -44,7 +60,7 @@ Lotes seguem sequenciais, sem aplicação parcial; falha após lote concluído p
 
 Cada sessão usa `sessionId`, execução usa `operationId`, mensagem usa identidade estável e proposta usa `proposalId`. O main associa operações ao `webContents`, aceita uma operação ativa e cancela quando o proprietário é destruído.
 
-O alvo é capturado antes da chamada. Placeholders e valores imutáveis são tokenizados; somente texto pode ser proposto. Antes de serializar contexto e evidências, o renderer remove controles transitórios, prévias duplicadas e blocos com `data-cond-suprimido="true"`. Para tabela personalizada, remove a âncora canônica oculta e mantém apenas a cópia local visível. A aplicação revalida alvo e estrutura, usa uma transação única do undo manager e nunca salva automaticamente. Privacidade protegida mascara contexto resolvido e bloqueia a descrição de imagens e o envio de figuras nas perguntas (`IMAGEM_PROTEGIDA`).
+O alvo é capturado antes da chamada. Placeholders e valores imutáveis são tokenizados; somente texto pode ser proposto. Antes de serializar contexto e evidências, o renderer remove controles transitórios, prévias duplicadas e blocos com `data-cond-suprimido="true"`. Para tabela personalizada, remove a âncora canônica oculta e mantém apenas a cópia local visível. A aplicação revalida alvo e estrutura, usa uma transação única do undo manager e nunca salva automaticamente. Privacidade protegida mascara contexto resolvido e bloqueia a descrição de imagens e o envio de figuras nas perguntas (`IMAGEM_PROTEGIDA`); a voz do ditado não é mascarada (ver **Ditado por voz**).
 
 ## Imagens e verificação
 
