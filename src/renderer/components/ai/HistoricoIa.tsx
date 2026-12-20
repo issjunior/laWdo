@@ -7,6 +7,7 @@ import {
   MessageScrollerProvider,
   MessageScrollerViewport,
 } from '@/components/ui/message-scroller';
+import { MarcaDagua } from '@/components/ui/marca-dagua';
 import { MensagemIa, type AcoesMensagemIa } from './MensagemIa';
 import type { ChatMessage } from './tipos-conversa';
 
@@ -34,7 +35,8 @@ export const HistoricoIa = memo(function HistoricoIa({ mensagens, acoes, modoApl
 
   return (
     <MessageScrollerProvider autoScroll defaultScrollPosition="end">
-      <MessageScroller className="min-h-0 flex-1">
+      <MessageScroller className="isolate min-h-0 flex-1">
+        <MarcaDagua className="w-[min(20rem,70%)]" />
         <MessageScrollerViewport
           data-diagnostico-id="painel-ia.mensagens"
           className="min-h-0 flex-1 overflow-y-auto px-4 py-4"
@@ -42,10 +44,13 @@ export const HistoricoIa = memo(function HistoricoIa({ mensagens, acoes, modoApl
         >
           <MessageScrollerContent>
             {mensagens.length === 0 && !loading && (
-              <MessageScrollerItem className="space-y-2 py-4 text-center text-sm text-muted-foreground">
-                <p>Faça uma pergunta sobre o laudo.</p>
-                <p className="text-xs">Para reescrever, selecione um trecho no texto. A IA usa somente a seleção.</p>
-                {semFigura && <p className="text-xs">Para descrever uma imagem, clique nela no laudo.</p>}
+              <MessageScrollerItem className="space-y-2 rounded-md border bg-muted/40 p-3 text-xs text-muted-foreground">
+                <h3 className="text-sm font-semibold text-foreground">Instruções</h3>
+                <ul className="list-disc space-y-1 pl-4">
+                  <li>Faça uma pergunta sobre o laudo.</li>
+                  <li>Para reescrever, selecione o trecho: a IA usa só a seleção.</li>
+                  {semFigura && <li>Para descrever uma imagem, clique nela no laudo.</li>}
+                </ul>
               </MessageScrollerItem>
             )}
             {mensagens.map((mensagem, indice) => (

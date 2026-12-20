@@ -269,14 +269,13 @@ export function CompositorIa({
           )}
         </div>
       </div>
-      {(semContexto || memoriaConsiderada > 0) && (
-        <p className="px-1 text-[11px] text-muted-foreground">
-          {semContexto ? 'Escolha o contexto da pergunta antes de enviar.' : descricaoMemoria(memoriaConsiderada)}
-        </p>
-      )}
-      <p className="px-1 text-[10px] text-muted-foreground">
-        A IA pode errar: revise antes de aplicar. A conversa fica salva neste computador até a conclusão do laudo.
-      </p>
+      <div className="space-y-0.5 px-1 text-[11px] text-muted-foreground">
+        {(semContexto || memoriaConsiderada > 0) && (
+          <p>{semContexto ? 'Escolha o contexto da pergunta antes de enviar.' : descricaoMemoria(memoriaConsiderada)}</p>
+        )}
+        <p>A IA pode errar: revise antes de aplicar.</p>
+        <p>A conversa fica salva neste computador até a conclusão do laudo.</p>
+      </div>
     </div>
   );
 }

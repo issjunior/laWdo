@@ -321,7 +321,7 @@ describe('AssistenteIaPanel — descrição de imagem', () => {
 
     expect(container.querySelector('[data-diagnostico-id="painel-ia.mensagens"]')).toHaveClass('min-h-0', 'flex-1', 'overflow-y-auto')
     expect(screen.getByText('Assistente IA').closest('header')).toHaveClass('shrink-0')
-    expect(screen.getByText(/A IA pode errar/).parentElement).toHaveClass('shrink-0')
+    expect(screen.getByText(/A IA pode errar/).closest('.shrink-0')).toHaveClass('border-t')
   })
 
   it('agrupa modelos por empresa e risca as capacidades ausentes', () => {
