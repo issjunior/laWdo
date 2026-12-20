@@ -1,3 +1,4 @@
+import { PROVEDORES_IA, type ProvedorIa } from '../catalogos/modelos-ia.catalogo.js';
 import type { DestinoDescricaoIa } from './ia-figuras.types.js';
 
 export const ACOES_IA = [
@@ -342,6 +343,8 @@ export interface ContextoIa {
   provedor?: 'groq' | 'gemini';
   modelo?: string;
   suportaVisao: boolean;
+  /** Provedores com chave salva, cujos modelos podem ser escolhidos no painel. */
+  provedoresConfigurados?: ProvedorIa[];
 }
 
 export interface SolicitacaoTesteConexaoIa {
@@ -578,7 +581,8 @@ export interface EstadoPainelIa {
   escopos: Array<{ id: number; titulo: string }>;
   escopoSelecionado?: number | null;
   modeloSelecionado?: string;
-  provedorIa?: 'groq' | 'gemini';
+  /** Provedores cujos modelos o painel oferece. */
+  provedoresIa?: ProvedorIa[];
   /** Perguntas anteriores que acompanham a próxima pergunta no contexto escolhido. */
   memoriaConsiderada?: number;
   /** Pergunta digitada e não enviada; só é aplicada quando a janela abre. */
@@ -629,7 +633,7 @@ const CAMPOS_ESTADO_PAINEL_IA: Array<keyof CamposEstadoPainelIa> = [
   'escopos',
   'escopoSelecionado',
   'modeloSelecionado',
-  'provedorIa',
+  'provedoresIa',
   'memoriaConsiderada',
   'rascunho',
   'falhaConversa',
@@ -759,7 +763,7 @@ function campoEstadoPainelIaValido(campo: keyof CamposEstadoPainelIa, valor: unk
     case 'escopos': return escoposPainelIaValidos(valor);
     case 'escopoSelecionado': return valor === null || Number.isInteger(valor);
     case 'modeloSelecionado': return valor === undefined || (typeof valor === 'string' && Boolean(valor));
-    case 'provedorIa': return valor === undefined || valor === 'groq' || valor === 'gemini';
+    case 'provedoresIa': return valor === undefined || (Array.isArray(valor) && valor.every(item => PROVEDORES_IA.includes(item as ProvedorIa)));
     case 'memoriaConsiderada': return valor === undefined || Number.isInteger(valor);
     case 'rascunho': return valor === undefined || (typeof valor === 'string' && valor.length <= 10_000);
     case 'falhaConversa': return valor === undefined || valor === null || typeof valor === 'string';

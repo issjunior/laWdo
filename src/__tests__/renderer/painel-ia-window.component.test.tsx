@@ -228,7 +228,7 @@ describe('PainelIaWindow', () => {
       retomada: null,
       mensagens: [],
       escopos: [],
-      provedorIa: 'gemini',
+      provedoresIa: ['gemini'],
       modeloSelecionado: 'gemini-2.5-flash',
     };
 

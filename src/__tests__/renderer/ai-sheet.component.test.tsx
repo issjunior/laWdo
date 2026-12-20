@@ -324,7 +324,7 @@ describe('AssistenteIaPanel — descrição de imagem', () => {
     expect(screen.getByText(/A IA pode errar/).parentElement).toHaveClass('shrink-0')
   })
 
-  it('agrupa modelos por perfil', () => {
+  it('agrupa modelos por empresa e risca as capacidades ausentes', () => {
     render(
       <AssistenteIaPanel
         secaoTitulo="Documento completo"
@@ -334,17 +334,19 @@ describe('AssistenteIaPanel — descrição de imagem', () => {
         onApplyResponse={vi.fn()}
         modeloSelecionado="flash"
         opcoesModelo={[
-          { id: 'flash', rotulo: 'Flash', perfil: 'rapido', etiquetas: ['padrão'] },
-          { id: 'pro', rotulo: 'Pro', perfil: 'maior_precisao', etiquetas: [] },
+          { id: 'flash', provedor: 'groq', rotulo: 'Flash', perfil: 'rapido', capacidades: [{ rotulo: 'rápido', disponivel: true }, { rotulo: 'imagem', disponivel: false }], situacao: ['padrão'] },
+          { id: 'pro', provedor: 'gemini', rotulo: 'Pro', perfil: 'maior_precisao', capacidades: [{ rotulo: 'rápido', disponivel: false }, { rotulo: 'imagem', disponivel: true }], situacao: [] },
         ]}
         onSelecionarModelo={vi.fn()}
       />,
     )
 
     fireEvent.click(screen.getByRole('combobox', { name: 'Modelo da IA para esta sessão' }))
-    expect(screen.getByText('Rápido')).toBeInTheDocument()
-    expect(screen.getByText('Maior precisão')).toBeInTheDocument()
-    expect(screen.getByRole('option', { name: 'Pro' })).not.toHaveAttribute('data-disabled', 'true')
+    expect(screen.getAllByText('rápido').map(item => item.tagName)).toEqual(['DIV', 'S'])
+    expect(screen.getAllByText('imagem').map(item => item.tagName)).toEqual(['S', 'DIV'])
+    expect(screen.getByRole('group', { name: 'GROQ' })).toContainElement(screen.getByRole('option', { name: /Flash.*imagem: não/ }))
+    expect(screen.getByRole('group', { name: /GEMINI\s*recomendado/ })).toContainElement(screen.getByRole('option', { name: /Pro/ }))
+    expect(screen.getByRole('option', { name: /Pro/ })).not.toHaveAttribute('data-disabled', 'true')
   })
 
   it('oferece continuar do lote preservado após uma falha', () => {

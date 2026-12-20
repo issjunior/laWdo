@@ -68,7 +68,7 @@ export default function PainelIaWindow() {
         opcoesEscopo={estado.escopos}
         escopoSelecionado={estado.escopoSelecionado}
         modeloSelecionado={estado.modeloSelecionado}
-        opcoesModelo={estado.provedorIa ? opcoesModelosIa(estado.provedorIa) : []}
+        opcoesModelo={estado.provedoresIa?.flatMap(opcoesModelosIa)}
         onSelecionarModelo={(modelo) => window.ipcAPI.ia.painelEnviarComando({ tipo: 'selecionar_modelo', modelo })}
         onSelecionarEscopo={(indice) =>
           window.ipcAPI.ia.painelEnviarComando({ tipo: 'selecionar_escopo', indice })

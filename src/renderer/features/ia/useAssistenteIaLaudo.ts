@@ -15,7 +15,7 @@ import { tabelaMarkdownParaHtmlSeguro } from '@/lib/ia-resposta-formatada';
 import { chaveSecao } from '@/lib/identidade-secao';
 import type { SecaoEstruturalLaudo } from '@/lib/estrutura-laudo';
 import { lerConteudoAtualEditorLaudo } from '@/lib/sincronizacao-editor-laudo';
-import { calcularOrcamentoEntradaIa, listarModelosIa, obterModeloIa, obterModeloPadraoIa, opcoesModelosIa } from '@shared/catalogos/modelos-ia.catalogo';
+import { calcularOrcamentoEntradaIa, listarModelosIa, localizarModeloIaPorId, obterModeloIa, obterModeloPadraoIa, opcoesModelosIa } from '@shared/catalogos/modelos-ia.catalogo';
 import { consultaIaExigeDivisao, formatarNumerosFiguras } from '@shared/ia-figuras-consulta';
 import type { MapaPlaceholdersResolvidos } from '@shared/placeholders/tipos';
 import {
@@ -294,7 +294,7 @@ export function useAssistenteIaLaudo(entrada: EntradaAssistenteIaLaudo) {
   const [fallbackModelo, setFallbackModelo] = useState<FallbackModeloIaPendente | null>(null);
   const [modoAcao, setModoAcao] = useState<AcaoIa | null>(null);
   const [respostaPendente, setRespostaPendente] = useState<RespostaIaPendente | null>(null);
-  const { modeloIaSessao, setModeloIaSessao, provedorIaSessao } = useModelosIaSessao(laudoId);
+  const { modeloIaSessao, setModeloIaSessao, provedorIaSessao, provedoresIa } = useModelosIaSessao(laudoId);
 
   const editorAtivoRef = useRef<string | null>(null);
   const alvosRef = useRef(new Map<string, AlvoIaCapturado>());
@@ -443,6 +443,7 @@ export function useAssistenteIaLaudo(entrada: EntradaAssistenteIaLaudo) {
     return () => window.clearTimeout(espera);
   }, [adaptador, assistenteVisivel, escopo, protegido, secoes, entrada.htmlDocumentoUnico, entrada.mapaPlaceholders]);
 
+  const opcoesModelo = provedoresIa.flatMap(opcoesModelosIa);
   const modeloAtual = provedorIaSessao ? obterModeloIa(provedorIaSessao, modeloIaSessao) : null;
   const preferenciaVigente = (contexto: string, modelo: string | null) => (
     preferenciaFiguras?.escopo === contexto && preferenciaFiguras.modelo === modelo ? preferenciaFiguras : null
@@ -1048,7 +1049,8 @@ export function useAssistenteIaLaudo(entrada: EntradaAssistenteIaLaudo) {
     const memoria = memoriaPertinente(mensagens, contexto, escopos, comProtecao);
 
     const figuras = inventariar(escopos, new Set(consultados.map(item => item.chave)), entradaRef.current.mapaPlaceholders);
-    const modelo = provedorIaSessao ? obterModeloIa(provedorIaSessao, modeloSelecionado) : null;
+    // No reenvio, o modelo da pergunta pode ser de outro provedor.
+    const modelo = localizarModeloIaPorId(modeloSelecionado) ?? modeloAtual;
     const preferencia = opcoes.preferencia !== undefined ? opcoes.preferencia : preferenciaVigente(contexto, modeloIaSessao);
     const qualidadeSalva = figuras.length ? await obterQualidadeImagemIa() : qualidadeImagem;
     const avaliacao = modelo && avaliarFiguras({
@@ -1291,7 +1293,7 @@ export function useAssistenteIaLaudo(entrada: EntradaAssistenteIaLaudo) {
         setErro(null);
       }
     } else if (comando.tipo === 'selecionar_modelo') {
-      if (provedorIaSessao && listarModelosIa(provedorIaSessao).some(item => item.id === comando.modelo)) setModeloIaSessao(comando.modelo);
+      if (opcoesModelo.some(item => item.id === comando.modelo)) setModeloIaSessao(comando.modelo);
     } else if (comando.tipo === 'aplicar_resposta') {
       const mensagem = mensagens.find(item => item.id === comando.mensagemId);
       if (mensagem) prepararAplicacao(mensagem);
@@ -1326,7 +1328,7 @@ export function useAssistenteIaLaudo(entrada: EntradaAssistenteIaLaudo) {
     planoPendente: null,
     escopoSelecionado: indiceEscopo,
     ...(modeloIaSessao ? { modeloSelecionado: modeloIaSessao } : {}),
-    ...(provedorIaSessao ? { provedorIa: provedorIaSessao } : {}),
+    provedoresIa,
     retomada: retomada?.retomada || null,
     escopos: opcoesEscopo,
     memoriaConsiderada,
@@ -1462,9 +1464,7 @@ export function useAssistenteIaLaudo(entrada: EntradaAssistenteIaLaudo) {
       onDefinirQualidadeFiguras: definirQualidadeFiguras,
       onNavegarEvidencia: (evidencia: BlocoContextoIa) => void navegarParaEvidencia(evidencia),
       modeloSelecionado: modeloIaSessao || undefined,
-      opcoesModelo: provedorIaSessao
-        ? opcoesModelosIa(provedorIaSessao)
-        : [],
+      opcoesModelo,
       onSelecionarModelo: setModeloIaSessao,
       onApplyResponse: prepararAplicacao,
       modoAplicacao: estadoPainel.modoAplicacao,

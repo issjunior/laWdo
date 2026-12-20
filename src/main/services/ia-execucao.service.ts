@@ -8,8 +8,8 @@ import { getLogger } from '../utils/logger.js';
 import { buscarRedeExterna, classificarErroRedeExterna, respostaPareceBloqueio } from '../utils/rede-externa.js';
 import type { FalhaRedeExterna } from '../utils/rede-externa.js';
 import { planejarExecucaoIa, recomporFragmentosPlanejadosIa } from '../../shared/ia-planejamento.js';
-import { calcularOrcamentoEntradaIa, listarModelosIa, localizarModeloIa, obterModeloIa } from '../../shared/catalogos/modelos-ia.catalogo.js';
-import type { ModeloIaCatalogo } from '../../shared/catalogos/modelos-ia.catalogo.js';
+import { calcularOrcamentoEntradaIa, listarModelosIa, localizarModeloIa, localizarModeloIaPorId, obterModeloIa, PROVEDORES_IA } from '../../shared/catalogos/modelos-ia.catalogo.js';
+import type { ModeloIaCatalogo, ProvedorIa } from '../../shared/catalogos/modelos-ia.catalogo.js';
 import { criarProtecaoTextoIa } from '../../shared/ia-protecao.js';
 import {
   CONFIGURACAO_IMAGEM_IA_PADRAO,
@@ -601,14 +601,30 @@ export class IaExecucaoService {
     this.checkpoints.delete(retomadaId);
   }
 
-  private async prepararExecucao(solicitacao: SolicitacaoIa): Promise<PreparacaoExecucaoIa> {
-    const contexto = await this.obterContexto();
-    if (!contexto.configurado || !contexto.provedor || !contexto.modelo) throw new Error('CONFIGURACAO_AUSENTE');
-    const provedor = contexto.provedor;
-    if (solicitacao.modelo && !localizarModeloIa(contexto.provedor, solicitacao.modelo)) throw new Error('MODELO_INCOMPATIVEL');
-    const modelo = obterModeloIa(contexto.provedor, solicitacao.modelo || contexto.modelo);
-    const chave = await configuracaoService.obter(provedor === 'groq' ? 'api_key_groq' : 'api_key_gemini');
+  private obterChave(provedor: ProvedorIa): Promise<string | null> {
+    return configuracaoService.obter(provedor === 'groq' ? 'api_key_groq' : 'api_key_gemini');
+  }
+
+  /** O modelo pedido define o provedor e a chave; sem pedido, valem os configurados como padrão. */
+  private async resolverModelo(
+    modeloId: string | undefined,
+    erroModelo: 'MODELO_INCOMPATIVEL' | 'MODELO_INDISPONIVEL' = 'MODELO_INCOMPATIVEL',
+  ): Promise<{ modelo: ModeloIaCatalogo; chave: string }> {
+    let modelo = localizarModeloIaPorId(modeloId);
+    if (modeloId && !modelo) throw new Error(erroModelo);
+    if (!modelo) {
+      const contexto = await this.obterContexto();
+      if (!contexto.configurado || !contexto.provedor) throw new Error('CONFIGURACAO_AUSENTE');
+      modelo = obterModeloIa(contexto.provedor, contexto.modelo);
+    }
+    const chave = await this.obterChave(modelo.provedor);
     if (!chave) throw new Error('CONFIGURACAO_AUSENTE');
+    return { modelo, chave };
+  }
+
+  private async prepararExecucao(solicitacao: SolicitacaoIa): Promise<PreparacaoExecucaoIa> {
+    const { modelo, chave } = await this.resolverModelo(solicitacao.modelo);
+    const { provedor } = modelo;
     const perfil = await this.obterPerfil();
     const mascarar = await this.deveMascararConteudo();
     const enviarConteudoIntegral = !mascarar;
@@ -659,10 +675,16 @@ export class IaExecucaoService {
   async obterContexto(): Promise<ContextoIa> {
     const provedor = await configuracaoService.obter('provedor_ia');
     if (provedor !== 'groq' && provedor !== 'gemini') return { configurado: false, suportaVisao: false };
-    const chave = await configuracaoService.obter(provedor === 'groq' ? 'api_key_groq' : 'api_key_gemini');
+    const chave = await this.obterChave(provedor);
     const modeloSalvo = await configuracaoService.obter(provedor === 'groq' ? 'modelo_ia_padrao' : 'modelo_gemini_padrao');
     const modelo = obterModeloIa(provedor, modeloSalvo);
-    return { configurado: Boolean(chave), provedor, modelo: modelo.id, suportaVisao: modelo.suportaVisao };
+    const provedoresConfigurados: ProvedorIa[] = [];
+    for (const item of PROVEDORES_IA) {
+      // Uma chave ilegível do outro provedor não pode impedir o uso do padrão.
+      const salva = item === provedor ? chave : await this.obterChave(item).catch(() => null);
+      if (salva) provedoresConfigurados.push(item);
+    }
+    return { configurado: Boolean(chave), provedor, modelo: modelo.id, suportaVisao: modelo.suportaVisao, provedoresConfigurados };
   }
 
   async testarConexao(solicitacao?: SolicitacaoTesteConexaoIa): Promise<ContextoIa> {
@@ -670,7 +692,7 @@ export class IaExecucaoService {
     const provedor = solicitacao?.provedor ?? contextoPersistido?.provedor;
     const modeloId = solicitacao?.modelo.trim() ?? contextoPersistido?.modelo;
     const chave = solicitacao?.apiKey.trim()
-      || (provedor ? await configuracaoService.obter(provedor === 'groq' ? 'api_key_groq' : 'api_key_gemini') : null);
+      || (provedor ? await this.obterChave(provedor) : null);
     if (!provedor || !modeloId || !chave) throw new Error('CONFIGURACAO_AUSENTE');
     const modelo = localizarModeloIa(provedor, modeloId);
     if (!modelo) throw new Error('MODELO_INDISPONIVEL');
@@ -749,13 +771,8 @@ export class IaExecucaoService {
     solicitacao: SolicitacaoConsultaIa,
     aoProgredir?: (fase: 'preparando' | 'analisando' | 'consolidando' | 'verificando') => void,
   ): Promise<RespostaConsultaIa> {
-    const contexto = await this.obterContexto();
-    if (!contexto.configurado || !contexto.provedor || !contexto.modelo) throw new Error('CONFIGURACAO_AUSENTE');
-    const chave = await configuracaoService.obter(contexto.provedor === 'groq' ? 'api_key_groq' : 'api_key_gemini');
-    if (!chave) throw new Error('CONFIGURACAO_AUSENTE');
-    if (solicitacao.modelo && !localizarModeloIa(contexto.provedor, solicitacao.modelo)) throw new Error('MODELO_INCOMPATIVEL');
-    const catalogoModelo = obterModeloIa(contexto.provedor, solicitacao.modelo || contexto.modelo);
-    const modelo = catalogoModelo.id;
+    const { modelo: catalogoModelo, chave } = await this.resolverModelo(solicitacao.modelo);
+    const { id: modelo, provedor } = catalogoModelo;
     const mascarar = await this.deveMascararConteudo();
     // Campos resolvidos só o renderer reconhece: sem a confirmação dele, nada é enviado.
     if (mascarar && !solicitacao.conteudoProtegido) throw new Error('PROTECAO_NAO_APLICADA');
@@ -805,11 +822,11 @@ export class IaExecucaoService {
         // A preferência pode ter mudado enquanto as imagens eram preparadas.
         if (await this.deveMascararConteudo()) throw new Error('IMAGEM_PROTEGIDA');
         log.info('Consulta de IA com figuras', {
-          operationId: solicitacao.operationId, provedor: contexto.provedor, modelo,
+          operationId: solicitacao.operationId, provedor, modelo,
           figuras: figuras.itens.length, imagens: imagens.length,
         });
       }
-      const consulta = await this.executarConsultaFactual(solicitacao, contexto.provedor, chave, catalogoModelo, {
+      const consulta = await this.executarConsultaFactual(solicitacao, provedor, chave, catalogoModelo, {
         pergunta,
         memoria,
         blocos: montarBlocos(solicitacao.blocos),
@@ -823,7 +840,7 @@ export class IaExecucaoService {
     aoProgredir?.('analisando');
     const parciais = await mapearComConcorrencia(lotes, 3, lote => this.executarConsultaFactual(
       { ...solicitacao, blocos: lote },
-      contexto.provedor!,
+      provedor,
       chave,
       catalogoModelo,
       { pergunta, memoria, blocos: montarBlocos(lote) },
@@ -833,7 +850,7 @@ export class IaExecucaoService {
     aoProgredir?.('consolidando');
     const consulta = await this.executarConsultaFactual(
       solicitacao,
-      contexto.provedor,
+      provedor,
       chave,
       catalogoModelo,
       {
@@ -851,8 +868,8 @@ export class IaExecucaoService {
       solicitacao.figuras ? `${INSTRUCAO_CONSOLIDACAO_IA} ${INSTRUCAO_SEM_FIGURAS_CONSULTA_IA}` : INSTRUCAO_CONSOLIDACAO_IA,
     );
     aoProgredir?.('verificando');
-    log.info('Consulta de IA consolidada', { operationId: solicitacao.operationId, provedor: contexto.provedor, modelo, blocos: solicitacao.blocos.length, lotes: lotes.length, estado: consulta.estado });
-    const modeloPrecisao = listarModelosIa(contexto.provedor).find(item => item.perfil === 'maior_precisao' && item.id !== modelo);
+    log.info('Consulta de IA consolidada', { operationId: solicitacao.operationId, provedor, modelo, blocos: solicitacao.blocos.length, lotes: lotes.length, estado: consulta.estado });
+    const modeloPrecisao = listarModelosIa(provedor).find(item => item.perfil === 'maior_precisao' && item.id !== modelo);
     const restaurada = restaurarConsulta(consulta);
     return modeloPrecisao && restaurada.estado !== 'conversa'
       ? { ...restaurada, recomendacao: `Para consultas extensas futuras, ${modeloPrecisao.rotulo} pode oferecer maior precisão.` }
@@ -1213,14 +1230,8 @@ export class IaExecucaoService {
 
   private async descreverImagemSemEncerrar(solicitacao: SolicitacaoDescricaoImagemIa): Promise<RespostaDescricaoImagemIa> {
     if (!solicitacao.operationId || !solicitacao.laudoId || !solicitacao.imagemId) throw new Error('ENTRADA_INVALIDA');
-    const contexto = await this.obterContexto();
-    if (!contexto.configurado || !contexto.provedor || !contexto.modelo) throw new Error('CONFIGURACAO_AUSENTE');
-    const escolhido = solicitacao.modelo ? localizarModeloIa(contexto.provedor, solicitacao.modelo) : undefined;
-    if (solicitacao.modelo && !escolhido) throw new Error('MODELO_INDISPONIVEL');
-    const modelo = escolhido ?? obterModeloIa(contexto.provedor, contexto.modelo);
-    if (!(escolhido ? escolhido.suportaVisao : contexto.suportaVisao)) throw new Error('MODELO_INCOMPATIVEL');
-    const chave = await configuracaoService.obter(contexto.provedor === 'groq' ? 'api_key_groq' : 'api_key_gemini');
-    if (!chave) throw new Error('CONFIGURACAO_AUSENTE');
+    const { modelo, chave } = await this.resolverModelo(solicitacao.modelo, 'MODELO_INDISPONIVEL');
+    if (!modelo.suportaVisao) throw new Error('MODELO_INCOMPATIVEL');
     if (await this.deveMascararConteudo()) throw new Error('IMAGEM_PROTEGIDA');
 
     const imagem = await obterImagemLaudoPorId(solicitacao.laudoId, solicitacao.imagemId);
@@ -1244,7 +1255,7 @@ export class IaExecucaoService {
 
     log.info('Iniciando descrição de imagem por IA', {
       operationId: solicitacao.operationId,
-      provedor: contexto.provedor,
+      provedor: modelo.provedor,
       modelo: modelo.id,
       origem: imagem.origem,
       mimeType: imagem.mimeType,
@@ -1259,7 +1270,7 @@ export class IaExecucaoService {
     const { instrucao, maxPalavras } = (await this.obterInstrucoesFiguras())[finalidade];
     const temperatura = (await this.obterPerfil()).temperatura ?? PERFIL_RESPOSTA_IA_PADRAO.temperatura!;
     const chamar = async (conteudo: unknown): Promise<string> => {
-      const resposta = await this.chamarProvedor(solicitacao.operationId, contexto.provedor!, chave, montarCorpoIa(modelo, temperatura, {
+      const resposta = await this.chamarProvedor(solicitacao.operationId, modelo.provedor, chave, montarCorpoIa(modelo, temperatura, {
         messages: [
           { role: 'system', content: SISTEMA_FIGURA_IA },
           { role: 'user', content: conteudo },
@@ -1299,7 +1310,7 @@ export class IaExecucaoService {
     const excedeuLimite = contarPalavras(descricao) > maxPalavras;
     log.info('Descrição de imagem concluída', {
       operationId: solicitacao.operationId,
-      provedor: contexto.provedor,
+      provedor: modelo.provedor,
       modelo: modelo.id,
       tamanhoResposta: descricao.length,
       excedeuLimite,

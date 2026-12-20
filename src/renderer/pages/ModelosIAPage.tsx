@@ -704,7 +704,7 @@ export const ModelosIAPage: React.FC = () => {
                       <SelectContent>
                         {modelOptions.map((m) => (
                           <SelectItem key={m.id} value={m.id}>
-                            {m.etiquetas.length ? `${m.rotulo} (${m.etiquetas.join(', ')})` : m.rotulo}
+                            {`${m.rotulo} (${[...m.situacao, ...m.capacidades.filter(item => item.disponivel).map(item => item.rotulo)].join(', ')})`}
                           </SelectItem>
                         ))}
                       </SelectContent>

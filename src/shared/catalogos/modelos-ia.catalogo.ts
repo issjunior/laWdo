@@ -1,7 +1,8 @@
 export const PROVEDORES_IA = ['groq', 'gemini'] as const;
 
 export type ProvedorIa = typeof PROVEDORES_IA[number];
-export type PerfilModeloIa = 'rapido' | 'equilibrado' | 'maior_precisao';
+export const PERFIS_MODELO_IA = ['rapido', 'equilibrado', 'maior_precisao'] as const;
+export type PerfilModeloIa = typeof PERFIS_MODELO_IA[number];
 
 export interface ModeloIaCatalogo {
   id: string;
@@ -100,6 +101,13 @@ export const MODELOS_IA: readonly ModeloIaCatalogo[] = [
   },
 ];
 
+export const ROTULOS_PROVEDORES_IA: Readonly<Record<ProvedorIa, string>> = {
+  groq: 'GROQ',
+  gemini: 'GEMINI',
+};
+
+export const PROVEDOR_RECOMENDADO_IA: ProvedorIa = 'gemini';
+
 const MODELOS_PADRAO: Record<ProvedorIa, string> = {
   groq: 'openai/gpt-oss-120b',
   gemini: 'gemini-3.5-flash-lite',
@@ -119,10 +127,16 @@ export function listarModelosIa(provedor: ProvedorIa): ModeloIaCatalogo[] {
   return MODELOS_IA.filter(modelo => modelo.provedor === provedor);
 }
 
-export function localizarModeloIa(provedor: ProvedorIa, id: string | null | undefined): ModeloIaCatalogo | undefined {
+/** O identificador é único no catálogo inteiro e, por isso, define também o provedor. */
+export function localizarModeloIaPorId(id: string | null | undefined): ModeloIaCatalogo | undefined {
   if (!id) return undefined;
   const atual = Object.hasOwn(MODELOS_SUBSTITUIDOS, id) ? MODELOS_SUBSTITUIDOS[id] : id;
-  return MODELOS_IA.find(modelo => modelo.provedor === provedor && modelo.id === atual);
+  return MODELOS_IA.find(modelo => modelo.id === atual);
+}
+
+export function localizarModeloIa(provedor: ProvedorIa, id: string | null | undefined): ModeloIaCatalogo | undefined {
+  const modelo = localizarModeloIaPorId(id);
+  return modelo?.provedor === provedor ? modelo : undefined;
 }
 
 export function obterModeloIa(provedor: ProvedorIa, id: string | null | undefined): ModeloIaCatalogo {
@@ -138,32 +152,41 @@ export function nomeModeloIa(id: string): string {
   return MODELOS_IA.find(modelo => modelo.id === id)?.rotulo ?? id;
 }
 
+/** Lista única: todo modelo responde a todas as capacidades, na mesma ordem. */
+const CAPACIDADES_MODELO_IA: readonly { rotulo: string; atende: (modelo: ModeloIaCatalogo) => boolean }[] = [
+  { rotulo: 'rápido', atende: modelo => modelo.perfil === 'rapido' },
+  { rotulo: 'equilibrado', atende: modelo => modelo.perfil === 'equilibrado' },
+  { rotulo: 'maior precisão', atende: modelo => modelo.perfil === 'maior_precisao' },
+  { rotulo: 'imagem', atende: modelo => modelo.suportaVisao },
+];
+
+export interface CapacidadeModeloIa {
+  rotulo: string;
+  disponivel: boolean;
+}
+
 export interface OpcaoModeloIa {
   id: string;
+  provedor: ProvedorIa;
   rotulo: string;
   perfil: PerfilModeloIa;
-  etiquetas: string[];
+  capacidades: CapacidadeModeloIa[];
+  /** Situação do modelo no catálogo, como padrão ou em prévia. */
+  situacao: string[];
 }
 
 export function opcoesModelosIa(provedor: ProvedorIa): OpcaoModeloIa[] {
   return listarModelosIa(provedor).map(modelo => ({
     id: modelo.id,
+    provedor,
     rotulo: modelo.rotulo,
     perfil: modelo.perfil,
-    etiquetas: [
+    capacidades: CAPACIDADES_MODELO_IA.map(({ rotulo, atende }) => ({ rotulo, disponivel: atende(modelo) })),
+    situacao: [
       modelo.id === MODELOS_PADRAO[provedor] && 'padrão',
-      modelo.suportaVisao && 'imagens',
       modelo.emPrevia && 'em prévia',
-    ].filter(etiqueta => typeof etiqueta === 'string'),
+    ].filter(situacao => typeof situacao === 'string'),
   }));
-}
-
-export function rotuloPerfilModeloIa(perfil: PerfilModeloIa): string {
-  return {
-    rapido: 'Rápido',
-    equilibrado: 'Equilibrado',
-    maior_precisao: 'Maior precisão',
-  }[perfil];
 }
 
 export function calcularOrcamentoEntradaIa(modelo: ModeloIaCatalogo): number {
