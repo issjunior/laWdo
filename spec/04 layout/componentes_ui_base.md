@@ -12,6 +12,8 @@ Na área de edição de Laudos, consulte também o [Padrão de elaboração](../
 - Containers e dados: `card.tsx`, `table.tsx`.
 - Entrada: `select.tsx`, `textarea.tsx`.
 - Sobreposições e menus: `dialog.tsx`, `sheet.tsx`, `dropdown-menu.tsx`, `context-menu.tsx`.
+- Conversa: `message-scroller.tsx`, histórico que preserva a posição de leitura, sobre `@shadcn/react`.
+- Identidade: `marca-dagua.tsx`, logo ao fundo do conteúdo (Dashboard e Assistente IA).
 - Navegação: `sidebar.tsx`.
 - Layout redimensionável: `resizable.tsx`, wrapper de `react-resizable-panels`.
 

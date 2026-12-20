@@ -4,21 +4,51 @@
 
 O assistente é um painel do editor de laudos, integrado no dock direito ou em janela destacada. `useAssistenteIaLaudo.ts` (`src/renderer/features/ia/`), usado por `LaudosPage.tsx`, mantém sessão, alvo capturado, histórico, operação, propostas e execuções reenviáveis. `AssistenteIaPanel.tsx` é apresentação compartilhada; `PainelIaWindow.tsx` só projeta a sessão e não acessa TinyMCE. `PainelIaErrorBoundary` isola falhas de renderização nas duas projeções. Contratos ficam em `src/shared/types/ia.types.ts`, catálogo em `src/shared/catalogos/modelos-ia.catalogo.ts`, validação IPC em `ia.handlers.ts` e execução em `ia-execucao.service.ts`.
 
-## Pedido livre, perfil e modelos
+`adaptador-editor-laudo.ts` é o ponto que lê e altera o TinyMCE para o assistente; `useConversaPersistida.ts` recupera e grava a conversa.
 
-A mensagem exibida no balão do usuário é sempre o texto original digitado. Para pedido livre, o painel permite `automático`, `curta`, `média` e `longa`; a escolha é convertida em instrução obrigatória enviada ao serviço, sem virar dado visual do histórico. Curta pede 10 palavras com tolerância de 5; média pede um parágrafo; longa pede de 2 a 3 parágrafos; automático não limita. O controle por mensagem não altera o perfil persistido.
+## Perguntas, perfil e modelos
+
+O campo de texto do Assistente só faz perguntas sobre o laudo, e o balão do usuário mostra o texto digitado. Ações sobre o texto partem da seleção (ver **Reescrever seleção**).
 
 A página Modelos de IA persiste o perfil versionado `perfil_resposta_ia` com tom, detalhamento, instruções personalizadas e temperatura de 0 a 1, em passos de 0,1. O serviço inclui pedido do usuário, perfil e temperatura no corpo de cada chamada, mantendo a instrução fixa de segurança acima de conteúdo de documento. Perfil inválido ou ausente usa padrão conservador.
 
-O catálogo local classifica cada modelo em `rápido`, `equilibrado` ou `maior precisão`, e o seletor o agrupa por esse perfil para o provedor configurado. A sessão e a janela destacada derivam as opções desse catálogo; não há consulta nem estado de disponibilidade remota por modelo. O main ainda recusa um ID fora do catálogo do provedor ou ausência de configuração. Nessas falhas, a pergunta e o escopo são preservados para cancelar, abrir configurações ou reenviar com outra alternativa local.
+O catálogo local classifica cada modelo em `rápido`, `equilibrado` ou `maior precisão`. O seletor oferece os modelos do provedor padrão e dos demais com chave salva (`provedoresConfigurados`, de `ia:obter-contexto`), agrupados por empresa, com o Gemini marcado como recomendado. Cada modelo mostra suas capacidades (perfil, imagem e áudio), riscando as ausentes, e a situação (padrão ou em prévia). O modelo escolhido define o provedor e a chave de cada execução, vale para o laudo aberto e não altera o padrão salvo. A sessão e a janela destacada (`provedoresIa`) derivam as opções desse catálogo; não há consulta nem estado de disponibilidade remota por modelo. O main ainda recusa um ID fora do catálogo ou de provedor sem chave. Nessas falhas, a pergunta e o escopo são preservados para cancelar, abrir configurações ou reenviar com outra alternativa local.
+
+## Reescrever seleção
+
+A reescrita vale somente sobre um trecho selecionado: seção e documento nunca servem de alternativa, e sem seleção não há chamada. Parte do menu de contexto do editor ou do painel, que mostra **Seleção: N palavras**, a **Instrução padrão**, os atalhos **Ortografia**, **Técnico-pericial**, **Clareza**, **Resumir** e **Expandir** e um complemento opcional de até 2.000 caracteres. São recusados, com explicação, trechos que toquem figura ou título de seção, atravessem mais de uma seção ou célula, ou cortem área protegida.
+
+A instrução de redação é editável em Modelos de IA (`instrucao_reescrita_ia`, com padrão restaurável). Vale para a reescrita e seus atalhos, exceto Ortografia.
+
+A resposta oferece **Revisar substituição**, que compara original e proposta lado a lado, permite **Editar proposta** e alerta quando números, datas ou identificadores saem, entram ou mudam de ordem. **Substituir seleção** confere o conteúdo e os limites do trecho e troca só o texto de cada nó, em um único passo de desfazer: parágrafos, formatação e campos permanecem. Uma proposta recuperada da conversa salva pode ser lida, mas não aplicada.
+
+## Inserir no laudo
+
+**Inserir no cursor**, nas respostas a perguntas e nas descrições de figura, usa a posição do cursor no momento do clique. É recusado com trecho selecionado ou com o cursor dentro de figura ou par lado a lado. Cada resposta entra uma vez; o perito pode liberar nova inserção, por exemplo após desfazer. A inserção não salva o laudo.
 
 ## Consulta, evidências e progresso
+
+O contexto da pergunta começa em **Laudo inteiro**, sem depender da posição do cursor, e volta a ele ao trocar de laudo; a escolha do perito é preservada ao recolher e reabrir o painel. A lista, no topo da caixa de pergunta, mostra o laudo inteiro e as seções em árvore, numeradas, com as subseções recuadas. Se a seção escolhida deixar de existir, o envio fica bloqueado até outra escolha. Cada pergunta registra na conversa o contexto usado.
 
 A consulta recebe `operationId`, pergunta, escopo (`secao` ou `laudo_completo`), modelo, fingerprint, blocos já extraídos e no máximo três pares de memória. A resposta validada traz estado (`respondida`, `insuficiente` ou `conflitante`), texto, modelo, evidências por ID de bloco e recomendação opcional. O renderer só aceita evidências que pertencem aos blocos enviados e as mostra recolhíveis; ao navegar uma evidência na janela destacada, envia o comando tipado de volta ao controlador.
 
 Se uma consulta de seção for insuficiente, o painel pode repetir a mesma pergunta para o documento completo; a troca de escopo limpa o alvo de imagem e conserva a pergunta. A operação de consulta expõe as fases `preparando`, `analisando`, `consolidando` e `verificando`; lote único mostra a fase ou cronômetro, enquanto ações em lote continuam mostrando lote, progresso e tentativas.
 
 O estado da janela destacada é um snapshot seguido de deltas com revisão monotônica. Campos novos de consulta, disponibilidade de modelos e estado da operação são validados como dados não confiáveis antes de atualizar a projeção; lacuna de revisão exige ressíncronização.
+
+O estado leva também `selecao`, `rotuloFigura` e `falhaConversa`. Entre os comandos estão `executar_acao` (com `complemento`), `descrever_imagem`, `inserir_descricao`, `liberar_insercao`, `limpar_conversa` e `repetir_conversa`.
+
+## Conversa salva
+
+Só laudos **Em andamento** guardam conversa. `useConversaPersistida.ts` recupera e grava cada mudança pelos canais `ia:carregar-conversa` e `ia:gravar-conversa`, com sessão exigida. `conversa-ia.service.ts` mantém um arquivo por laudo em `userData/conversas-ia/<laudoId>.json`, **sem cifragem**, como o banco e as imagens. O esquema estrito de `src/shared/types/conversa-ia.types.ts` não aceita fotos, miniaturas, HTML do documento, alvos de edição nem proposta aplicável. O limite é de 10 MB e 2.000 mensagens. A gravação é uma por vez em cada laudo, por arquivo temporário e troca.
+
+Uma falha de carga ou gravação aparece no painel e na janela destacada, com **Tentar novamente**, sem nova chamada à IA; enquanto a carga não se confirma, nada é gravado por cima do arquivo. Um arquivo ilegível é renomeado, com aviso. A geração da conversa muda a cada remoção ou substituição, e gravações da geração anterior são recusadas (`CONVERSA_ENCERRADA`).
+
+**Limpar conversa**, no cabeçalho, esvazia o histórico e remove o arquivo. Concluir e excluir o laudo ou a REP apagam a conversa; a reabertura começa vazia e só prossegue depois de a remoção se confirmar. A inicialização remove conversas de laudos concluídos ou inexistentes e temporários interrompidos. A conversa acompanha o [backup completo](../14%20backup/backup_usuario.md), o envio manual ao [Google Drive](../14%20backup/google_drive.md) e, por escolha, o [`.bkp` do laudo](../03%20laudo/exportar_laudo.md).
+
+## Conversa vazia e sugestão de pergunta
+
+Com a conversa vazia, `HistoricoIa.tsx` mostra instruções (perguntar, selecionar para reescrever e, sem figura indicada, clicar em uma imagem para descrevê-la) sobre a marca d'água do aplicativo. O campo vazio sugere uma pergunta: a proposta pela IA na última resposta do mesmo contexto ou uma local, conforme a seção, sem repetir as já feitas (`sugestoes-pergunta.ts`). O rodapé informa que a conversa fica salva neste computador até a conclusão do laudo.
 
 ## Figuras nas perguntas
 
@@ -64,7 +94,11 @@ O alvo é capturado antes da chamada. Placeholders e valores imutáveis são tok
 
 ## Imagens e verificação
 
-Descrição de imagem recebe somente IDs e é validada contra `imagens_laudo`. O modo normal devolve texto para cópia; o modo `legenda` é usado pelo Painel de Ilustrações e impõe uma linha técnico-pericial de até 15 palavras. Mudanças devem alinhar tipos shared, preload, canais permitidos, handler, serviço, controlador e ambas as projeções do painel.
+Descrição de imagem recebe somente IDs e é validada contra `imagens_laudo`. O modo normal gera a descrição pedida no Assistente; o modo `legenda` é usado pelo Painel de Ilustrações (ver `spec/03 laudo/fluxo_ilustracao.md`). A instrução e o limite de palavras de cada modo são editáveis em Modelos de IA (`instrucoes_figuras_ia`; padrão de 15 palavras na legenda e 100 na descrição). O excesso leva a uma única reformulação, sem reenviar a imagem; se persistir, nada é truncado nem aplicado sozinho.
+
+No Assistente, a figura é indicada pelo clique na imagem do laudo ou por **Descrever com IA** em Ilustrações. A descrição pode ser copiada, editada, inserida no cursor ou **Abaixo da figura** (depois da tabela, no par lado a lado). Modelo sem visão leva à oferta de um modelo compatível do mesmo provedor.
+
+Mudanças devem alinhar tipos shared, preload, canais permitidos, handler, serviço, controlador e ambas as projeções do painel.
 
 Testes cobrem contratos, lotes, consultas e evidências, falhas, comandos remotos, aplicação e layout; múltiplos monitores continuam sendo verificação manual ampla. No dock, cabeçalho e aviso de revisão permanecem fixos, e somente a lista de mensagens rola; isso é compartilhado com as regras de altura visível dos painéis em `spec/04 layout/componentes_ui_base.md`.
 

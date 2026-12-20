@@ -62,14 +62,15 @@ O **laWdo** é uma aplicação desktop nativa em **Electron** para Peritos Crimi
 
 ### FR7: Assistente IA
 
-- **Provedores Múltiplos:** Suporte a Groq e Google Gemini, com catálogo compartilhado de modelos, capacidades de visão, limites e orçamento de contexto. A seleção e as chaves independentes são configuradas somente na página Modelos de IA.
+- **Provedores Múltiplos:** Suporte a Groq e Google Gemini, com catálogo compartilhado de modelos, capacidades de visão, limites e orçamento de contexto. O provedor e o modelo padrão e as chaves independentes são configurados na página Modelos de IA; no painel, o modelo pode ser trocado entre os provedores com chave salva.
 - **Painel Único:** Assistente disponível como dock direito redimensionável ou janela destacada reencaixável, com o mesmo contexto, histórico, progresso, confirmação e operação ativa.
 - **Consultas Fundamentadas:** Perguntas sobre seção ou documento completo retornam evidências navegáveis, estado de suficiência ou conflito e recomendação; consultas insuficientes podem escalar para o documento completo preservando a pergunta.
 - **Seleção Resiliente de Modelo:** Modelos são agrupados por perfil de velocidade/precisão e têm disponibilidade explícita. Indisponibilidade, chave ausente ou incompatibilidade preservam pergunta e escopo para escolha segura de alternativa.
-- **Transformações Controladas:** Revisão gramatical, linguagem técnico-pericial, clareza, resumo, expansão e reescrita livre sobre seleção, seção ou documento; pedidos livres também podem inserir texto no cursor originalmente capturado.
+- **Transformações Controladas:** Revisão gramatical, linguagem técnico-pericial, clareza, resumo, expansão e reescrita livre somente sobre o trecho selecionado. Respostas e descrições podem ser inseridas na posição do cursor no momento do clique.
+- **Conversa por Laudo:** A conversa de um laudo em andamento é salva no computador, sem cifragem, até a conclusão, e acompanha o backup completo e as cópias cifradas previstas em FR8.
 - **Aplicação Segura:** Cada proposta permanece ligada ao alvo e ao fingerprint de origem, passa por comparação lado a lado e só altera fragmentos textuais. A estrutura HTML, figuras, formatação e tokens protegidos são revalidados, e a aplicação usa uma única operação de undo sem salvar automaticamente.
 - **Laudos Grandes:** Planejamento determinístico e processamento sequencial em lotes, com confirmação prévia, progresso, cancelamento, retomada temporária após falha e entrega atômica sem alteração parcial do documento.
-- **Descrição de Imagens:** O renderer envia apenas os IDs do laudo e da imagem persistida. O main valida pertencimento, formato, tamanho e suporte do modelo; a descrição resultante é destinada exclusivamente à cópia manual.
+- **Descrição de Imagens:** O renderer envia apenas os IDs do laudo e da imagem persistida. O main valida pertencimento, formato, tamanho e suporte do modelo. A descrição pode ser copiada ou inserida no laudo por escolha do perito; a legenda gerada é aplicada à figura quando o documento não mudou, com opção de desfazer.
 - **Preferências e Privacidade:** Perfil local de tom, detalhamento e instruções personalizadas. A preferência `Enviar conteúdo integralmente` decide entre envio de texto/imagem ou mascaramento; a voz do ditado é sempre enviada sem mascaramento. Chaves permanecem protegidas no main e conteúdo pericial não entra em logs.
 - **Segurança da Sessão:** IPC tipado e validado, operação vinculada ao renderer proprietário, revisão monotônica entre editor e janela e URL destacada contendo somente o identificador da sessão.
 

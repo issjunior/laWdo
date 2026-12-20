@@ -10,7 +10,7 @@ A página também persiste `perfil_resposta_ia`: tom, detalhamento, instruções
 
 `IaExecucaoService` fotografa provedor, modelo, perfil e privacidade antes de planejar e usa essa fotografia durante todos os lotes. Para cada chamada textual, envia a instrução fixa de segurança, a ação, o pedido do usuário, o perfil e `temperature`; o pedido não é confundido com instruções encontradas no documento. A resposta continua sendo JSON validado localmente, com uma tentativa compatível sem `response_format` quando necessária.
 
-A descrição multimodal requer modelo Groq com visão. No modo `legenda`, a solicitação exige uma única linha técnico-pericial, sem prefixo ou quebra, com no máximo 15 palavras; no modo normal retorna descrição simples para cópia manual. O renderer envia somente IDs, e o main valida vínculo, MIME e tamanho antes de ler a imagem persistida.
+A descrição multimodal requer modelo Groq com visão. A instrução e o limite de palavras da legenda e da descrição vêm de `instrucoes_figuras_ia` (padrão: 15 e 100 palavras); a legenda volta em uma linha, sem prefixo. O renderer envia somente IDs, e o main valida vínculo, MIME e tamanho antes de ler a imagem persistida.
 
 A consulta com figuras também exige modelo com visão. Vai num único pedido, sem lotes, com `content` em partes (`text` e `image_url`), sob `limiteImagensPorRequisicao` e `limiteBytesRequisicao` do catálogo. HTTP 413, ou 400 que informe excesso de tamanho, vira `REQUISICAO_GRANDE`, sem nova tentativa. O fluxo está em `spec/06 ia/painel_assistente_ia.md`.
 
