@@ -13,7 +13,7 @@ import { prepararHtmlContextoIa, resolverTextoContextoIa } from '@/lib/ia-contex
 import { protegerFragmentosIa, restaurarFragmentosIa } from '@/lib/ia-fragmentos';
 import { tabelaMarkdownParaHtmlSeguro } from '@/lib/ia-resposta-formatada';
 import { chaveSecao } from '@/lib/identidade-secao';
-import type { SecaoEstruturalLaudo } from '@/lib/estrutura-laudo';
+import { normalizarTituloSecao, type SecaoEstruturalLaudo } from '@/lib/estrutura-laudo';
 import { lerConteudoAtualEditorLaudo } from '@/lib/sincronizacao-editor-laudo';
 import { calcularOrcamentoEntradaIa, listarModelosIa, localizarModeloIaPorId, obterModeloIa, obterModeloPadraoIa, opcoesModelosIa } from '@shared/catalogos/modelos-ia.catalogo';
 import { consultaIaExigeDivisao, formatarNumerosFiguras } from '@shared/ia-figuras-consulta';
@@ -31,6 +31,7 @@ import {
   type EstadoOperacaoPainelIa,
   type FragmentoIa,
   type MensagemPainelIa,
+  type OpcaoEscopoIa,
   type ProgressoConsultaIa,
   type ProgressoIa,
   type QualidadeImagemIa,
@@ -72,6 +73,7 @@ import {
   reconstruirHtmlIa,
 } from './conteudo-ia';
 import { contarPalavras } from '@shared/types/ia-figuras.types';
+import { calcularNumeracaoSecoes } from '@shared/utils/numeracao-secoes';
 import {
   obterAvisoLimiteIa,
   obterMascaramentoIa,
@@ -170,7 +172,6 @@ const MENSAGENS_IMPEDIMENTO: Record<ImpedimentoSelecaoIa, string> = {
 };
 const ESPERA_SELECAO_MS = 200;
 const ESPERA_VALIDADE_MS = 500;
-const MENSAGEM_ESCOLHA_CONTEXTO = 'Escolha o contexto da pergunta antes de enviar.';
 const MENSAGEM_CONTEXTO_INDISPONIVEL = 'A seção escolhida não está mais disponível. Escolha outro contexto.';
 const MENSAGEM_POSICAO_INSERCAO = 'Posicione o cursor no texto do laudo, fora de figuras e sem trecho selecionado, antes de inserir a resposta.';
 
@@ -274,7 +275,7 @@ export function useAssistenteIaLaudo(entrada: EntradaAssistenteIaLaudo) {
 
   const [aberto, setAberto] = useState(false);
   const [destacado, setDestacado] = useState(false);
-  const [escopo, setEscopo] = useState<string | null>(null);
+  const [escopo, setEscopo] = useState<string>(ESCOPO_DOCUMENTO);
   const [figura, setFigura] = useState<FiguraIndicada | null>(null);
   const [selecao, setSelecao] = useState<SelecaoPainelIa | null>(null);
   const [mensagens, setMensagens] = useState<ChatMessage[]>([]);
@@ -316,8 +317,6 @@ export function useAssistenteIaLaudo(entrada: EntradaAssistenteIaLaudo) {
   const assistenteVisivelRef = useRef(false);
   assistenteVisivelRef.current = destacado || (aberto && !painelRecolhido);
   const assistenteVisivel = assistenteVisivelRef.current;
-  const semEscopoRef = useRef(true);
-  semEscopoRef.current = escopo === null;
   const ocupado = () => consultaEmCursoRef.current || Boolean(operacaoRef.current);
 
   const adaptador = useMemo(() => criarAdaptadorEditorLaudo<Editor>(modoEditor, {
@@ -336,26 +335,26 @@ export function useAssistenteIaLaudo(entrada: EntradaAssistenteIaLaudo) {
   adaptadorRef.current = adaptador;
 
   const indiceEscopo = (() => {
-    if (escopo === null) return null;
     if (escopo === ESCOPO_DOCUMENTO) return -1;
     const indice = secoes.findIndex((_, i) => chaveSecao(secoes, i) === escopo);
     return indice < 0 ? null : indice;
   })();
   const nos = nosDasSecoes(secoes);
   const tituloEscopo = indiceEscopo === null
-    ? (escopo === null ? '' : 'Seção indisponível')
+    ? 'Seção indisponível'
     : indiceEscopo === -1 ? ROTULO_DOCUMENTO : rotuloSecao(nos, nos[indiceEscopo].chave);
   const rotulosRepetidos = new Map<string, number>();
-  const opcoesEscopo = [
+  const numeracao = calcularNumeracaoSecoes(secoes);
+  const opcoesEscopo: OpcaoEscopoIa[] = [
     { id: -1, titulo: ROTULO_DOCUMENTO },
     ...ordenarEmArvore(nos).map(no => {
-      const rotulo = rotuloSecao(nos, no.chave);
+      const rotulo = [numeracao[no.indice], normalizarTituloSecao(no.titulo)].filter(Boolean).join(' ');
       const vez = (rotulosRepetidos.get(rotulo) ?? 0) + 1;
       rotulosRepetidos.set(rotulo, vez);
-      return { id: no.indice, titulo: vez > 1 ? `${rotulo} (${vez})` : rotulo };
+      return { id: no.indice, titulo: vez > 1 ? `${rotulo} (${vez})` : rotulo, nivel: secoes[no.indice].nivel - 2 };
     }),
   ];
-  const memoriaConsiderada = escopo === null ? 0 : memoriaPertinente(mensagens, escopo, nos, protegido).length;
+  const memoriaConsiderada = memoriaPertinente(mensagens, escopo, nos, protegido).length;
   // Calculado no clique e nas mudanças de conteúdo: relê o editor, caro demais para cada renderização.
   const rotuloFigura = figura?.rotulo ?? null;
 
@@ -372,7 +371,7 @@ export function useAssistenteIaLaudo(entrada: EntradaAssistenteIaLaudo) {
   // Conversa, alvos e rascunho pertencem a um laudo e nunca passam para outro.
   useEffect(() => {
     setMensagens([]);
-    setEscopo(null);
+    setEscopo(ESCOPO_DOCUMENTO);
     setFigura(null);
     setSelecao(null);
     setErro(null);
@@ -430,7 +429,7 @@ export function useAssistenteIaLaudo(entrada: EntradaAssistenteIaLaudo) {
 
   // Figuras do contexto, relidas quando ele ou o laudo mudam: o perito vê o que vai antes de enviar.
   useEffect(() => {
-    if (!assistenteVisivel || escopo === null) return;
+    if (!assistenteVisivel) return;
     const espera = window.setTimeout(() => {
       const escopos = adaptador.listarEscopos();
       const consultados = secoesConsultadas(escopos, escopo);
@@ -448,7 +447,7 @@ export function useAssistenteIaLaudo(entrada: EntradaAssistenteIaLaudo) {
   const preferenciaVigente = (contexto: string, modelo: string | null) => (
     preferenciaFiguras?.escopo === contexto && preferenciaFiguras.modelo === modelo ? preferenciaFiguras : null
   );
-  const figurasPergunta = !modeloAtual || escopo === null || contextoFiguras?.escopo !== escopo ? null : avaliarFiguras({
+  const figurasPergunta = !modeloAtual || contextoFiguras?.escopo !== escopo ? null : avaliarFiguras({
     figuras: contextoFiguras.figuras,
     modelo: modeloAtual,
     modeloCompativel: modeloComVisao(provedorIaSessao),
@@ -459,7 +458,6 @@ export function useAssistenteIaLaudo(entrada: EntradaAssistenteIaLaudo) {
   });
 
   const alterarPreferenciaFiguras = (alteracao: Partial<PreferenciaFiguras>) => {
-    if (escopo === null) return;
     const base = preferenciaVigente(escopo, modeloIaSessao)
       ?? { escopo, modelo: modeloIaSessao, incluir: null, chaves: null, manterOriginal: false };
     setPreferenciaFiguras({ ...base, ...alteracao });
@@ -493,10 +491,8 @@ export function useAssistenteIaLaudo(entrada: EntradaAssistenteIaLaudo) {
     return () => { remover(); removerConsulta(); };
   }, []);
 
-  /** Na primeira abertura, o contexto é a seção do cursor; depois, a escolha é preservada. */
+  /** O contexto começa no laudo inteiro; a escolha do perito é preservada ao reabrir. */
   const exibir = () => {
-    const secaoDoCursor = adaptador.escopoDoCursor();
-    setEscopo(atual => atual ?? secaoDoCursor);
     entradaRef.current.aoExibirPainel();
     setAberto(true);
     setErro(null);
@@ -526,10 +522,6 @@ export function useAssistenteIaLaudo(entrada: EntradaAssistenteIaLaudo) {
       esperaSelecaoRef.current = null;
       if (!assistenteVisivelRef.current) return;
       atualizarSelecao();
-      // Com o painel já aberto ao entrar no laudo, o contexto vem da primeira posição do cursor.
-      if (!semEscopoRef.current) return;
-      const secaoDoCursor = adaptadorRef.current.escopoDoCursor();
-      if (secaoDoCursor) setEscopo(atual => atual ?? secaoDoCursor);
     }, ESPERA_SELECAO_MS);
   }, [atualizarSelecao]);
   useEffect(() => () => {
@@ -981,10 +973,6 @@ export function useAssistenteIaLaudo(entrada: EntradaAssistenteIaLaudo) {
   const consultar = async (pergunta: string, modeloForcado?: string, escopoForcado?: string, opcoes: OpcoesConsulta = {}) => {
     if (carregando || ocupado()) return;
     const contexto = escopoForcado ?? escopo;
-    if (contexto === null) {
-      setErro(MENSAGEM_ESCOLHA_CONTEXTO);
-      return;
-    }
     const escopos = adaptador.listarEscopos();
     const consultados = secoesConsultadas(escopos, contexto);
     if (!consultados.length) {
@@ -1314,7 +1302,7 @@ export function useAssistenteIaLaudo(entrada: EntradaAssistenteIaLaudo) {
   }, [laudoId]);
 
   const estadoPainel: Omit<CamposEstadoPainelIa, 'mensagens'> = {
-    titulo: tituloEscopo || 'Escolha o contexto da pergunta',
+    titulo: tituloEscopo,
     carregando,
     estadoOperacao,
     erro,
@@ -1438,7 +1426,7 @@ export function useAssistenteIaLaudo(entrada: EntradaAssistenteIaLaudo) {
     descreverFiguraDoLaudo,
     propsPainel: {
       secaoTitulo: tituloEscopo,
-      editorId: indiceEscopo === null ? '' : String(escopo),
+      editorId: indiceEscopo === null ? '' : escopo,
       messages: mensagens,
       rascunho: rascunhoRef.current,
       onRascunho: (texto: string) => { rascunhoRef.current = texto; },

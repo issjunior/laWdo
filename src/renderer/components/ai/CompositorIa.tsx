@@ -12,7 +12,9 @@ import { Input } from '@/components/ui/input';
 import {
   Select,
   SelectContent,
+  SelectGroup,
   SelectItem,
+  SelectLabel,
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
@@ -20,7 +22,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
 import type { OpcaoModeloIa } from '@shared/catalogos/modelos-ia.catalogo';
 import { perguntaTrataDeImagens } from '@shared/ia-figuras-consulta';
-import type { AcaoIa, FigurasPerguntaIa, SelecaoPainelIa } from '@shared/types/ia.types';
+import type { AcaoIa, FigurasPerguntaIa, OpcaoEscopoIa, SelecaoPainelIa } from '@shared/types/ia.types';
 import { FigurasPergunta, type AcoesFigurasPergunta } from './FigurasPergunta';
 import { SeletorModeloIa } from './SeletorModeloIa';
 import { ATALHOS_REESCRITA, rotulosAcaoIa } from './tipos-conversa';
@@ -37,7 +39,7 @@ interface CompositorIaProps extends AcoesFigurasPergunta {
   onRascunho?: (texto: string) => void;
   memoriaConsiderada: number;
   secaoTitulo: string;
-  opcoesEscopo: Array<{ id: number; titulo: string }>;
+  opcoesEscopo: OpcaoEscopoIa[];
   escopoSelecionado: number | null;
   onSelecionarEscopo?: (id: number) => void;
   selecao: SelecaoPainelIa | null;
@@ -179,17 +181,20 @@ export function CompositorIa({
           disabled={loading || !onSelecionarEscopo}
         >
           <SelectTrigger
-            className="h-7 w-auto max-w-full gap-1 border-0 bg-transparent px-2 py-0 text-left text-xs font-medium hover:bg-accent focus:ring-1 [&>span]:truncate"
+            className="h-7 w-auto max-w-full gap-1 px-2 py-0 text-left text-xs font-medium hover:bg-accent focus:ring-1 [&>span]:truncate"
             aria-label="Contexto atual da IA"
           >
             <SelectValue placeholder={secaoTitulo || 'Escolha o contexto da pergunta'} />
           </SelectTrigger>
           <SelectContent>
-            {opcoesEscopo.map(opcao => (
-              <SelectItem key={opcao.id} value={String(opcao.id)} className="text-xs">
-                {opcao.titulo}
-              </SelectItem>
-            ))}
+            <SelectGroup>
+              <SelectLabel className="mb-1 rounded-sm bg-muted text-xs font-bold tracking-wider">Contexto</SelectLabel>
+              {opcoesEscopo.map(opcao => (
+                <SelectItem key={opcao.id} value={String(opcao.id)} className={cn('text-xs', opcao.nivel && 'pl-12')}>
+                  <span className="uppercase">{opcao.titulo}</span>
+                </SelectItem>
+              ))}
+            </SelectGroup>
           </SelectContent>
         </Select>
         <div className="relative">

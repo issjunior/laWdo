@@ -4,7 +4,7 @@ import { Badge } from '@/components/ui/badge';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { tabelaMarkdownParaHtmlSeguro, tabelaMarkdownParaTexto } from '@/lib/ia-resposta-formatada';
 import { Bot, Loader2, ExternalLink, PanelRightOpen, Trash2, X } from 'lucide-react';
-import type { AcaoIa, BlocoContextoIa, FigurasPerguntaIa, ProgressoConsultaIa, ProgressoIa, RetomadaIa, SelecaoPainelIa } from '@shared/types/ia.types';
+import type { AcaoIa, BlocoContextoIa, FigurasPerguntaIa, OpcaoEscopoIa, ProgressoConsultaIa, ProgressoIa, RetomadaIa, SelecaoPainelIa } from '@shared/types/ia.types';
 import type { DestinoDescricaoIa } from '@shared/types/ia-figuras.types';
 import { BotaoConfigurarProxy } from '@/components/rede/BotaoConfigurarProxy';
 import { MENSAGEM_PROXY_AUTENTICACAO } from '@shared/types/rede.types';
@@ -37,7 +37,7 @@ interface AssistenteIaPanelProps extends AcoesFigurasPergunta {
   progressoConsulta?: ProgressoConsultaIa | null;
   error?: string | null;
   avisoLimite?: { mensagem: string; tentarNovamenteEm?: number } | null;
-  opcoesEscopo?: Array<{ id: number; titulo: string }>;
+  opcoesEscopo?: OpcaoEscopoIa[];
   escopoSelecionado?: number | null;
   onSelecionarEscopo?: (id: number) => void;
   onExecutarAcao?: (acao: AcaoIa, complemento?: string) => void;

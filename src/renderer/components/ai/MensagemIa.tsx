@@ -168,7 +168,7 @@ export const MensagemIa = memo(function MensagemIa({
     >
       {mensagem.contexto && (!assistente || mensagem.contextoIndisponivel) && (
         <span className="mb-1 max-w-[90%] break-words text-[10px] font-medium text-muted-foreground">
-          {mensagem.contexto.rotulo}
+          Contexto: <span className="uppercase">{mensagem.contexto.rotulo}</span>
           {mensagem.contextoIndisponivel && ' (contexto não está mais disponível)'}
         </span>
       )}

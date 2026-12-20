@@ -129,7 +129,7 @@ const perguntar = (assistente: ReturnType<typeof montar>) => {
   act(() => assistente.painel().onSendMessage('Quais avarias?'))
 }
 
-// Sem a seção do cursor, o contexto precisaria ser escolhido antes do envio.
+// O foco define onde as respostas entram; o contexto começa no laudo inteiro.
 const abrirNaSecaoDoCursor = (assistente: ReturnType<typeof montar>) => {
   act(() => assistente.falso.focar())
   act(() => assistente.result.current.abrir())

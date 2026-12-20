@@ -560,6 +560,14 @@ export interface SelecaoPainelIa {
   impedimento: string | null;
 }
 
+/** Contexto que o perito pode escolher para a pergunta; `id` -1 é o laudo inteiro. */
+export interface OpcaoEscopoIa {
+  id: number;
+  titulo: string;
+  /** Profundidade na estrutura do laudo: 0 para seção, 1 para subseção. */
+  nivel?: number;
+}
+
 export interface EstadoPainelIa {
   revisao: number;
   titulo: string;
@@ -578,7 +586,7 @@ export interface EstadoPainelIa {
   planoPendente: PlanoExecucaoIaResumo | null;
   retomada: RetomadaIa | null;
   mensagens: MensagemPainelIa[];
-  escopos: Array<{ id: number; titulo: string }>;
+  escopos: OpcaoEscopoIa[];
   escopoSelecionado?: number | null;
   modeloSelecionado?: string;
   /** Provedores cujos modelos o painel oferece. */
@@ -729,7 +737,8 @@ function escoposPainelIaValidos(valor: unknown): valor is EstadoPainelIa['escopo
   return Array.isArray(valor) && valor.every(escopo => {
     if (!escopo || typeof escopo !== 'object') return false;
     const item = escopo as Record<string, unknown>;
-    return Number.isInteger(item.id) && typeof item.titulo === 'string';
+    return Number.isInteger(item.id) && typeof item.titulo === 'string'
+      && (item.nivel === undefined || (Number.isInteger(item.nivel) && (item.nivel as number) >= 0));
   });
 }
 
