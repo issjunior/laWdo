@@ -33,7 +33,7 @@ O mapeamento por globs é só ponto de partida. Depois dele:
 
 ## 2. Relatório e aprovação
 
-Informe o modelo real com `--modelo` ou `CODEX_MODEL_NAME`; sem ambos o script usa `gpt-5`, então confira o campo antes de apresentar. Apresente neste formato:
+Informe o modelo real com `--modelo`. Sem ele, o script usa `CLAUDE_MODEL_NAME` ou `CODEX_MODEL_NAME` e, na falta deles, `gpt-5`; confira o campo antes de apresentar. Apresente neste formato:
 
 ```
 ## /spec — Relatório
