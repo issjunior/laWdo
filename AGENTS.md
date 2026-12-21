@@ -35,6 +35,7 @@ Requer Node.js e npm nas versões de `engines` em `package.json`.
 | `npm run knip` / `dead-code:check` | Auditoria observacional de código morto |
 | `npm run spec:auditar` / `spec:registrar` | Auditoria e registro de specs (`/spec`) |
 | `/graphify` | Consulta ao knowledge graph local (`graphify-out/`) |
+| `npm run graphify:configurar` | Configura o Graphify em cada computador (pacote, skill oficial, hooks e grafo local) |
 
 Após alterar código, execute `npm run type-check` e `npm run lint`; se envolver banco ou IPC, também `npm test`. Alterações somente em `spec/**` têm validação própria, descrita no fluxo de desenvolvimento.
 

@@ -18,6 +18,7 @@
     "build:renderer:diagnostico": "vite build --sourcemap",
     "diagnostico:configurar-codex": "node scripts/diagnostico/configurar-codex.mjs",
     "diagnostico:gerar-manifesto": "node scripts/diagnostico/gerar-manifesto-fontes.mjs",
+    "graphify:configurar": "node scripts/graphify/configurar.mjs",
     "start": "electron .",
     "prebuild": "node scripts/copy-tinymce.mjs",
     "postbuild": "node scripts/fix-imports.mjs",
