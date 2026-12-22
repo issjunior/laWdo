@@ -56,6 +56,8 @@ O envio manual pode incluir laudo em andamento; o automático aceita apenas conc
 
 O envio manual de laudo **Em andamento** leva a conversa salva do Assistente IA no pacote; o envio automático e o de laudos concluídos ou entregues não levam. O diálogo de envio avisa que versões anteriores do laWdo não abrem uma cópia com conversa. O contrato da conversa está em [Assistente IA](../06%20ia/painel_assistente_ia.md).
 
+A cópia de laudo em andamento também leva os rascunhos de croqui; versões do laWdo sem o croqui não abrem um pacote que os contenha, e o diálogo de envio não avisa sobre eles.
+
 O envio automático enfileira a conclusão quando ativado e processa uma fila por usuário, sem concorrência entre processamentos da mesma conta. Falhas transitórias permanecem pendentes e são reagendadas; conteúdo com imagem externa e falta de cota ficam em `aguardando_correcao`, sem repetição automática até correção ou nova condição. Cópia movida para fora da hierarquia do laWdo ou com pastas alteradas (`pasta_copia_invalida`) também fica em `aguardando_correcao` (`motivoEspera: 'pasta'`), sem reagendamento; a mensagem orienta devolver o arquivo a `laWdo/ano/mês/REP` ou enviá-lo para a Lixeira, e o item é tentado de novo no próximo envio ou retomada da fila. Falhas registram etapa, código e tentativa para diagnóstico.
 
 ## Consulta, verificação, prévia e restauração

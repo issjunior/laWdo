@@ -137,7 +137,7 @@ Cada cópia recebe identidade própria, independente do identificador da imagem 
 | 2 | Implementada e registrada na branch `feature/croqui`. Falta a conferência do perito. |
 | 3 a 8 | Implementadas, verificadas no aplicativo não empacotado e testadas pelo desenvolvedor como primeira entrega. |
 
-O código está no GitHub, na branch `feature/croqui`. O PR para o `main` ainda não está aberto: faltam os testes de regressão e as specs. O `npm run pack` não foi concluído por falta de espaço em disco.
+O código está no GitHub, na branch `feature/croqui`. Não há PR aberto para o `main`. Os testes de regressão, as specs e a revisão de segurança estão concluídos; ver [Verificação antes do PR](#verificação-antes-do-pr-22122026). O `npm run pack` não foi concluído por falta de espaço em disco.
 
 **Entregue na etapa 1:** via reta ou curva com faixas por lado, automóvel, poste, cota vinculada, desfazer e refazer, projeto `.lawcroqui`, exportação em PNG e PDF A4 e aviso de alterações não salvas. O código está em `src/renderer/components/croqui/`, `src/shared/croqui/`, `src/shared/types/croqui.types.ts`, `croqui.service.ts` e `croqui.handlers.ts`.
 
@@ -149,16 +149,16 @@ O código está no GitHub, na branch `feature/croqui`. O PR para o `main` ainda 
 
 **Pendente antes do PR:**
 
-- [ ] Testes de regressão: validação do documento, vínculos das cotas e da sinalização, histórico, geometria, gravação do arquivo, salvamento automático, BKP com croquis, conclusão e biblioteca de modelos.
-- [ ] Spec em `spec/16 ferramentas/`, revisão de segurança Electron e cobertura no manifesto.
+- [x] Testes de regressão: validação do documento, vínculos das cotas e da sinalização, histórico, geometria, gravação do arquivo, salvamento automático, BKP com croquis, conclusão e biblioteca de modelos.
+- [x] [Spec](../16%20ferramentas/croqui_transito.md) em `spec/16 ferramentas/`, revisão de segurança Electron e cobertura no manifesto.
 
 **Entregue na etapa 2:** cruzamentos em T e de quatro braços com ângulo, comprimento, faixas, largura, acostamento, canteiro, meio-fio, piso e pintura por braço; mudanças de faixa na via com alças de início e fim; e superfícies desenhadas por cantos (asfalto, terra, calçada e vegetação). O sentido é definido pela quantidade de faixas de cada lado; as setas de direção ficam para a etapa 4. O projeto continua na versão 1, e os salvos na etapa 1 abrem sem ajustes.
 
 Verificado no Windows, no aplicativo não empacotado, com perfil isolado e diálogos simulados: os cenários de cruzamento e de afunilamento, desfazer e refazer, cancelamento com Esc, salvar, reabrir e exportar em PNG e PDF. Falta conferir a figura impressa em A4.
 
-**Pendente antes do PR, além dos itens da etapa 1:** testes de regressão das transições de faixa, da junção dos braços e das superfícies.
+Os testes de regressão das transições de faixa, da junção dos braços e das superfícies estão concluídos.
 
-**Não verificado:** curvas muito fechadas, em que as bordas da via podem se sobrepor.
+**Limitação confirmada:** em curva cujo raio é menor que a meia largura da pista, as linhas internas de borda se cruzam e aparecem sobre o pavimento, inclusive em uma via de duas faixas com acostamento. A geometria continua finita e o arquivo abre normalmente; o desenho não foi alterado.
 
 **Entregue nas etapas 3 a 5:** catálogo de veículos, pessoas, ponto de impacto, frenagem (simples ou em par), sulcagem, fragmentos e áreas de detritos; sinalização horizontal que pode ser vinculada à via (no miolo de um cruzamento, faixa de pedestres, retenção e seta nascem vinculadas e seguem para o braço ao serem arrastadas; linhas nascem soltas), placas, semáforo e objetos urbanos; balão, seta, circunferência, texto, trajetória, norte e legenda editável. Verificado em cenários isolados: vestígios independentes, pintura vinculada acompanhando a via, anotações presas seguindo o veículo, legenda persistida e PNG idêntico após reabrir.
 
@@ -184,9 +184,18 @@ Verificado em perfil isolado: croqui B duplicado de A, alterado e recuperado ap�
 
 Verificado em perfil isolado, com diálogos simulados: conclusão cancelada, falha simulada no banco, conclusão e reabertura; falha ao salvar modelo com nova tentativa; nome repetido; arquivo inválido; uso do modelo com a cota acompanhando o veículo; duas cópias independentes; importação em outro perfil sem o arquivo de origem; backup completo criado e restaurado; uso do modelo em outro laudo, com o laudo concluído e o modelo intactos; e atualização de um banco rebaixado para a versão 53.
 
-**Atenção na publicação:** backups completos criados antes desta atualização não podem ser restaurados depois dela, porque o [serviço de backup](../../src/main/services/backup.service.ts) exige o mesmo schema. A regra já existia e vale para qualquer migration; convém gerar um backup novo após atualizar.
+**Atenção na publicação:** backups completos criados antes desta atualização não podem ser restaurados depois dela, porque o [serviço de backup](../../src/main/services/backup.service.ts) exige o mesmo schema. A regra já existia e vale para qualquer migration; convém gerar um backup novo após atualizar. Além disso, o `.bkp` ou a cópia no Drive de um laudo em andamento com croquis não abre em versões anteriores do laWdo.
 
 **Não verificado na etapa 8:** executável empacotado e diálogos reais de arquivo.
+
+### Verificação antes do PR (22/12/2026)
+
+- **Testes:** `croqui-documento`, `croqui/geometria`, `croqui/edicao`, `croqui/laudo`, `croqui-arquivo` e `croqui-laudo.integration`. Diálogos, captura e editor de laudos são simulados; o banco é SQLite real.
+- **Correção encontrada pelos testes:** arrastar até a ponta da via uma linha vinculada desenhada contra o sentido do eixo gerava posição inválida, e o croqui não podia mais ser salvo. Corrigido em `vinculos.ts`.
+- **Segurança Electron:** os canais do croqui exigem sessão, o renderer não informa caminhos, o endereço do mapa é montado no main, a captura só ocorre por ação do perito e o PDF usa CSP restrita. Nenhuma permissão nova no renderer. Os canais de arquivo do projeto e da exportação não reconferem a sessão depois do diálogo do sistema, como fazem os de modelos.
+- **Specs:** nova `croqui_transito.md` e revisão de ilustrações, ciclo de vida do laudo, padrão de elaboração, componentes de layout, backup do usuário, segurança Electron, projéteis e manifesto.
+
+**Depende do perito:** imprimir o PDF em A4, decidir pelo Konva, liberar espaço em disco para o `npm run pack` e conferir no executável os diálogos reais, a captura em vários monitores e a colagem. Também não foram verificados a abertura real do navegador, o BKP em outro computador e a restauração pelo Google Drive.
 
 ### Etapa 1 — Núcleo funcional em Ferramentas
 

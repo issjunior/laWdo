@@ -9,6 +9,7 @@ Aplicação desktop para gestão de REPs e elaboração de laudos periciais. O l
 - Integração opcional com o GDL para consultar REPs, peças B-602 e imagens selecionadas. A listagem de REPs fica desativada por padrão; ao ativá-la, a consulta de detalhes pode marcar REPs como “Laudo em Execução” no GDL. É uma exceção temporária restrita à listagem ativada, enquanto não houver endpoint de listagem sem esse efeito.
 - Assistente com Groq e Gemini, consulta fundamentada por evidências, ditado por voz com os modelos Gemini e aplicação revisável, sem salvamento automático.
 - Identificação de projéteis por medidas, com catálogo de referência e cadastros locais.
+- Croqui sem escala de acidentes de trânsito (beta), com exportação em PNG e PDF A4, inserção da figura no laudo e modelos reutilizáveis.
 - SQLite local, backups cifrados, cópias opcionais de laudos no Google Drive institucional, auditoria, atualização segura e operação offline-first.
 
 ## Download

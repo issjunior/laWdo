@@ -23,6 +23,7 @@ Toda operação IPC de backup exige sessão autenticada da janela. O renderer ap
 | REPs, laudos e demais tabelas do banco | Sim, no snapshot SQLite íntegro | Não |
 | Imagens dos laudos | IDs utilizados no HTML salvo e suas cadeias de imagens de origem | Não |
 | Conversas do Assistente IA | Dos laudos em andamento | Não |
+| Rascunhos de croqui dos laudos e biblioteca de modelos de croqui | Sim, pelo banco | Não |
 | Estruturas de trabalho | Sim, pelo banco | Solicitantes, tipos de exame, templates/seções, categorias/placeholders, categorias/peças e wizards/etapas/opções/regras |
 | Preferências e integrações | Sim, pelo banco e segredos portáteis | Somente chaves da lista CHAVES_PORTATEIS |
 | Perfil do perito e avatar | Sim | Nome, matrícula, telefone, cargo, lotação e avatar local, quando houver |
@@ -61,7 +62,7 @@ src/__tests__/main/backup-arquivo.service.test.ts cobre sigilo do payload, senha
 
 ## Preferências GDL e projéteis personalizados
 
-O backup de Configuração inclui `gdl_homologacao_habilitada` na lista explícita de chaves portáteis. Não inclui `gdl_listagem_reps_habilitada` nem a tabela `projeteis_personalizados`; importar apenas configurações não ativa a listagem e não transfere cadastros de projéteis. O backup Completo incorpora essas informações pelo snapshot do banco, sujeito à exigência de schema exatamente igual na prévia e restauração. A migration v39 recria a tabela de projéteis vazia; a restauração exige igualdade com `CURRENT_SCHEMA_VERSION` do aplicativo de destino (atualmente 53), não apenas compatibilidade com a tabela de projéteis. Backups completos de schema anterior não passam diretamente pela prévia; a existência de migrations na inicialização normal não torna a restauração permissiva.
+O backup de Configuração inclui `gdl_homologacao_habilitada` na lista explícita de chaves portáteis. Não inclui `gdl_listagem_reps_habilitada` nem a tabela `projeteis_personalizados`; importar apenas configurações não ativa a listagem e não transfere cadastros de projéteis. O backup Completo incorpora essas informações pelo snapshot do banco, sujeito à exigência de schema exatamente igual na prévia e restauração. A migration v39 recria a tabela de projéteis vazia; a restauração exige igualdade com `CURRENT_SCHEMA_VERSION` do aplicativo de destino (atualmente 55), não apenas compatibilidade com a tabela de projéteis. Backups completos de schema anterior não passam diretamente pela prévia; a existência de migrations na inicialização normal não torna a restauração permissiva.
 
 ## Placeholders na restauração de Configuração
 
@@ -77,4 +78,4 @@ CHAVES_PORTATEIS inclui perfil_figura_laudo, perfil_previa_editor e qualidade_im
 
 As instruções de IA `instrucoes_figuras_ia` e `instrucao_reescrita_ia`, editadas em Modelos de IA, também são chaves portáteis.
 
-Imagens que só estão no estágio em memória do main não entram em backup. Depois da inserção, o arquivo pode existir com temporaria_sessao=1, mas sua inclusão no completo continua determinada pelo HTML salvo e pela cadeia de origem. Enquanto o laudo está em andamento, o backup preserva os originais necessários à edição. Ao passar para Concluído, o app conserva somente as figuras tratadas e referenciadas no HTML salvo, remove vínculos de origem e descarta imagens não usadas; o backup completo posterior inclui apenas essas figuras. A restauração exige igualdade com o schema atual do aplicativo (53), que inclui o marcador. A limpeza posterior respeita referências salvas, conforme spec/03 laudo/fluxo_ilustracao.md.
+Imagens que só estão no estágio em memória do main não entram em backup. Depois da inserção, o arquivo pode existir com temporaria_sessao=1, mas sua inclusão no completo continua determinada pelo HTML salvo e pela cadeia de origem. Enquanto o laudo está em andamento, o backup preserva os originais necessários à edição. Ao passar para Concluído, o app conserva somente as figuras tratadas e referenciadas no HTML salvo, remove vínculos de origem e descarta imagens não usadas; o backup completo posterior inclui apenas essas figuras. A restauração exige igualdade com o schema atual do aplicativo (55), que inclui o marcador. A limpeza posterior respeita referências salvas, conforme spec/03 laudo/fluxo_ilustracao.md.

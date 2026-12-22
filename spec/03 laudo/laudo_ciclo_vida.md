@@ -38,6 +38,8 @@ Personalizações manuais de texto ficam na ocorrência do HTML do laudo, não n
 
 Concluir e excluir o laudo apagam a conversa do Assistente IA. Reabrir, inclusive pela atualização GDL, começa com a conversa vazia e só prossegue depois de a remoção se confirmar (ver [Assistente IA](../06%20ia/painel_assistente_ia.md)).
 
+Mudar o laudo para **Concluído** ou **Entregue** apaga os rascunhos de croqui na mesma transação, mantendo as figuras inseridas; excluir o laudo também os apaga. A verificação de pendências da conclusão lista croquis não inseridos ou alterados depois da inserção. O `.bkp` de laudo em andamento leva os rascunhos, e a identidade conferida na importação considera as revisões deles (ver [Croqui de acidentes de trânsito](../16%20ferramentas/croqui_transito.md)).
+
 Os testes cobrem criação, seções repetíveis, blocos versionados, editor, salvamento concorrente, IA e undo. `atualizacao-rep-gdl.service.test.ts` verifica o encaminhamento do estado anterior à sincronização e `atualizar-rep-gdl-dialog.component.test.tsx` o fechamento após aplicação. A reconciliação GDL contra SQLite e HTML real ainda não tem teste de integração dedicado; aceitação visual ampla de docks e janelas destacadas permanece manual.
 
 ## Conteúdo salvo, pendências e concorrência
