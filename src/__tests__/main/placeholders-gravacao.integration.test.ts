@@ -205,6 +205,6 @@ describe('placeholders: persistência sem perda de dados', () => {
     expect(categorias).toContain('velha-usada')
     expect(categorias).not.toContain('velha')
     const [versao] = await consultar<{ v: number }>('SELECT MAX(version) AS v FROM schema_version')
-    expect(versao.v).toBe(53)
+    expect(versao.v).toBe(55)
   })
 })

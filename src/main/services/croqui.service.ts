@@ -4,7 +4,8 @@ import { FOLHAS_CROQUI, interpretarCroqui } from '../../shared/croqui/documento.
 import type { DocumentoCroqui, OrientacaoCroqui } from '../../shared/types/croqui.types.js';
 import { gerarPdfPreparado } from './pdf-prontidao.service.js';
 
-const LIMITE_PROJETO_BYTES = 10 * 1024 * 1024;
+/** Comporta a cena e a imagem de fundo incorporada. */
+export const LIMITE_PROJETO_BYTES = 16 * 1024 * 1024;
 const LIMITE_IMAGEM_BYTES = 40 * 1024 * 1024;
 const ASSINATURA_PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 const POLEGADA_CM = 2.54;
@@ -19,7 +20,7 @@ function exigirDocumento(valor: unknown): DocumentoCroqui {
 }
 
 /** Grava em um temporário da mesma pasta e só então substitui o destino. */
-async function gravarComSeguranca(caminho: string, conteudo: string | Uint8Array): Promise<void> {
+export async function gravarComSeguranca(caminho: string, conteudo: string | Uint8Array): Promise<void> {
   const temporario = `${caminho}.${randomUUID()}.tmp`;
   try {
     const arquivo = await open(temporario, 'wx');

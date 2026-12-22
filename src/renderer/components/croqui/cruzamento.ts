@@ -29,7 +29,7 @@ export function anguloPermitido(cruzamento: CruzamentoCroqui, indice: number, an
     ? proposto : cruzamento.bracos[indice].angulo;
 }
 
-const meioCanteiro = (braco: BracoCroqui) => braco.faixasEsquerda && braco.faixasDireita ? braco.canteiro / 2 : 0;
+export const meioCanteiro = (braco: BracoCroqui) => braco.faixasEsquerda && braco.faixasDireita ? braco.canteiro / 2 : 0;
 const pistaDireita = (braco: BracoCroqui) => meioCanteiro(braco) + braco.faixasDireita * braco.larguraFaixa;
 const pistaEsquerda = (braco: BracoCroqui) => -(meioCanteiro(braco) + braco.faixasEsquerda * braco.larguraFaixa);
 const bordaDireita = (braco: BracoCroqui) => pistaDireita(braco) + braco.acostamentoDireita;

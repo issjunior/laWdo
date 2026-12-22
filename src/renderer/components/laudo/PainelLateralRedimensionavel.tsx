@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Bot, Crosshair, Images, Keyboard, ListRestart, NotebookTabs, SpellCheck, type LucideIcon } from 'lucide-react'
+import { Bot, Crosshair, Images, Keyboard, ListRestart, NotebookTabs, SpellCheck, Waypoints, type LucideIcon } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
@@ -28,6 +28,7 @@ interface PainelLateralRedimensionavelProps {
   onReindexarSecoes: () => void
   onAbrirNotebookLm?: () => void
   onAbrirProjeteis?: () => void
+  onAbrirCroqui?: () => void
   onAbrirAtalhos: () => void
   onAbrirCorretor?: () => void
   onRecolherAutomaticamente?: () => void
@@ -89,6 +90,7 @@ export function PainelLateralRedimensionavel({
   onRecolherAutomaticamente,
   onAbrirAtalhos,
   onAbrirProjeteis,
+  onAbrirCroqui,
   onAbrirCorretor,
   children,
   conteudoPainel,
@@ -211,6 +213,14 @@ export function PainelLateralRedimensionavel({
           icone={Images}
           onClick={onAlternarPainelIlustracoes}
         />
+        {onAbrirCroqui && <TooltipProvider delayDuration={200}><Tooltip>
+          <TooltipTrigger asChild><Button type="button" variant="ghost" size="icon"
+            className="size-8 rounded-lg border border-transparent"
+            aria-label="Croqui de acidente" aria-haspopup="dialog" onClick={onAbrirCroqui}>
+            <Waypoints className="size-4" />
+          </Button></TooltipTrigger>
+          <TooltipContent side="left">Croqui</TooltipContent>
+        </Tooltip></TooltipProvider>}
         {onAbrirProjeteis && <TooltipProvider delayDuration={200}><Tooltip>
           <TooltipTrigger asChild><Button type="button" variant="ghost" size="icon"
             className="size-8 rounded-lg border border-transparent"

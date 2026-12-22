@@ -1,5 +1,8 @@
 import { z } from 'zod';
-import type { DocumentoCroqui, OrientacaoCroqui, PerfilViaCroqui, TipoElementoCroqui } from '../types/croqui.types.js';
+import type {
+  AnotacaoCroqui, DocumentoCroqui, ExtremidadeCota, ObjetoCroqui, OrientacaoCroqui, PerfilViaCroqui,
+} from '../types/croqui.types.js';
+import { ANCORAS_POR_TIPO, ELEMENTOS_CROQUI, ehTipoElemento, TIPOS_ELEMENTO } from './catalogo.js';
 
 export const VERSAO_CROQUI = 1;
 export const LIMITE_OBJETOS_CROQUI = 2_000;
@@ -8,6 +11,10 @@ export const LIMITE_FAIXAS_POR_LADO = 6;
 export const LIMITE_SECOES_CROQUI = 50;
 export const LIMITE_PONTOS_AREA = 200;
 export const LIMITE_LARGURA_LATERAL = 400;
+export const LIMITE_FRAGMENTOS = 300;
+export const LIMITE_PONTOS_TRACADO = 200;
+/** Tamanho máximo, em caracteres base64, de uma imagem incorporada. */
+export const LIMITE_RECURSO_CROQUI = 12_000_000;
 
 /** Valores usados em objetos novos e nos projetos salvos antes de cada campo existir. */
 export const PERFIL_VIA_PADRAO: PerfilViaCroqui = {
@@ -28,10 +35,20 @@ export const FOLHAS_CROQUI: Record<OrientacaoCroqui, {
   retrato: { largura: 1600, altura: 2200, larguraCm: 16, alturaCm: 22, larguraPx: 1890, alturaPx: 2598 },
 };
 
-export const ANCORAS_CROQUI: Record<TipoElementoCroqui, readonly string[]> = {
-  automovel: ['centro', 'roda-dianteira-esquerda', 'roda-dianteira-direita', 'roda-traseira-esquerda', 'roda-traseira-direita'],
-  poste: ['centro'],
-};
+/** Pontos em que cotas, setas e balões podem se prender; vazio quando o objeto não aceita vínculo. */
+export function ancorasDoTipo(tipo: ObjetoCroqui['tipo']): readonly string[] {
+  return ehTipoElemento(tipo) ? ELEMENTOS_CROQUI[tipo].ancoras : ANCORAS_POR_TIPO[tipo] ?? [];
+}
+
+export const ehAnotacao = (objeto: ObjetoCroqui): objeto is AnotacaoCroqui =>
+  objeto.tipo === 'cota' || objeto.tipo === 'seta' || objeto.tipo === 'balao' || objeto.tipo === 'circulo';
+
+/** Pontos de uma anotação que podem estar presos a outro objeto. */
+export function extremidadesDe(objeto: ObjetoCroqui): ExtremidadeCota[] {
+  if (objeto.tipo === 'cota' || objeto.tipo === 'seta') return [objeto.inicio, objeto.fim];
+  if (objeto.tipo === 'balao') return [objeto.alvo];
+  return objeto.tipo === 'circulo' ? [objeto.centro] : [];
+}
 
 const id = z.string().regex(/^[A-Za-z0-9-]{1,64}$/);
 const coordenada = z.number().min(-100_000).max(100_000);
@@ -93,15 +110,67 @@ const area = z.object({
   pontos: z.array(ponto).min(3).max(LIMITE_PONTOS_AREA),
 });
 
+const vinculo = z.object({
+  objetoId: id,
+  braco: z.number().int().min(0).max(3).nullable(),
+  posicao: z.number().min(0).max(1),
+  fim: z.number().min(0).max(1),
+  deslocamento: coordenada,
+}).nullable();
+
+const pintura = z.object({
+  id,
+  tipo: z.literal('pintura'),
+  forma: z.enum(['faixa-pedestres', 'retencao', 'seta']),
+  direcao: z.enum(['frente', 'esquerda', 'direita', 'frente-esquerda', 'frente-direita']),
+  x: coordenada,
+  y: coordenada,
+  rotacao: z.number().min(-360).max(360),
+  comprimento: dimensao,
+  largura: dimensao,
+  vinculo,
+});
+
+const linha = z.object({
+  id,
+  tipo: z.literal('linha'),
+  estilo: z.enum(['continua', 'seccionada', 'dupla']),
+  cor: z.enum(['branca', 'amarela']),
+  pontos: z.array(ponto).min(2).max(LIMITE_PONTOS_TRACADO),
+  espessura: dimensao,
+  vinculo,
+});
+
 const elemento = z.object({
   id,
-  tipo: z.enum(['automovel', 'poste']),
+  tipo: z.enum(TIPOS_ELEMENTO),
   x: coordenada,
   y: coordenada,
   rotacao: z.number().min(-360).max(360),
   comprimento: dimensao,
   largura: dimensao,
   cor: z.string().regex(/^#[0-9a-f]{6}$/i),
+  rotulo: texto,
+  valor: z.string().max(8).optional(),
+});
+
+const eixo = z.object({ inicio: ponto, meio: ponto, fim: ponto });
+
+const frenagem = z.object({ id, tipo: z.literal('frenagem'), eixo, largura: dimensao, rotulo: texto });
+
+const sulcagem = z.object({
+  id,
+  tipo: z.literal('sulcagem'),
+  pontos: z.array(ponto).min(2).max(LIMITE_PONTOS_TRACADO),
+  espessura: dimensao,
+  rotulo: texto,
+});
+
+const detritos = z.object({
+  id,
+  tipo: z.literal('detritos'),
+  fragmentos: z.array(z.object({ x: coordenada, y: coordenada, tamanho: dimensao, rotacao: z.number().min(-360).max(360) }))
+    .min(1).max(LIMITE_FRAGMENTOS),
   rotulo: texto,
 });
 
@@ -110,24 +179,83 @@ const extremidade = z.discriminatedUnion('tipo', [
   z.object({ tipo: z.literal('ancora'), objetoId: id, ancora: z.string().max(40) }),
 ]);
 
-const cota = z.object({ id, tipo: z.literal('cota'), inicio: extremidade, fim: extremidade, texto });
+const deslocamentoTexto = ponto.optional();
+
+const cota = z.object({ id, tipo: z.literal('cota'), inicio: extremidade, fim: extremidade, texto, deslocamentoTexto });
+const seta = z.object({ id, tipo: z.literal('seta'), inicio: extremidade, fim: extremidade, texto, deslocamentoTexto });
+const balao = z.object({ id, tipo: z.literal('balao'), alvo: extremidade, x: coordenada, y: coordenada, texto });
+const circulo = z.object({
+  id, tipo: z.literal('circulo'), centro: extremidade, raio: dimensao, tracejado: z.boolean(), texto, deslocamentoTexto,
+});
+const textoLivre = z.object({
+  id, tipo: z.literal('texto'), x: coordenada, y: coordenada, rotacao: z.number().min(-360).max(360), tamanho: z.number().min(10).max(200), texto,
+});
+const trajetoria = z.object({
+  id,
+  tipo: z.literal('trajetoria'),
+  pontos: z.array(ponto).min(2).max(LIMITE_PONTOS_TRACADO),
+  cor: z.string().regex(/^#[0-9a-f]{6}$/i),
+  rotulo: texto,
+});
+
+const legenda = z.object({
+  visivel: z.boolean(),
+  x: coordenada,
+  y: coordenada,
+  itens: z.array(z.object({ objetoId: id, descricao: texto.optional(), oculto: z.boolean().optional() })).max(LIMITE_OBJETOS_CROQUI),
+});
+
+const recurso = z.object({
+  id,
+  mime: z.enum(['image/jpeg', 'image/png']),
+  dados: z.string().min(1).max(LIMITE_RECURSO_CROQUI).regex(/^[A-Za-z0-9+/]+={0,2}$/),
+  largura: z.number().int().min(1).max(12_000),
+  altura: z.number().int().min(1).max(12_000),
+});
+
+const fundo = z.object({
+  recursoId: id,
+  x: coordenada,
+  y: coordenada,
+  largura: dimensao.max(100_000),
+  altura: dimensao.max(100_000),
+  rotacao: z.number().min(-360).max(360),
+  opacidade: z.number().min(0.05).max(1),
+  bloqueado: z.boolean(),
+  visivel: z.boolean(),
+  fonte: z.enum(['google', 'osm', 'outra']),
+  consultadoEm: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  credito: z.string().max(160),
+});
 
 const esquemaDocumento: z.ZodType<DocumentoCroqui> = z.object({
   formato: z.literal('lawdo-croqui'),
   versao: z.literal(VERSAO_CROQUI),
   id,
   enquadramento: z.enum(['paisagem', 'retrato']),
-  objetos: z.array(z.union([via, cruzamento, area, elemento, cota])).max(LIMITE_OBJETOS_CROQUI),
+  objetos: z.array(z.union([via, cruzamento, area, elemento, frenagem, sulcagem, detritos, pintura, linha, textoLivre, trajetoria, cota, seta, balao, circulo]))
+    .max(LIMITE_OBJETOS_CROQUI),
+  legenda: legenda.optional(),
+  recursos: z.array(recurso).max(2).optional(),
+  fundo: fundo.optional(),
 }).superRefine((documento, contexto) => {
+  if (documento.fundo && !documento.recursos?.some(item => item.id === documento.fundo?.recursoId)) {
+    contexto.addIssue({ code: 'custom', message: 'A imagem de fundo não está no projeto.' });
+  }
   const porId = new Map(documento.objetos.map(objeto => [objeto.id, objeto]));
   if (porId.size !== documento.objetos.length) contexto.addIssue({ code: 'custom', message: 'Identificadores repetidos.' });
   for (const objeto of documento.objetos) {
-    if (objeto.tipo !== 'cota') continue;
-    for (const ponta of [objeto.inicio, objeto.fim]) {
+    if ((objeto.tipo === 'pintura' || objeto.tipo === 'linha') && objeto.vinculo) {
+      const alvo = porId.get(objeto.vinculo.objetoId);
+      const braco = objeto.vinculo.braco;
+      const existe = braco === null ? alvo?.tipo === 'via' : alvo?.tipo === 'cruzamento' && braco < alvo.bracos.length;
+      if (!existe) contexto.addIssue({ code: 'custom', message: 'Pintura vinculada a uma via inexistente.' });
+    }
+    for (const ponta of extremidadesDe(objeto)) {
       if (ponta.tipo !== 'ancora') continue;
       const alvo = porId.get(ponta.objetoId);
-      if (!alvo || (alvo.tipo !== 'automovel' && alvo.tipo !== 'poste') || !ANCORAS_CROQUI[alvo.tipo].includes(ponta.ancora)) {
-        contexto.addIssue({ code: 'custom', message: 'Cota vinculada a um ponto inexistente.' });
+      if (!alvo || !ancorasDoTipo(alvo.tipo).includes(ponta.ancora)) {
+        contexto.addIssue({ code: 'custom', message: 'Anotação vinculada a um ponto inexistente.' });
       }
     }
   }

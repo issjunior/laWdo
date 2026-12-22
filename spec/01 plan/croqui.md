@@ -135,7 +135,7 @@ Cada cópia recebe identidade própria, independente do identificador da imagem 
 | --- | --- |
 | 1 | Implementada em **Ferramentas → Croqui** e registrada na branch local `feature/croqui`. Aguarda a decisão sobre o motor. |
 | 2 | Implementada e registrada na branch local `feature/croqui`. Falta a conferência do perito. |
-| 3 a 8 | Não iniciadas. |
+| 3 a 8 | Implementadas e verificadas no aplicativo não empacotado. Ainda sem commit. |
 
 **Entregue na etapa 1:** via reta ou curva com faixas por lado, automóvel, poste, cota vinculada, desfazer e refazer, projeto `.lawcroqui`, exportação em PNG e PDF A4 e aviso de alterações não salvas. O código está em `src/renderer/components/croqui/`, `src/shared/croqui/`, `src/shared/types/croqui.types.ts`, `croqui.service.ts` e `croqui.handlers.ts`.
 
@@ -147,7 +147,7 @@ Cada cópia recebe identidade própria, independente do identificador da imagem 
 
 **Pendente antes do PR:**
 
-- [ ] Testes de regressão: validação do documento, vínculos das cotas, histórico, geometria, gravação do arquivo e salvamento automático de pendências.
+- [ ] Testes de regressão: validação do documento, vínculos das cotas e da sinalização, histórico, geometria, gravação do arquivo, salvamento automático, BKP com croquis, conclusão e biblioteca de modelos.
 - [ ] Spec em `spec/16 ferramentas/`, revisão de segurança Electron e cobertura no manifesto.
 
 **Entregue na etapa 2:** cruzamentos em T e de quatro braços com ângulo, comprimento, faixas, largura, acostamento, canteiro, meio-fio, piso e pintura por braço; mudanças de faixa na via com alças de início e fim; e superfícies desenhadas por cantos (asfalto, terra, calçada e vegetação). O sentido é definido pela quantidade de faixas de cada lado; as setas de direção ficam para a etapa 4. O projeto continua na versão 1, e os salvos na etapa 1 abrem sem ajustes.
@@ -157,6 +157,34 @@ Verificado no Windows, no aplicativo não empacotado, com perfil isolado e diál
 **Pendente antes do PR, além dos itens da etapa 1:** testes de regressão das transições de faixa, da junção dos braços e das superfícies.
 
 **Não verificado:** curvas muito fechadas, em que as bordas da via podem se sobrepor.
+
+**Entregue nas etapas 3 a 5:** catálogo de veículos, pessoas, ponto de impacto, frenagem (simples ou em par), sulcagem, fragmentos e áreas de detritos; sinalização horizontal que pode ser vinculada à via (no miolo de um cruzamento, faixa de pedestres, retenção e seta nascem vinculadas e seguem para o braço ao serem arrastadas; linhas nascem soltas), placas, semáforo e objetos urbanos; balão, seta, circunferência, texto, trajetória, norte e legenda editável. Verificado em cenários isolados: vestígios independentes, pintura vinculada acompanhando a via, anotações presas seguindo o veículo, legenda persistida e PNG idêntico após reabrir.
+
+**Entregue na etapa 6:** fundo por arquivo, por captura de tela com recorte ou por colagem; abertura do mapa no navegador padrão; ajuste de posição, tamanho, rotação, opacidade e trava; e escolha, a cada figura, de incluir ou não o fundo. A imagem fica incorporada ao projeto (`recursos`), sem metadados. Verificado com captura, navegador e diálogos simulados. **Não verificado:** captura real em vários monitores e escalas, abertura real do navegador e colagem pela área de transferência do Windows.
+
+**Entregue na etapa 7:** botão **Croqui** na barra lateral do laudo para A410, A411, A460, A470 e A480 em elaboração; vários croquis por laudo (criar, duplicar, renomear e excluir); rascunho automático; **Inserir no laudo** e **Atualizar figura**, preservando posição e legenda.
+
+- Banco: migration 54, com `croquis_laudo` (cena e revisão) e `croqui_figuras` (imagem gerada e revisão que ela representa). A situação de cada croqui é deduzida das imagens presentes no texto, inclusive as derivadas por recorte ou anotação; por isso desfazer no editor não exige ajuste no banco.
+- Imagens: o painel não recebe versões antigas de um croqui. Com o croqui fora do texto, fica disponível só a mais recente.
+- BKP do laudo: cada croqui é uma entrada `croquis/<id>.json`, com as imagens remapeadas na importação. Pacotes sem croquis preservam os rascunhos locais de um laudo em elaboração.
+- Código: `croqui-laudo.service.ts`, `croqui-laudo.handlers.ts`, `EditorCroqui.tsx` (comum à ferramenta avulsa), `CroquiLaudoDialog.tsx` e `hooks/useCroquiLaudo.ts`.
+
+Verificado em perfil isolado: croqui B duplicado de A, alterado e recuperado após encerrar o aplicativo; atualização só da figura de B; desfazer antes e depois de salvar; figura recortada com aviso antes de substituir; falha simulada ao gravar o rascunho com nova tentativa; BKP exportado e restaurado; modos documento único e por seções; e saída do laudo sem editar, sem falsa pendência.
+
+**Não verificado na etapa 7:** executável empacotado, importação do BKP em outro computador e restauração pelo Google Drive.
+
+**Entregue na etapa 8:** na conclusão ou entrega, o aviso de revisões passa a contar os croquis fora do laudo e os com alterações não aplicadas, com **Voltar à edição**, **Salvar como modelo** e a confirmação do descarte. Biblioteca pessoal de modelos em **Ferramentas → Croqui** e no editor do laudo, com prévia, miniatura, exportação e importação em `.lawmodelo`.
+
+- Banco: migration 55, com `croqui_modelos` (um nome por usuário).
+- Conclusão: os croquis do laudo são descartados na mesma transação que muda o status. Se ela falhar, rascunhos e figuras permanecem. Sem conseguir listar os croquis, a conclusão é bloqueada.
+- BKP: importar um laudo concluído ou entregue não recria croquis. A biblioteca entra no backup do usuário e não entra no BKP do laudo.
+- Código: `croqui-modelo.service.ts`, `croqui-modelo.handlers.ts`, `ModelosCroquiDialog.tsx`, `SalvarModeloDialog.tsx` e `PendenciasCroqui.tsx`.
+
+Verificado em perfil isolado, com diálogos simulados: conclusão cancelada, falha simulada no banco, conclusão e reabertura; falha ao salvar modelo com nova tentativa; nome repetido; arquivo inválido; uso do modelo com a cota acompanhando o veículo; duas cópias independentes; importação em outro perfil sem o arquivo de origem; backup completo criado e restaurado; uso do modelo em outro laudo, com o laudo concluído e o modelo intactos; e atualização de um banco rebaixado para a versão 53.
+
+**Atenção na publicação:** backups completos criados antes desta atualização não podem ser restaurados depois dela, porque o [serviço de backup](../../src/main/services/backup.service.ts) exige o mesmo schema. A regra já existia e vale para qualquer migration; convém gerar um backup novo após atualizar.
+
+**Não verificado na etapa 8:** executável empacotado e diálogos reais de arquivo.
 
 ### Etapa 1 — Núcleo funcional em Ferramentas
 

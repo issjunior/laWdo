@@ -1,7 +1,8 @@
-import { BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent } from 'electron';
+import { BrowserWindow, dialog, ipcMain, shell, type IpcMainInvokeEvent } from 'electron';
 import path from 'node:path';
-import type { RespostaAberturaCroqui, RespostaArquivoCroqui } from '../../../shared/types/croqui.types.js';
+import type { RespostaAberturaCroqui, RespostaArquivoCroqui, RespostaCapturaCroqui } from '../../../shared/types/croqui.types.js';
 import { authSessaoService } from '../../services/auth-sessao.service.js';
+import { croquiCapturaService, urlDoMapa } from '../../services/croqui-captura.service.js';
 import { croquiService, ErroCroqui } from '../../services/croqui.service.js';
 import { getLogger } from '../../utils/logger.js';
 
@@ -46,6 +47,21 @@ async function escolherDestino(janela: BrowserWindow, titulo: string, nome: stri
 }
 
 export function registerCroquiHandlers(): void {
+  ipcMain.handle('croqui:abrirMapa', (evento, provedor: unknown, latitude: unknown, longitude: unknown) => executar(evento, 'abrir o mapa do', async () => {
+    const url = urlDoMapa(provedor, latitude, longitude);
+    try {
+      await shell.openExternal(url);
+    } catch {
+      // O endereço contém as coordenadas e não vai para o log.
+      throw new ErroCroqui('Não foi possível abrir o navegador padrão. Abra o mapa manualmente e importe a imagem.');
+    }
+    return { success: true };
+  }));
+
+  ipcMain.handle('croqui:capturarTela', evento => executar<RespostaCapturaCroqui>(evento, 'capturar a tela para o', async janela => (
+    { success: true, telas: await croquiCapturaService.capturar(janela) }
+  )));
+
   ipcMain.handle('croqui:abrir', evento => executar<RespostaAberturaCroqui>(evento, 'abrir', async janela => {
     const selecao = await dialog.showOpenDialog(janela, { title: 'Abrir croqui', properties: ['openFile'], filters: FILTRO_PROJETO });
     const caminho = selecao.filePaths[0];

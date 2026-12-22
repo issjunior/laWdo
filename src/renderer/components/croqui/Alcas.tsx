@@ -1,13 +1,17 @@
 import { useRef } from 'react';
 import type { KonvaEventObject, Node as NoKonva } from 'konva/lib/Node';
-import { LIMITE_PONTOS_AREA } from '@shared/croqui/documento';
-import type { AreaCroqui, CotaCroqui, CruzamentoCroqui, ObjetoCroqui, PontoCroqui, ViaCroqui } from '@shared/types/croqui.types';
+import { LIMITE_PONTOS_AREA, LIMITE_PONTOS_TRACADO } from '@shared/croqui/documento';
+import type {
+  AnotacaoCroqui, AreaCroqui, BalaoCroqui, CirculoCroqui, CotaCroqui, CruzamentoCroqui, DetritosCroqui, FrenagemCroqui, LinhaPinturaCroqui, ObjetoCroqui, PontoCroqui, SulcagemCroqui, TrajetoriaCroqui,
+  ViaCroqui,
+} from '@shared/types/croqui.types';
 import { anguloPermitido, NOMES_BRACOS, pontoDoBraco } from './cruzamento';
 import { Rotulo } from './formas';
-import { extremidadeEm, posicaoExtremidade } from './geometria';
+import { baseDoTexto, extremidadeEm, moverPontoEixo, posicaoExtremidade, posicaoTexto } from './geometria';
 import { Circle } from './konva';
 import { estadoDaVia, pontoDoEixo, posicaoNoEixo } from './pista';
 import { moverTransicao } from './secoes';
+import { projetarNaPista, sincronizarPintura } from './vinculos';
 
 export interface InteracaoAlcas {
   unidadePx: number;
@@ -19,8 +23,8 @@ export interface InteracaoAlcas {
   alterar: (objeto: ObjetoCroqui) => void;
 }
 
-function Alca({ posicao, cor = '#2563eb', interacao, mover, onDuploClique }: {
-  posicao: PontoCroqui; cor?: string; interacao: InteracaoAlcas; mover: (ponto: PontoCroqui) => { objeto: ObjetoCroqui; posicao: PontoCroqui };
+function Alca({ posicao, cor = '#2563eb', raio = 8, interacao, mover, onDuploClique }: {
+  posicao: PontoCroqui; cor?: string; raio?: number; interacao: InteracaoAlcas; mover: (ponto: PontoCroqui) => { objeto: ObjetoCroqui; posicao: PontoCroqui };
   onDuploClique?: () => void;
 }) {
   const { unidadePx } = interacao;
@@ -37,7 +41,7 @@ function Alca({ posicao, cor = '#2563eb', interacao, mover, onDuploClique }: {
       name="alca"
       x={posicao.x}
       y={posicao.y}
-      radius={8 * unidadePx}
+      radius={raio * unidadePx}
       fill="#ffffff"
       stroke={cor}
       strokeWidth={2 * unidadePx}
@@ -58,13 +62,9 @@ function Alca({ posicao, cor = '#2563eb', interacao, mover, onDuploClique }: {
 
 /** Nas alças abaixo, `original` é o objeto registrado e `atual` o que está na tela durante o arraste. */
 export function AlcasVia({ original, atual, interacao }: { original: ViaCroqui; atual: ViaCroqui; interacao: InteracaoAlcas }) {
-  const moverEixo = (chave: keyof ViaCroqui['eixo']) => (ponto: PontoCroqui) => {
-    const { inicio, meio, fim } = original.eixo;
-    // Mover uma extremidade leva o ponto central junto, preservando a curvatura.
-    const meioAjustado = chave === 'meio' ? ponto
-      : { x: meio.x + (ponto.x - original.eixo[chave].x) / 2, y: meio.y + (ponto.y - original.eixo[chave].y) / 2 };
-    return { objeto: { ...original, eixo: { inicio, fim, [chave]: ponto, meio: meioAjustado } }, posicao: ponto };
-  };
+  const moverEixo = (chave: keyof ViaCroqui['eixo']) => (ponto: PontoCroqui) => (
+    { objeto: { ...original, eixo: moverPontoEixo(original.eixo, chave, ponto) }, posicao: ponto }
+  );
 
   /** A alça da transição fica na lateral que muda, longe das alças do eixo. */
   const ladoQueMuda = (indice: number) => {
@@ -126,12 +126,31 @@ export function AlcasCruzamento({ original, atual, interacao }: { original: Cruz
   </>;
 }
 
-export function AlcasArea({ original, atual, interacao }: { original: AreaCroqui; atual: AreaCroqui; interacao: InteracaoAlcas }) {
+export function AlcasFrenagem({ original, atual, interacao }: { original: FrenagemCroqui; atual: FrenagemCroqui; interacao: InteracaoAlcas }) {
+  return <>
+    {(['inicio', 'meio', 'fim'] as const).map(chave => (
+      <Alca
+        key={`${atual.id}-${chave}`}
+        posicao={atual.eixo[chave]}
+        interacao={interacao}
+        mover={ponto => ({ objeto: { ...original, eixo: moverPontoEixo(original.eixo, chave, ponto) }, posicao: ponto })}
+      />
+    ))}
+  </>;
+}
+
+/** Cantos de uma superfície ou pontos de um traçado: arrastar move, o ponto azul insere e o duplo clique retira. */
+export function AlcasPontos({ original, atual, interacao }: {
+  original: AreaCroqui | SulcagemCroqui | TrajetoriaCroqui; atual: AreaCroqui | SulcagemCroqui | TrajetoriaCroqui; interacao: InteracaoAlcas;
+}) {
+  const fechado = original.tipo === 'area';
+  const [minimo, maximo] = fechado ? [3, LIMITE_PONTOS_AREA] : [2, LIMITE_PONTOS_TRACADO];
   const moverVertice = (i: number) => (ponto: PontoCroqui) => (
     { objeto: { ...original, pontos: original.pontos.map((item, indice) => indice === i ? ponto : item) }, posicao: ponto }
   );
   return <>
-    {original.pontos.length < LIMITE_PONTOS_AREA && atual.pontos.map((ponto, i) => {
+    {original.pontos.length < maximo && atual.pontos.map((ponto, i) => {
+      if (!fechado && i === atual.pontos.length - 1) return null;
       const proximo = atual.pontos[(i + 1) % atual.pontos.length];
       const meio = { x: (ponto.x + proximo.x) / 2, y: (ponto.y + proximo.y) / 2 };
       return (
@@ -154,27 +173,120 @@ export function AlcasArea({ original, atual, interacao }: { original: AreaCroqui
         interacao={interacao}
         mover={moverVertice(i)}
         onDuploClique={() => {
-          if (original.pontos.length > 3) interacao.alterar({ ...original, pontos: original.pontos.filter((_, indice) => indice !== i) });
+          if (original.pontos.length > minimo) interacao.alterar({ ...original, pontos: original.pontos.filter((_, indice) => indice !== i) });
         }}
       />
     ))}
   </>;
 }
 
-export function AlcasCota({ original, atual, objetos, tolerancia, interacao }: {
-  original: CotaCroqui; atual: CotaCroqui; objetos: ObjetoCroqui[]; tolerancia: number; interacao: InteracaoAlcas;
-}) {
+/** Cada fragmento é reposicionado sozinho; o duplo clique o retira. */
+export function AlcasDetritos({ original, atual, interacao }: { original: DetritosCroqui; atual: DetritosCroqui; interacao: InteracaoAlcas }) {
   return <>
-    {(['inicio', 'fim'] as const).map(chave => (
+    {atual.fragmentos.map((fragmento, i) => (
       <Alca
-        key={`${atual.id}-${chave}`}
-        posicao={posicaoExtremidade(atual[chave], objetos)}
+        key={`${atual.id}-${i}`}
+        posicao={{ x: fragmento.x, y: fragmento.y }}
+        raio={5}
         interacao={interacao}
-        mover={ponto => {
-          const alterada = { ...original, [chave]: extremidadeEm(ponto, objetos, tolerancia) };
-          return { objeto: alterada, posicao: posicaoExtremidade(alterada[chave], objetos) };
+        mover={ponto => ({
+          objeto: { ...original, fragmentos: original.fragmentos.map((item, indice) => indice === i ? { ...item, ...ponto } : item) },
+          posicao: ponto,
+        })}
+        onDuploClique={() => {
+          if (original.fragmentos.length > 1) interacao.alterar({ ...original, fragmentos: original.fragmentos.filter((_, indice) => indice !== i) });
         }}
       />
     ))}
+  </>;
+}
+
+/** As pontas de uma linha: a vinculada muda o trecho coberto; a livre gira e estica em torno da outra ponta. */
+export function AlcasLinha({ original, atual, objetos, interacao }: {
+  original: LinhaPinturaCroqui; atual: LinhaPinturaCroqui; objetos: ObjetoCroqui[]; interacao: InteracaoAlcas;
+}) {
+  const ultimo = original.pontos.length - 1;
+  const mover = (inicio: boolean) => (ponto: PontoCroqui) => {
+    const indice = inicio ? 0 : ultimo;
+    const { vinculo } = original;
+    let objeto = original;
+    if (vinculo) {
+      const novo = projetarNaPista(ponto, objetos, vinculo);
+      if (novo && novo.objetoId === vinculo.objetoId && novo.braco === vinculo.braco) {
+        const trecho = inicio ? { ...vinculo, posicao: novo.posicao } : { ...vinculo, fim: novo.posicao };
+        if (Math.abs(trecho.fim - trecho.posicao) >= 0.01) objeto = sincronizarPintura({ ...original, vinculo: trecho }, objetos);
+      }
+    } else {
+      const pivo = original.pontos[inicio ? ultimo : 0];
+      const de = { x: original.pontos[indice].x - pivo.x, y: original.pontos[indice].y - pivo.y };
+      const para = { x: ponto.x - pivo.x, y: ponto.y - pivo.y };
+      const base = de.x * de.x + de.y * de.y;
+      if (base && Math.hypot(para.x, para.y) > 10) {
+        const a = (de.x * para.x + de.y * para.y) / base;
+        const b = (de.x * para.y - de.y * para.x) / base;
+        objeto = {
+          ...original,
+          pontos: original.pontos.map(p => {
+            const [x, y] = [p.x - pivo.x, p.y - pivo.y];
+            return { x: pivo.x + a * x - b * y, y: pivo.y + b * x + a * y };
+          }),
+        };
+      }
+    }
+    return { objeto, posicao: objeto.pontos[indice] };
+  };
+  return <>
+    <Alca key={`${atual.id}-inicio`} posicao={atual.pontos[0]} interacao={interacao} mover={mover(true)} />
+    <Alca key={`${atual.id}-fim`} posicao={atual.pontos[atual.pontos.length - 1]} interacao={interacao} mover={mover(false)} />
+  </>;
+}
+
+/** Pontos de uma anotação: os presos aderem às âncoras; o verde afasta o texto para evitar sobreposições. */
+export function AlcasAnotacao({ original, atual, objetos, tolerancia, interacao }: {
+  original: AnotacaoCroqui; atual: AnotacaoCroqui; objetos: ObjetoCroqui[]; tolerancia: number; interacao: InteracaoAlcas;
+}) {
+  const ponta = (chave: string, posicao: PontoCroqui, mover: (ponto: PontoCroqui) => AnotacaoCroqui, onde: (anotacao: AnotacaoCroqui) => PontoCroqui, cor?: string) => (
+    <Alca
+      key={`${atual.id}-${chave}`}
+      posicao={posicao}
+      cor={cor}
+      interacao={interacao}
+      mover={ponto => {
+        const objeto = mover(ponto);
+        return { objeto, posicao: onde(objeto) };
+      }}
+    />
+  );
+  const presa = (ponto: PontoCroqui) => extremidadeEm(ponto, objetos, tolerancia);
+
+  if (original.tipo === 'balao' && atual.tipo === 'balao') {
+    return <>
+      {ponta('balao', atual, ({ x, y }) => ({ ...original, x, y }), item => item as BalaoCroqui)}
+      {ponta('alvo', posicaoExtremidade(atual.alvo, objetos), ponto => ({ ...original, alvo: presa(ponto) }),
+        item => posicaoExtremidade((item as BalaoCroqui).alvo, objetos))}
+    </>;
+  }
+  if (original.tipo === 'balao' || atual.tipo === 'balao') return null;
+  const texto = atual.texto && ponta('texto', posicaoTexto(atual, objetos), ({ x, y }) => {
+    const base = baseDoTexto(original, objetos);
+    return { ...original, deslocamentoTexto: { x: x - base.x, y: y - base.y } };
+  }, item => posicaoTexto(item as CotaCroqui, objetos), '#16a34a');
+
+  if (original.tipo === 'circulo' && atual.tipo === 'circulo') {
+    const centro = posicaoExtremidade(atual.centro, objetos);
+    const borda = (raio: number, c: PontoCroqui) => ({ x: c.x + raio, y: c.y });
+    return <>
+      {ponta('centro', centro, ponto => ({ ...original, centro: presa(ponto) }), item => posicaoExtremidade((item as CirculoCroqui).centro, objetos))}
+      {ponta('raio', borda(atual.raio, centro), ponto => ({
+        ...original, raio: Math.min(10_000, Math.max(10, Math.hypot(ponto.x - centro.x, ponto.y - centro.y))),
+      }), item => borda((item as CirculoCroqui).raio, centro))}
+      {texto}
+    </>;
+  }
+  if (original.tipo === 'circulo' || atual.tipo === 'circulo') return null;
+  return <>
+    {(['inicio', 'fim'] as const).map(chave => ponta(chave, posicaoExtremidade(atual[chave], objetos),
+      ponto => ({ ...original, [chave]: presa(ponto) }), item => posicaoExtremidade((item as CotaCroqui)[chave], objetos)))}
+    {texto}
   </>;
 }

@@ -1,62 +1,120 @@
-import { ANCORAS_CROQUI } from '@shared/croqui/documento';
-import type { ElementoCroqui, ExtremidadeCota, ObjetoCroqui, PontoCroqui } from '@shared/types/croqui.types';
+import { ancorasDoTipo } from '@shared/croqui/documento';
+import { ELEMENTOS_CROQUI, ehTipoElemento } from '@shared/croqui/catalogo';
+import type {
+  CirculoCroqui, CotaCroqui, EixoCroqui, ElementoCroqui, ExtremidadeCota, ObjetoCroqui, PontoCroqui, SetaCroqui, TipoElementoCroqui,
+} from '@shared/types/croqui.types';
 
-/** Posição das rodas em relação ao centro, como fração do comprimento. */
-export const RECUO_RODA = 0.32;
-
-const ANCORAS_LOCAIS: Record<string, { comprimento: number; largura: number }> = {
-  centro: { comprimento: 0, largura: 0 },
-  'roda-dianteira-esquerda': { comprimento: RECUO_RODA, largura: -0.5 },
-  'roda-dianteira-direita': { comprimento: RECUO_RODA, largura: 0.5 },
-  'roda-traseira-esquerda': { comprimento: -RECUO_RODA, largura: -0.5 },
-  'roda-traseira-direita': { comprimento: -RECUO_RODA, largura: 0.5 },
+/** Posição dos eixos de rodas em relação ao centro, como fração do comprimento. */
+export const RECUOS_RODAS: Partial<Record<TipoElementoCroqui, { dianteira: number; traseira: number }>> = {
+  automovel: { dianteira: 0.32, traseira: 0.32 },
+  caminhonete: { dianteira: 0.32, traseira: 0.32 },
+  motocicleta: { dianteira: 0.38, traseira: 0.38 },
+  bicicleta: { dianteira: 0.36, traseira: 0.36 },
+  onibus: { dianteira: 0.34, traseira: 0.28 },
+  caminhao: { dianteira: 0.38, traseira: 0.3 },
+  carreta: { dianteira: 0.43, traseira: 0.36 },
 };
 
-export const NOMES_ANCORAS: Record<string, string> = {
-  centro: 'centro',
-  'roda-dianteira-esquerda': 'roda dianteira esquerda',
-  'roda-dianteira-direita': 'roda dianteira direita',
-  'roda-traseira-esquerda': 'roda traseira esquerda',
-  'roda-traseira-direita': 'roda traseira direita',
-};
+export const ehElemento = (objeto: ObjetoCroqui): objeto is ElementoCroqui => ehTipoElemento(objeto.tipo);
 
-const ehElemento = (objeto: ObjetoCroqui): objeto is ElementoCroqui => objeto.tipo === 'automovel' || objeto.tipo === 'poste';
+export const centroide = (pontos: PontoCroqui[]): PontoCroqui => ({
+  x: pontos.reduce((soma, p) => soma + p.x, 0) / (pontos.length || 1),
+  y: pontos.reduce((soma, p) => soma + p.y, 0) / (pontos.length || 1),
+});
 
-function posicaoAncora(elemento: ElementoCroqui, ancora: string): PontoCroqui {
-  const local = ANCORAS_LOCAIS[ancora] ?? ANCORAS_LOCAIS.centro;
-  const x = local.comprimento * elemento.comprimento;
-  const y = local.largura * elemento.largura;
-  const radianos = elemento.rotacao * Math.PI / 180;
-  return {
-    x: elemento.x + x * Math.cos(radianos) - y * Math.sin(radianos),
-    y: elemento.y + x * Math.sin(radianos) + y * Math.cos(radianos),
-  };
+function localDaAncora(elemento: ElementoCroqui, ancora: string): { comprimento: number; largura: number } {
+  const recuos = RECUOS_RODAS[elemento.tipo];
+  if (!recuos || !ancora.startsWith('roda-')) return { comprimento: 0, largura: 0 };
+  const comprimento = ancora.includes('dianteira') ? recuos.dianteira : -recuos.traseira;
+  const largura = ancora.endsWith('esquerda') ? -0.5 : ancora.endsWith('direita') ? 0.5 : 0;
+  return { comprimento, largura };
+}
+
+/** Ponto do vínculo `ancora` em um objeto que o aceita. */
+export function posicaoAncora(objeto: ObjetoCroqui, ancora: string): PontoCroqui {
+  if (ehElemento(objeto)) {
+    const local = localDaAncora(objeto, ancora);
+    const x = local.comprimento * objeto.comprimento;
+    const y = local.largura * objeto.largura;
+    const radianos = objeto.rotacao * Math.PI / 180;
+    return {
+      x: objeto.x + x * Math.cos(radianos) - y * Math.sin(radianos),
+      y: objeto.y + x * Math.sin(radianos) + y * Math.cos(radianos),
+    };
+  }
+  if (objeto.tipo === 'frenagem') return ancora === 'inicio' ? objeto.eixo.inicio : ancora === 'fim' ? objeto.eixo.fim : objeto.eixo.meio;
+  if (objeto.tipo === 'sulcagem' || objeto.tipo === 'trajetoria') return ancora === 'fim' ? objeto.pontos[objeto.pontos.length - 1] : objeto.pontos[0];
+  if (objeto.tipo === 'detritos') return centroide(objeto.fragmentos);
+  return { x: 0, y: 0 };
 }
 
 export function posicaoExtremidade(extremidade: ExtremidadeCota, objetos: ObjetoCroqui[]): PontoCroqui {
   if (extremidade.tipo === 'livre') return { x: extremidade.x, y: extremidade.y };
   const alvo = objetos.find(objeto => objeto.id === extremidade.objetoId);
-  return alvo && ehElemento(alvo) ? posicaoAncora(alvo, extremidade.ancora) : { x: 0, y: 0 };
+  return alvo ? posicaoAncora(alvo, extremidade.ancora) : { x: 0, y: 0 };
 }
 
 export function listarAncoras(objetos: ObjetoCroqui[]) {
-  return objetos.filter(ehElemento).flatMap(elemento => ANCORAS_CROQUI[elemento.tipo]
-    .map(ancora => ({ objetoId: elemento.id, ancora, ...posicaoAncora(elemento, ancora) })));
+  return objetos.flatMap(objeto => ancorasDoTipo(objeto.tipo)
+    .map(ancora => ({ objetoId: objeto.id, ancora, ...posicaoAncora(objeto, ancora) })));
 }
 
-/** No poste o texto sai do centro, para o lado oposto ao das cotas presas, sem encobri-las. */
-export function alturaRotulo(elemento: ElementoCroqui, objetos: ObjetoCroqui[]): number {
-  if (elemento.tipo !== 'poste') return elemento.y;
-  const presa = (ponta: ExtremidadeCota) => ponta.tipo === 'ancora' && ponta.objetoId === elemento.id;
-  let inclinacao = 0;
-  for (const objeto of objetos) {
-    if (objeto.tipo !== 'cota') continue;
-    for (const [ponta, oposta] of [[objeto.inicio, objeto.fim], [objeto.fim, objeto.inicio]]) {
-      if (presa(ponta)) inclinacao += Math.sign(posicaoExtremidade(oposta, objetos).y - elemento.y);
-    }
+/** Posição automática do texto de uma anotação, antes do afastamento escolhido pelo perito. */
+export function baseDoTexto(anotacao: CotaCroqui | SetaCroqui | CirculoCroqui, objetos: ObjetoCroqui[]): PontoCroqui {
+  if (anotacao.tipo === 'circulo') {
+    const centro = posicaoExtremidade(anotacao.centro, objetos);
+    return { x: centro.x, y: centro.y - anotacao.raio - 28 };
   }
-  const afastamento = elemento.comprimento / 2 + 24;
-  return elemento.y + (inclinacao > 0 ? -afastamento : afastamento);
+  const inicio = posicaoExtremidade(anotacao.inicio, objetos);
+  const fim = posicaoExtremidade(anotacao.fim, objetos);
+  return { x: (inicio.x + fim.x) / 2, y: (inicio.y + fim.y) / 2 - (anotacao.tipo === 'seta' ? 32 : 0) };
+}
+
+export function posicaoTexto(anotacao: CotaCroqui | SetaCroqui | CirculoCroqui, objetos: ObjetoCroqui[]): PontoCroqui {
+  const base = baseDoTexto(anotacao, objetos);
+  return { x: base.x + (anotacao.deslocamentoTexto?.x ?? 0), y: base.y + (anotacao.deslocamentoTexto?.y ?? 0) };
+}
+
+/** Meia altura da caixa do elemento girado. */
+function meiaAltura(elemento: ElementoCroqui): number {
+  const radianos = elemento.rotacao * Math.PI / 180;
+  return (Math.abs(Math.sin(radianos)) * elemento.comprimento + Math.abs(Math.cos(radianos)) * elemento.largura) / 2;
+}
+
+/** Ponto em que o identificador do objeto é escrito; `null` quando o tipo não tem identificador. */
+export function posicaoRotulo(objeto: ObjetoCroqui, objetos: ObjetoCroqui[]): PontoCroqui | null {
+  if (ehElemento(objeto)) {
+    if (!ELEMENTOS_CROQUI[objeto.tipo].rotuloAbaixo) return { x: objeto.x, y: objeto.y };
+    // O texto sai para o lado oposto ao das cotas presas, sem encobri-las.
+    const presa = (ponta: ExtremidadeCota) => ponta.tipo === 'ancora' && ponta.objetoId === objeto.id;
+    let inclinacao = 0;
+    for (const outro of objetos) {
+      if (outro.tipo !== 'cota' && outro.tipo !== 'seta') continue;
+      for (const [ponta, oposta] of [[outro.inicio, outro.fim], [outro.fim, outro.inicio]]) {
+        if (presa(ponta)) inclinacao += Math.sign(posicaoExtremidade(oposta, objetos).y - objeto.y);
+      }
+    }
+    const afastamento = meiaAltura(objeto) + 24;
+    return { x: objeto.x, y: objeto.y + (inclinacao > 0 ? -afastamento : afastamento) };
+  }
+  if (objeto.tipo === 'frenagem') return { x: objeto.eixo.meio.x, y: objeto.eixo.meio.y - objeto.largura / 2 - 28 };
+  if (objeto.tipo === 'trajetoria') return { x: objeto.pontos[0].x, y: objeto.pontos[0].y - 34 };
+  if (objeto.tipo === 'sulcagem') {
+    const meio = objeto.pontos[Math.floor((objeto.pontos.length - 1) / 2)];
+    const seguinte = objeto.pontos[Math.floor((objeto.pontos.length - 1) / 2) + 1];
+    return { x: (meio.x + seguinte.x) / 2, y: (meio.y + seguinte.y) / 2 - objeto.espessura - 28 };
+  }
+  if (objeto.tipo === 'detritos') {
+    return { x: centroide(objeto.fragmentos).x, y: Math.min(...objeto.fragmentos.map(f => f.y - f.tamanho / 2)) - 28 };
+  }
+  return null;
+}
+
+/** Move uma alça de curva; mover uma extremidade leva o ponto central junto, preservando a curvatura. */
+export function moverPontoEixo(eixo: EixoCroqui, chave: keyof EixoCroqui, ponto: PontoCroqui): EixoCroqui {
+  const meio = chave === 'meio' ? ponto
+    : { x: eixo.meio.x + (ponto.x - eixo[chave].x) / 2, y: eixo.meio.y + (ponto.y - eixo[chave].y) / 2 };
+  return { ...eixo, [chave]: ponto, meio };
 }
 
 /** Extremidade presa à âncora mais próxima dentro da tolerância; caso contrário, ponto livre. */

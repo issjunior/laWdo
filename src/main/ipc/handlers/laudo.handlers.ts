@@ -7,6 +7,7 @@ import { logDebug, logError } from '../../utils/logger.js';
 import { auditCicloVida, auditDelete } from '../../services/audit-log.service.js';
 import { laudoService } from '../../services/laudo.service.js';
 import { repService } from '../../services/rep.service.js';
+import { croquiLaudoService } from '../../services/croqui-laudo.service.js';
 import { googleDriveService } from '../../services/google-drive.service.js';
 import { conversaIaService, descartarConversaSemFalhar } from '../../services/conversa-ia.service.js';
 import { withTransaction } from '../../database/sqlite.js';
@@ -297,6 +298,8 @@ export const registerLaudoHandlers = (): void => {
         if (!vigente || vigente.status !== statusAnterior) throw new Error('O status do laudo foi alterado. Consulte novamente.');
         const caminhosAntigos = novoStatus === 'Concluído' && statusAnterior !== 'Concluído'
           ? await concluirImagensLaudo(laudoId, preparacao) : [];
+        // As cenas editáveis só são descartadas junto com a conclusão: se ela falhar, continuam disponíveis.
+        if (novoStatus !== 'Em andamento') await croquiLaudoService.descartarDoLaudo(laudoId);
         const atualizado = await laudoService.updateStatus(laudoId, novoStatus);
         const repAtualizada = await repService.updateStatus(laudoAntes.rep_id, novoStatus === 'Em andamento' ? 'Em Andamento' : 'Concluído');
         if (!repAtualizada) throw new Error('Não foi possível atualizar o status da REP vinculada');
