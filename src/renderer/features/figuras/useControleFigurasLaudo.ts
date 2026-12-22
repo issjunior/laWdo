@@ -159,6 +159,17 @@ export function useControleFigurasLaudo({ editorMode, singleEditorHtml, secoes, 
     }
     return null;
   }, [editorMode, singleEditorHtml, secoesAtuaisRef, obterEditor, editoresFigurasAlteradosRef, extrairFigurasDoEditor]);
+  /** Ocorrência cuja legenda ainda é a esperada; `null` se ela mudou, sumiu ou trocou de imagem. */
+  const conferirLegendaFigura = useCallback((imagemId: string, esperada: string, ocorrenciaId?: string): { ocorrenciaId: string } | null => {
+    const candidatas = ocorrenciaId ? [] : extrairFigurasDoEditor().filter(figura => figura.id === imagemId);
+    const ocorrencia = ocorrenciaId ?? (candidatas.length === 1 ? candidatas[0].ocorrenciaId : undefined);
+    const alvo = ocorrencia ? obterAlvoFigura(-1, ocorrencia) : null;
+    if (!ocorrencia || !alvo || alvo.figura.getAttribute('data-image-id') !== imagemId) return null;
+    const atual = extrairFigurasDaRaiz(alvo.raiz).find(figura => figura.ocorrenciaId === ocorrencia);
+    // O editor troca espaços repetidos por não separáveis; a comparação ignora essa diferença.
+    const normalizar = (texto: string) => texto.replace(/\s+/g, ' ').trim();
+    return atual && normalizar(atual.legenda) === normalizar(esperada) ? { ocorrenciaId: ocorrencia } : null;
+  }, [extrairFigurasDoEditor, obterAlvoFigura]);
   const ajustarParFigura = useCallback((indice: number, ocorrenciaId: string | undefined, ajuste: Parameters<typeof aplicarAjustePar>[2]): { indiceSecao: number | null; html: string; alterou: boolean } | null => {
     const alvo = obterAlvoFigura(indice, ocorrenciaId);
     if (!alvo) return null;
@@ -240,5 +251,5 @@ export function useControleFigurasLaudo({ editorMode, singleEditorHtml, secoes, 
     if (alvo.editor) editoresFigurasAlteradosRef.current.add(alvo.editor.id);
     return { indiceSecao: alvo.indiceSecao, html: alvo.editor ? alvo.editor.getContent() : alvo.raiz.innerHTML };
   }, [editoresFigurasAlteradosRef, extrairFigurasDoEditor, obterAlvoFigura]);
-  return { extrairFigurasDoEditor, obterAlvoFigura, obterImagensProtegidas, obterFigurasDevolvidas, consumirFigurasDevolvidas, inserirFiguraNaSelecao, inserirFigurasDocumentoUnico, inserirFigurasEmEditor, substituirFigura, atualizarLegendaFigura, ajustarParFigura, removerFiguraDocumentoUnico, removerFiguraSecao, iniciarProcessamentoImagem, haOperacoesPendentes, executarOperacaoFigura };
+  return { extrairFigurasDoEditor, obterAlvoFigura, obterImagensProtegidas, obterFigurasDevolvidas, consumirFigurasDevolvidas, inserirFiguraNaSelecao, inserirFigurasDocumentoUnico, inserirFigurasEmEditor, substituirFigura, atualizarLegendaFigura, conferirLegendaFigura, ajustarParFigura, removerFiguraDocumentoUnico, removerFiguraSecao, iniciarProcessamentoImagem, haOperacoesPendentes, executarOperacaoFigura };
 }

@@ -5,6 +5,7 @@ import { sanitizeInput } from '../../security/index.js';
 import { auditCicloVida, auditDelete } from '../../services/audit-log.service.js';
 import { repService } from '../../services/rep.service.js';
 import { laudoService } from '../../services/laudo.service.js';
+import { conversaIaService, descartarConversaSemFalhar } from '../../services/conversa-ia.service.js';
 import type { REPRow } from '../../types/database.js';
 import { ehRegistroB601, lerDadosB601 } from '../../../shared/types/b601.types.js';
 import { obterPendenciaPecaB601 } from '../../../shared/catalogos/b601.catalogo.js';
@@ -241,6 +242,7 @@ export const registerRepHandlers = (): void => {
         await laudoService.deletarPorRepId(id);
         await repService.delete(id);
       });
+      await descartarConversaSemFalhar(() => conversaIaService.limparOrfas());
       logInfo('REP excluída', { id });
       auditDelete('', 'reps', id, `Requisição ${rep?.numero ?? id} removida`);
       return { success: true, message: 'REP excluída com sucesso!' };

@@ -68,8 +68,12 @@ A inserção só altera o HTML local do editor. Ela não cria nem modifica dados
 
 A toolbar do laudo oferece **Inserir figura** na seleção capturada, usando o seletor do Painel de Ilustrações. Esse comando não é a inserção do painel ao final da seção ILUSTRAÇÕES. Instância e bookmark são revalidados antes de escrever; se o alvo deixou de existir, a operação falha sem escolher outro destino. O fluxo está em `spec/03 laudo/fluxo_ilustracao.md`.
 
+## Reescrever seleção
+
+Na edição de laudo, com trecho selecionado, o menu oferece **Reescrever seleção** e captura o trecho no clique direito. O item acompanha as sugestões do corretor quando há contexto de correção e não aparece no preenchimento das tabelas B-601. As regras estão em [Assistente IA](../06%20ia/painel_assistente_ia.md).
+
 ## Precedência do corretor ortográfico
 
-`PlaceholderContextMenu` consulta `obterContextoCorrecao(editorId)` na abertura. Um contexto válido substitui o conteúdo do menu por sugestões e **Adicionar ao dicionário**; sem correção válida, usa o preenchimento B-601 quando reconhecido e, nos demais locais, os placeholders. `ItensMenuCorretor` invalida ações se o estado do corretor mudar e mantém feedback quando o texto não pode mais ser substituído. O foco de correção tem precedência sobre o de preenchimento ao fechar.
+`PlaceholderContextMenu` consulta `obterContextoCorrecao(editorId)` na abertura. Um contexto válido substitui o conteúdo do menu por sugestões e **Adicionar ao dicionário** (mais **Reescrever seleção**, quando há trecho selecionado); sem correção válida, usa o preenchimento B-601 quando reconhecido e, nos demais locais, os placeholders. `ItensMenuCorretor` invalida ações se o estado do corretor mudar e mantém feedback quando o texto não pode mais ser substituído. O foco de correção tem precedência sobre o de preenchimento ao fechar.
 
 O editor compacto de personalização usa `MenuCorretorEditor`, com ID próprio e coordenadas convertidas do iframe para a página. Sem contexto de correção não abre esse menu. Configuração, guardas e limites estão em [Editor](editor_texto.md#corretor-ortográfico-local). O corretor não expande a elegibilidade do preenchimento Prejudicado/Ausente nem autoriza substituir âncoras de placeholder.

@@ -7,6 +7,7 @@ import { withTransaction, executeNonQuery } from '../database/sqlite.js'
 import { converterRepGdl } from './gdl-adaptadores.service.js'
 import * as gdlService from './gdl.service.js'
 import { laudoService } from './laudo.service.js'
+import { conversaIaService } from './conversa-ia.service.js'
 import { repService } from './rep.service.js'
 import { auditCicloVida } from './audit-log.service.js'
 import type { REPRow } from '../types/database.js'
@@ -195,6 +196,8 @@ class AtualizacaoRepGdlService {
       }
     }
     atualizacoes.push(['campos_especificos', JSON.stringify(novoCamposEspecificos)])
+    // Fora da transação: a fila da conversa consulta o banco e travaria se fosse esperada dentro dela.
+    if (laudo && ['Concluído', 'Entregue'].includes(laudo.status)) await conversaIaService.remover(laudo.id)
     await withTransaction(async () => {
       if (selecionados.size > 0) {
         const camposSql = atualizacoes.map(([campo]) => `${campo} = ?`).join(', ')

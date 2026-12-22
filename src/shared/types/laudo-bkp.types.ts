@@ -183,20 +183,27 @@ export interface PreviaBkpLaudo {
   substituiRep: boolean;
   substituiLaudo: boolean;
   bloqueio?: string;
+  /** Há conversa do Assistente IA neste computador, que será descartada. */
+  conversaLocal?: boolean;
+  conversaNoArquivo?: 'valida' | 'ilegivel';
 }
 export interface RespostaBkpLaudo<T = undefined> {
   success: boolean;
   canceled?: boolean;
   error?: string;
+  /** Permite tentar de novo com o mesmo arquivo selecionado. */
+  codigo?: 'senha_incorreta';
   data?: T;
 }
+
+export const TAMANHO_MINIMO_SENHA_BKP_LAUDO = 8;
 
 export interface SelecaoBkpLaudo { selecaoId: string; nomeArquivo: string }
 export interface AnaliseBkpLaudo { operacaoId: string; previa: PreviaBkpLaudo }
 export interface ApiBkpLaudo {
-  exportarBkp: (laudoId: string) => Promise<RespostaBkpLaudo>;
+  exportarBkp: (laudoId: string, senha: string, incluirConversa: boolean) => Promise<RespostaBkpLaudo>;
   selecionarBkp: () => Promise<RespostaBkpLaudo<SelecaoBkpLaudo>>;
-  analisarBkp: (selecaoId: string) => Promise<RespostaBkpLaudo<AnaliseBkpLaudo>>;
-  importarBkp: (operacaoId: string, confirmarSubstituicao: boolean) => Promise<RespostaBkpLaudo<{ laudoId: string }>>;
+  analisarBkp: (selecaoId: string, senha: string) => Promise<RespostaBkpLaudo<AnaliseBkpLaudo>>;
+  importarBkp: (operacaoId: string, senha: string, confirmarSubstituicao: boolean) => Promise<RespostaBkpLaudo<{ laudoId: string }>>;
   cancelarBkp: (id: string) => Promise<RespostaBkpLaudo>;
 }

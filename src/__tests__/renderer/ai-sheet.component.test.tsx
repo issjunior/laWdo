@@ -16,12 +16,6 @@ describe('AssistenteIaPanel — descrição de imagem', () => {
   })
 
   it('mantém o auto-scroll restrito ao histórico interno', () => {
-    const scrollTo = vi.fn()
-    Object.defineProperty(HTMLElement.prototype, 'scrollTo', {
-      configurable: true,
-      value: scrollTo,
-    })
-
     render(
       <AssistenteIaPanel
         secaoTitulo="Documento completo"
@@ -38,41 +32,43 @@ describe('AssistenteIaPanel — descrição de imagem', () => {
       />,
     )
 
-    expect(scrollTo).toHaveBeenCalledWith({ top: 0, behavior: 'smooth' })
+    expect(screen.getByRole('region', { name: 'Conversa com o assistente' })).toHaveTextContent('Resposta recebida.')
     expect(Element.prototype.scrollIntoView).not.toHaveBeenCalled()
   })
 
-  it('deve apresentar contexto exclusivo e iniciar a descrição da imagem selecionada', () => {
+  it('indica a figura sem ocultar o contexto nem o campo de pergunta', () => {
     const onDescreverImagens = vi.fn()
+    const onRemoverFigura = vi.fn()
 
     render(
       <AssistenteIaPanel
-        secaoTitulo="Imagem selecionada"
-        editorId=""
+        secaoTitulo="Documento completo"
+        editorId="laudo-single-editor"
         messages={[]}
         onSendMessage={vi.fn()}
         onApplyResponse={vi.fn()}
         onDescreverImagens={onDescreverImagens}
-        imagemSelecionada
-        contextoImagem
+        onRemoverFigura={onRemoverFigura}
+        rotuloFigura="Figura 3"
       />,
     )
 
-    expect(screen.getByText('Contexto atual: Imagem selecionada')).toBeInTheDocument()
-    const botao = screen.getByRole('button', { name: 'Descrever imagem selecionada' })
-    expect(botao).toBeEnabled()
-    fireEvent.click(botao)
+    expect(screen.getByRole('combobox', { name: 'Contexto atual da IA' })).toBeInTheDocument()
+    expect(screen.getByRole('textbox', { name: 'Pergunta ao assistente IA' })).toBeEnabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Descrever' }))
     expect(onDescreverImagens).toHaveBeenCalledTimes(1)
-    expect(screen.queryByRole('textbox', { name: 'Pedido livre ao assistente IA' })).not.toBeInTheDocument()
-    expect(screen.getByText(/não será inserida automaticamente/i)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Remover indicação da Figura 3' }))
+    expect(onRemoverFigura).toHaveBeenCalledTimes(1)
     expect(document.querySelector('[data-slot="sheet-overlay"]')).not.toBeInTheDocument()
   })
 
-  it('deve permitir copiar a descrição sem oferecer aplicação automática', () => {
+  it('deve permitir copiar e editar a descrição sem oferecer aplicação automática', () => {
+    const copiarResposta = vi.fn().mockResolvedValue({ success: true })
+    Object.assign(window.ipcAPI.ia, { copiarResposta })
     render(
       <AssistenteIaPanel
-        secaoTitulo="Imagem selecionada"
-        editorId=""
+        secaoTitulo="Documento completo"
+        editorId="laudo-single-editor"
         messages={[{
           id: 'mensagem-descricao-1',
           role: 'assistant',
@@ -82,41 +78,21 @@ describe('AssistenteIaPanel — descrição de imagem', () => {
         }]}
         onSendMessage={vi.fn()}
         onApplyResponse={vi.fn()}
-        imagemSelecionada
-        contextoImagem
+        rotuloFigura="Figura 3"
       />,
     )
 
     expect(screen.getByText('Observa-se um objeto metálico sobre superfície clara.')).toBeInTheDocument()
-    expect(screen.getByTitle('Copiar resposta')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Descrever novamente' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Editar' }))
+    fireEvent.change(screen.getByRole('textbox', { name: 'Editar descrição' }), { target: { value: 'Texto revisado.' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Copiar' }))
+    expect(copiarResposta).toHaveBeenCalledWith('Texto revisado.')
+    expect(screen.getByRole('button', { name: 'Descrever' })).toBeInTheDocument()
     expect(screen.queryByText('Inserir no cursor')).not.toBeInTheDocument()
     expect(screen.queryByText('Revisar substituição')).not.toBeInTheDocument()
   })
 
-  it('permite escolher entre inserir no cursor e reescrever o escopo no pedido livre', () => {
-    const onSendMessage = vi.fn()
-
-    render(
-      <AssistenteIaPanel
-        secaoTitulo="Documento completo"
-        editorId="laudo-single-editor"
-        messages={[]}
-        onSendMessage={onSendMessage}
-        onApplyResponse={vi.fn()}
-      />,
-    )
-
-    fireEvent.click(screen.getByRole('tab', { name: 'Reescrever' }))
-    fireEvent.change(screen.getByRole('textbox', { name: 'Pedido livre ao assistente IA' }), {
-      target: { value: 'Use redação mais objetiva.' },
-    })
-    fireEvent.click(screen.getByRole('button', { name: 'Enviar pedido livre' }))
-
-    expect(onSendMessage).toHaveBeenCalledWith('Use redação mais objetiva.', 'reescrever', 'automatico')
-  })
-
-  it('preserva o rascunho ao trocar de modo e só envia com Enter sem Shift', () => {
+  it('envia a pergunta com Enter sem Shift', () => {
     const onSendMessage = vi.fn()
     render(
       <AssistenteIaPanel
@@ -128,14 +104,12 @@ describe('AssistenteIaPanel — descrição de imagem', () => {
       />,
     )
 
-    const campo = screen.getByRole('textbox', { name: 'Pedido livre ao assistente IA' })
-    fireEvent.change(campo, { target: { value: 'Texto a preservar.' } })
-    fireEvent.click(screen.getByRole('tab', { name: 'Escrever' }))
-    expect(campo).toHaveValue('Texto a preservar.')
+    const campo = screen.getByRole('textbox', { name: 'Pergunta ao assistente IA' })
+    fireEvent.change(campo, { target: { value: 'Quais avarias?' } })
     fireEvent.keyDown(campo, { key: 'Enter', shiftKey: true })
     expect(onSendMessage).not.toHaveBeenCalled()
     fireEvent.keyDown(campo, { key: 'Enter' })
-    expect(onSendMessage).toHaveBeenCalledWith('Texto a preservar.', 'escrever', 'automatico')
+    expect(onSendMessage).toHaveBeenCalledWith('Quais avarias?')
   })
 
   it('permite limpar a conversa do contexto atual', () => {
@@ -207,7 +181,7 @@ describe('AssistenteIaPanel — descrição de imagem', () => {
       />,
     )
 
-    fireEvent.click(screen.getByRole('button', { name: 'Evidências (1)' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Usou 1 evidência' }))
     expect(screen.getByText(/Tabela de armas/)).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: /Ver no laudo/ }))
     expect(onNavegarEvidencia).toHaveBeenCalledWith(expect.objectContaining({ id: 'secao-0:1' }))
@@ -231,7 +205,7 @@ describe('AssistenteIaPanel — descrição de imagem', () => {
       />,
     )
 
-    fireEvent.click(screen.getByRole('button', { name: 'Evidências (1)' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Usou 1 evidência' }))
     expect(screen.getByText(/Tabela de armas/)).toBeVisible()
     rerender(
       <AssistenteIaPanel
@@ -261,7 +235,7 @@ describe('AssistenteIaPanel — descrição de imagem', () => {
       />,
     )
 
-    fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Parar' }))
     expect(onCancelarOperacao).toHaveBeenCalledTimes(1)
   })
 
@@ -347,10 +321,10 @@ describe('AssistenteIaPanel — descrição de imagem', () => {
 
     expect(container.querySelector('[data-diagnostico-id="painel-ia.mensagens"]')).toHaveClass('min-h-0', 'flex-1', 'overflow-y-auto')
     expect(screen.getByText('Assistente IA').closest('header')).toHaveClass('shrink-0')
-    expect(screen.getByText('A IA pode cometer erros. Sempre revise antes de aplicar ao laudo.').parentElement).toHaveClass('shrink-0')
+    expect(screen.getByText(/A IA pode errar/).closest('.shrink-0')).toHaveClass('border-t')
   })
 
-  it('agrupa modelos por perfil', () => {
+  it('agrupa modelos por empresa e risca as capacidades ausentes', () => {
     render(
       <AssistenteIaPanel
         secaoTitulo="Documento completo"
@@ -360,17 +334,19 @@ describe('AssistenteIaPanel — descrição de imagem', () => {
         onApplyResponse={vi.fn()}
         modeloSelecionado="flash"
         opcoesModelo={[
-          { id: 'flash', rotulo: 'Flash', perfil: 'rapido' },
-          { id: 'pro', rotulo: 'Pro', perfil: 'maior_precisao' },
+          { id: 'flash', provedor: 'groq', rotulo: 'Flash', perfil: 'rapido', capacidades: [{ rotulo: 'rápido', disponivel: true }, { rotulo: 'imagem', disponivel: false }], situacao: ['padrão'] },
+          { id: 'pro', provedor: 'gemini', rotulo: 'Pro', perfil: 'maior_precisao', capacidades: [{ rotulo: 'rápido', disponivel: false }, { rotulo: 'imagem', disponivel: true }], situacao: [] },
         ]}
         onSelecionarModelo={vi.fn()}
       />,
     )
 
     fireEvent.click(screen.getByRole('combobox', { name: 'Modelo da IA para esta sessão' }))
-    expect(screen.getByText('Rápido')).toBeInTheDocument()
-    expect(screen.getByText('Maior precisão')).toBeInTheDocument()
-    expect(screen.getByRole('option', { name: 'Pro' })).not.toHaveAttribute('data-disabled')
+    expect(screen.getAllByText('rápido').map(item => item.tagName)).toEqual(['DIV', 'S'])
+    expect(screen.getAllByText('imagem').map(item => item.tagName)).toEqual(['S', 'DIV'])
+    expect(screen.getByRole('group', { name: 'GROQ' })).toContainElement(screen.getByRole('option', { name: /Flash.*imagem: não/ }))
+    expect(screen.getByRole('group', { name: /GEMINI\s*recomendado/ })).toContainElement(screen.getByRole('option', { name: /Pro/ }))
+    expect(screen.getByRole('option', { name: /Pro/ })).not.toHaveAttribute('data-disabled', 'true')
   })
 
   it('oferece continuar do lote preservado após uma falha', () => {
@@ -389,31 +365,6 @@ describe('AssistenteIaPanel — descrição de imagem', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Continuar do lote 3 de 4' }))
     expect(onRetomarOperacao).toHaveBeenCalledTimes(1)
-  })
-
-  it.each([
-    ['Curta', 'curta'],
-    ['Média', 'media'],
-    ['Longa', 'longa'],
-  ] as const)('envia pedido livre com o tamanho %s selecionado', (rotulo, tamanho) => {
-    const onSendMessage = vi.fn()
-    render(
-      <AssistenteIaPanel
-        secaoTitulo="Documento completo"
-        editorId="laudo-single-editor"
-        messages={[]}
-        onSendMessage={onSendMessage}
-        onApplyResponse={vi.fn()}
-      />,
-    )
-
-    fireEvent.click(screen.getByRole('tab', { name: 'Escrever' }))
-    fireEvent.click(screen.getByRole('combobox', { name: 'Tamanho da resposta' }))
-    fireEvent.click(screen.getByRole('option', { name: rotulo }))
-    fireEvent.change(screen.getByRole('textbox', { name: 'Pedido livre ao assistente IA' }), { target: { value: 'Ajuste o texto.' } })
-    fireEvent.keyDown(screen.getByRole('textbox', { name: 'Pedido livre ao assistente IA' }), { key: 'Enter' })
-
-    expect(onSendMessage).toHaveBeenCalledWith('Ajuste o texto.', 'escrever', tamanho)
   })
 
   it('encaminha ações, reenvio, cópia e aplicação conforme as permissões da mensagem', () => {
@@ -445,7 +396,7 @@ describe('AssistenteIaPanel — descrição de imagem', () => {
     expect(onApplyResponse).toHaveBeenCalledWith(mensagens[1])
   })
 
-  it('encaminha ações prontas do escopo selecionado', () => {
+  it('encaminha os atalhos de reescrita da seleção, com o complemento', () => {
     const onExecutarAcao = vi.fn()
     render(
       <AssistenteIaPanel
@@ -455,19 +406,25 @@ describe('AssistenteIaPanel — descrição de imagem', () => {
         onSendMessage={vi.fn()}
         onApplyResponse={vi.fn()}
         onExecutarAcao={onExecutarAcao}
+        selecao={{ palavras: 42, impedimento: null }}
       />,
     )
+    const escolher = (item: string) => {
+      fireEvent.pointerDown(screen.getByRole('button', { name: 'Reescrever seleção' }), { button: 0, ctrlKey: false })
+      fireEvent.click(screen.getByRole('menuitem', { name: item }))
+    }
 
-    fireEvent.click(screen.getByRole('button', { name: 'Clareza' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Ortografia' }))
+    expect(screen.getByText('Seleção: 42 palavras')).toBeInTheDocument()
+    escolher('Clareza')
+    fireEvent.change(screen.getByRole('textbox', { name: 'Complemento da reescrita' }), { target: { value: 'Use voz passiva.' } })
+    escolher('Instrução padrão')
 
-    expect(onExecutarAcao).toHaveBeenNthCalledWith(1, 'clareza')
-    expect(onExecutarAcao).toHaveBeenNthCalledWith(2, 'ortografia')
+    expect(onExecutarAcao).toHaveBeenNthCalledWith(1, 'clareza', undefined)
+    expect(onExecutarAcao).toHaveBeenNthCalledWith(2, 'reescrever', 'Use voz passiva.')
   })
 
-  it('permite destacar, recolher e fechar o painel pelo cabeçalho', () => {
+  it('permite destacar e fechar o painel pelo cabeçalho', () => {
     const onDestacar = vi.fn()
-    const onRecolher = vi.fn()
     const onFechar = vi.fn()
     render(
       <AssistenteIaPanel
@@ -477,17 +434,14 @@ describe('AssistenteIaPanel — descrição de imagem', () => {
         onSendMessage={vi.fn()}
         onApplyResponse={vi.fn()}
         onDestacar={onDestacar}
-        onRecolher={onRecolher}
         onFechar={onFechar}
       />,
     )
 
     fireEvent.click(screen.getByRole('button', { name: 'Destacar Assistente IA' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Recolher Assistente IA' }))
     fireEvent.click(screen.getByRole('button', { name: 'Fechar' }))
 
     expect(onDestacar).toHaveBeenCalledTimes(1)
-    expect(onRecolher).toHaveBeenCalledTimes(1)
     expect(onFechar).toHaveBeenCalledTimes(1)
   })
 })

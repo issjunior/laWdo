@@ -1,3 +1,5 @@
+import type { ResultadoFiguraIa } from './ia-figuras.types.js'
+
 export interface ImagemLaudoResumo {
   id: string
   laudoId: string
@@ -180,6 +182,9 @@ export type OperacaoPainelFiguras =
   | 'replaceImage'
   | 'editImage'
   | 'generateCaption'
+  | 'applyCaption'
+  | 'cancelAi'
+  | 'describeFigure'
   | 'refreshHtml'
   | 'commitPairHeight'
   | 'setPairVisualMode';
@@ -196,7 +201,7 @@ export interface ResultadoExclusaoArquivoImagem {
 export interface ResultadoOperacaoPainelFiguras {
   solicitacaoId: string
   sucesso: boolean
-  valor?: boolean | string | string[] | ResultadoInsercaoFiguras | ResultadoAtualizacaoFiguras | ResultadoExclusaoArquivoImagem | null
+  valor?: boolean | string | string[] | ResultadoInsercaoFiguras | ResultadoAtualizacaoFiguras | ResultadoExclusaoArquivoImagem | ResultadoFiguraIa | null
   erro?: string
 }
 

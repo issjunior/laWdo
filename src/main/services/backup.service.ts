@@ -9,11 +9,14 @@ import { criarArquivoBackup, type EntradaBackup, type ManifestoBackup } from './
 import { abrirBancoBackup, consultarBackup, encerrarBancoBackup, executarBackup, verificarBancoBackup } from './backup-sqlite.service.js';
 import { configuracaoService } from './configuracao.service.js';
 import { safeStorageService } from './safe-storage.service.js';
+import { conversaIaService, PASTA_CONVERSAS_IA } from './conversa-ia.service.js';
 
 const DIRETORIO_DADOS = app.getPath('userData');
 const BANCO_ATIVO = path.join(DIRETORIO_DADOS, 'laudopericial.db');
 const DIRETORIO_IMAGENS = path.join(DIRETORIO_DADOS, 'imagens');
 const DIRETORIO_AVATARES = path.join(DIRETORIO_DADOS, 'avatars');
+const DIRETORIO_CONVERSAS = path.join(DIRETORIO_DADOS, PASTA_CONVERSAS_IA);
+const ENTRADA_CONVERSA = new RegExp(`^${PASTA_CONVERSAS_IA}/([A-Za-z0-9_-]+)\\.json$`);
 const MARCADOR_RESTAURACAO = path.join(DIRETORIO_DADOS, 'restauracao-pendente.json');
 const CHAVES_SECRETAS = ['api_key_groq', 'api_key_gemini', 'gdl_senha_producao', 'gdl_senha_homologacao'];
 
@@ -89,6 +92,8 @@ interface MarcadorRestauracao {
   bancoAnterior: boolean;
   imagensAnteriores: boolean;
   avataresAnteriores: boolean;
+  /** Ausente em marcadores de versões sem conversas: a pasta não entrou na troca. */
+  conversasAnteriores?: boolean;
   pronto: boolean;
 }
 
@@ -107,6 +112,7 @@ async function prepararBancoCompleto(diretorio: string): Promise<{ banco: string
   const conexao = await abrirBancoBackup(banco);
   let usuario: UsuarioOrigem;
   let caminhosImagens: string[] = [];
+  let laudosEmElaboracao: string[] = [];
   try {
     const versao = await verificarBancoBackup(conexao);
     if (versao !== CURRENT_SCHEMA_VERSION) throw new Error('Banco local precisa estar atualizado para criar backup.');
@@ -114,6 +120,7 @@ async function prepararBancoCompleto(diretorio: string): Promise<{ banco: string
     if (usuarios.length !== 1) throw new Error('O backup requer exatamente um usuário local.');
     usuario = usuarios[0];
     caminhosImagens = await filtrarImagensDoSnapshot(conexao);
+    laudosEmElaboracao = (await consultarBackup<{ id: string }>(conexao, "SELECT id FROM laudos WHERE status = 'Em andamento'")).map(laudo => laudo.id);
     await executarBackup(conexao, 'UPDATE users SET username = ?, email = ?, senha_hash = ? WHERE id = ?',
       [`backup-${usuario.id}`, `backup-${usuario.id}@invalid.local`, randomUUID(), usuario.id]);
     for (const chave of CHAVES_SECRETAS) await executarBackup(conexao, 'UPDATE configuracoes SET valor = NULL WHERE chave = ?', [chave]);
@@ -138,6 +145,10 @@ async function prepararBancoCompleto(diretorio: string): Promise<{ banco: string
     const avatar = path.resolve(usuario.foto_url);
     if (!avatar.startsWith(`${raiz}${path.sep}`) || !(await stat(avatar)).isFile()) throw new Error('Avatar do perito ausente.');
     entradas.push({ nome: `avatars/${usuario.id}${path.extname(avatar).toLowerCase()}`, caminho: avatar });
+  }
+  for (const laudoId of laudosEmElaboracao) {
+    const conversa = await conversaIaService.lerParaCopia(laudoId);
+    if (conversa) entradas.push({ nome: `${PASTA_CONVERSAS_IA}/${laudoId}.json`, conteudo: Buffer.from(conversa, 'utf8') });
   }
   const segredos: SegredoPortatil[] = [];
   for (const chave of CHAVES_SECRETAS) {
@@ -180,6 +191,12 @@ export async function previaBackupCompleto(diretorio: string, manifesto: Manifes
       throw new Error('Imagens do backup não correspondem aos vínculos dos laudos.');
     }
     for (const caminho of caminhos) caminhoRelativoSeguro(caminho, DIRETORIO_IMAGENS);
+    const emElaboracao = new Set((await consultarBackup<{ id: string }>(banco,
+      "SELECT id FROM laudos WHERE status = 'Em andamento'")).map(laudo => laudo.id));
+    const conversas = manifesto.arquivos.filter(item => item.nome.startsWith(`${PASTA_CONVERSAS_IA}/`));
+    if (conversas.some(item => !emElaboracao.has(ENTRADA_CONVERSA.exec(item.nome)?.[1] ?? ''))) {
+      throw new Error('Conversas do backup não correspondem aos laudos em elaboração.');
+    }
     const [reps] = await consultarBackup<{ total: number }>(banco, 'SELECT COUNT(*) AS total FROM reps');
     const [laudos] = await consultarBackup<{ total: number }>(banco, 'SELECT COUNT(*) AS total FROM laudos');
     return {
@@ -187,7 +204,7 @@ export async function previaBackupCompleto(diretorio: string, manifesto: Manifes
       reps: reps?.total ?? 0, laudos: laudos?.total ?? 0,
       imagens: imagensArquivo.length,
       possuiAvatar: manifesto.arquivos.some(item => item.nome.startsWith('avatars/')),
-      aviso: 'Banco, imagens e perfil serão substituídos. O login e a senha locais serão preservados.',
+      aviso: 'Banco, imagens, perfil e conversas do Assistente IA serão substituídos. O login e a senha locais serão preservados.',
     };
   } finally {
     await encerrarBancoBackup(banco);
@@ -251,26 +268,32 @@ export async function restaurarBackupExtraido(diretorio: string, manifesto: Mani
     bancoAnterior: await existe(BANCO_ATIVO),
     imagensAnteriores: await existe(DIRETORIO_IMAGENS),
     avataresAnteriores: await existe(DIRETORIO_AVATARES),
+    conversasAnteriores: await existe(DIRETORIO_CONVERSAS),
     pronto: false,
   };
-  const instalados = { banco: false, imagens: false, avatares: false };
+  const instalados = { banco: false, imagens: false, avatares: false, conversas: false };
   const bancoNovo = path.join(diretorio, 'laudopericial.db');
   const imagensNovas = path.join(diretorio, 'imagens');
   const avataresNovos = path.join(diretorio, 'avatars');
+  const conversasNovas = path.join(diretorio, PASTA_CONVERSAS_IA);
   await mkdir(imagensNovas, { recursive: true });
   await mkdir(avataresNovos, { recursive: true });
+  await mkdir(conversasNovas, { recursive: true });
   await closeDatabase();
   try {
     await writeFile(MARCADOR_RESTAURACAO, JSON.stringify(marcador), 'utf8');
     if (marcador.bancoAnterior) await moverSeExistir(BANCO_ATIVO, path.join(anterior, 'laudopericial.db'));
     if (marcador.imagensAnteriores) await moverSeExistir(DIRETORIO_IMAGENS, path.join(anterior, 'imagens'));
     if (marcador.avataresAnteriores) await moverSeExistir(DIRETORIO_AVATARES, path.join(anterior, 'avatars'));
+    if (marcador.conversasAnteriores) await moverSeExistir(DIRETORIO_CONVERSAS, path.join(anterior, PASTA_CONVERSAS_IA));
     await rename(bancoNovo, BANCO_ATIVO);
     instalados.banco = true;
     await rename(imagensNovas, DIRETORIO_IMAGENS);
     instalados.imagens = true;
     await rename(avataresNovos, DIRETORIO_AVATARES);
     instalados.avatares = true;
+    await rename(conversasNovas, DIRETORIO_CONVERSAS);
+    instalados.conversas = true;
     marcador.pronto = true;
     await writeFile(MARCADOR_RESTAURACAO, JSON.stringify(marcador), 'utf8');
   } catch (erro) {
@@ -281,7 +304,7 @@ export async function restaurarBackupExtraido(diretorio: string, manifesto: Mani
 
 async function reverterRestauracao(
   marcador: MarcadorRestauracao,
-  instalados = { banco: true, imagens: true, avatares: true },
+  instalados = { banco: true, imagens: true, avatares: true, conversas: true },
 ): Promise<void> {
   const bancoAnterior = path.join(marcador.diretorioAnterior, 'laudopericial.db');
   const imagensAnteriores = path.join(marcador.diretorioAnterior, 'imagens');
@@ -289,6 +312,11 @@ async function reverterRestauracao(
   if (await existe(bancoAnterior) || (!marcador.bancoAnterior && instalados.banco)) await rm(BANCO_ATIVO, { force: true });
   if (await existe(imagensAnteriores) || (!marcador.imagensAnteriores && instalados.imagens)) await rm(DIRETORIO_IMAGENS, { recursive: true, force: true });
   if (await existe(avataresAnteriores) || (!marcador.avataresAnteriores && instalados.avatares)) await rm(DIRETORIO_AVATARES, { recursive: true, force: true });
+  const conversasAnteriores = path.join(marcador.diretorioAnterior, PASTA_CONVERSAS_IA);
+  if (await existe(conversasAnteriores) || (marcador.conversasAnteriores === false && instalados.conversas)) {
+    await rm(DIRETORIO_CONVERSAS, { recursive: true, force: true });
+  }
+  if (await existe(conversasAnteriores)) await rename(conversasAnteriores, DIRETORIO_CONVERSAS);
   if (await existe(bancoAnterior)) await copyFile(bancoAnterior, BANCO_ATIVO);
   if (await existe(imagensAnteriores)) await rename(imagensAnteriores, DIRETORIO_IMAGENS);
   if (await existe(avataresAnteriores)) await rename(avataresAnteriores, DIRETORIO_AVATARES);
@@ -305,6 +333,7 @@ function validarMarcador(valor: unknown): MarcadorRestauracao {
     || typeof marcador.bancoAnterior !== 'boolean'
     || typeof marcador.imagensAnteriores !== 'boolean'
     || typeof marcador.avataresAnteriores !== 'boolean'
+    || !['boolean', 'undefined'].includes(typeof marcador.conversasAnteriores)
     || typeof marcador.pronto !== 'boolean') throw new Error('Marcador de restauração inválido.');
   return marcador as MarcadorRestauracao;
 }

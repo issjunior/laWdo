@@ -51,8 +51,8 @@ describe('PainelIaWindow', () => {
       carregando: false,
       erro: null,
       editorDisponivel: true,
-      imagemSelecionada: false,
-      contextoImagem: false,
+      rotuloFigura: null,
+      selecao: { palavras: 3, impedimento: null },
           modoAplicacao: 'substituir',
           progresso: null,
           planoPendente: null,
@@ -62,17 +62,16 @@ describe('PainelIaWindow', () => {
     };
     act(() => receberEstado?.({ tipo: 'snapshot', estado }));
 
-    fireEvent.click(screen.getByRole('button', { name: 'Ortografia' }));
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'Reescrever seleção' }), { button: 0, ctrlKey: false });
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Ortografia' }));
     expect(painelEnviarComando).toHaveBeenCalledWith({ tipo: 'executar_acao', acao: 'ortografia' });
-    fireEvent.change(screen.getByRole('textbox', { name: 'Pedido livre ao assistente IA' }), {
+    fireEvent.change(screen.getByRole('textbox', { name: 'Pergunta ao assistente IA' }), {
       target: { value: 'Torne o texto objetivo.' },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Enviar pedido livre' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Enviar pergunta' }));
     expect(painelEnviarComando).toHaveBeenCalledWith({
       tipo: 'enviar_pedido_livre',
       mensagem: 'Torne o texto objetivo.',
-      modo: 'perguntar',
-      tamanho: 'automatico',
     });
 
     act(() => receberEstado?.({
@@ -109,7 +108,7 @@ describe('PainelIaWindow', () => {
         }],
       },
     }));
-    fireEvent.click(screen.getByRole('button', { name: 'Evidências (1)' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Usou 1 evidência' }));
     fireEvent.click(screen.getByRole('button', { name: /Ver no laudo/ }));
     expect(painelEnviarComando).toHaveBeenCalledWith({
       tipo: 'navegar_evidencia',
@@ -119,9 +118,9 @@ describe('PainelIaWindow', () => {
     act(() => receberEstado?.({
       tipo: 'delta',
       revisao: 4,
-      alteracoes: { imagemSelecionada: true },
+      alteracoes: { rotuloFigura: 'Figura 3' },
     }));
-    fireEvent.click(screen.getByRole('button', { name: 'Descrever novamente' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Descrever' }));
     expect(painelEnviarComando).toHaveBeenCalledWith({ tipo: 'descrever_imagem' });
 
     act(() => receberEstado?.({
@@ -129,7 +128,7 @@ describe('PainelIaWindow', () => {
       revisao: 5,
       alteracoes: { carregando: true },
     }));
-    fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Parar' }));
     expect(painelEnviarComando).toHaveBeenCalledWith({ tipo: 'cancelar_operacao' });
 
     act(() => receberEstado?.({
@@ -155,8 +154,7 @@ describe('PainelIaWindow', () => {
       carregando: false,
       erro: null,
       editorDisponivel: true,
-      imagemSelecionada: false,
-      contextoImagem: false,
+      rotuloFigura: null,
           modoAplicacao: 'substituir',
           progresso: null,
           planoPendente: null,
@@ -188,6 +186,33 @@ describe('PainelIaWindow', () => {
     expect(document.body).not.toHaveTextContent('Estado atrasado');
   });
 
+  it('mostra a falha ao salvar a conversa e pede a nova tentativa ao editor proprietário', () => {
+    renderizarJanela();
+    const estado: EstadoPainelIa = {
+      revisao: 1,
+      titulo: 'Documento completo',
+      carregando: false,
+      erro: null,
+      editorDisponivel: true,
+      rotuloFigura: null,
+      modoAplicacao: 'inserir',
+      progresso: null,
+      planoPendente: null,
+      retomada: null,
+      mensagens: [],
+      escopos: [],
+    };
+    act(() => receberEstado?.({ tipo: 'snapshot', estado }));
+
+    act(() => receberEstado?.({ tipo: 'delta', revisao: 2, alteracoes: { falhaConversa: 'Não foi possível salvar a conversa neste computador.' } }));
+    expect(screen.getByText('Não foi possível salvar a conversa neste computador.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Tentar novamente' }));
+    expect(painelEnviarComando).toHaveBeenCalledWith({ tipo: 'repetir_conversa' });
+
+    act(() => receberEstado?.({ tipo: 'delta', revisao: 3, alteracoes: { falhaConversa: null } }));
+    expect(screen.queryByRole('button', { name: 'Tentar novamente' })).not.toBeInTheDocument();
+  });
+
   it('lista os modelos do catálogo do provedor selecionado', () => {
     renderizarJanela();
     const estado: EstadoPainelIa = {
@@ -196,20 +221,19 @@ describe('PainelIaWindow', () => {
       carregando: false,
       erro: null,
       editorDisponivel: true,
-      imagemSelecionada: false,
-      contextoImagem: false,
+      rotuloFigura: null,
       modoAplicacao: 'inserir',
       progresso: null,
       planoPendente: null,
       retomada: null,
       mensagens: [],
       escopos: [],
-      provedorIa: 'gemini',
+      provedoresIa: ['gemini'],
       modeloSelecionado: 'gemini-2.5-flash',
     };
 
     act(() => receberEstado?.({ tipo: 'snapshot', estado }));
     fireEvent.click(screen.getByRole('combobox', { name: 'Modelo da IA para esta sessão' }));
-    expect(screen.getByRole('option', { name: /Gemini 2.5 Pro/ })).not.toHaveAttribute('data-disabled');
+    expect(screen.getByRole('option', { name: /Gemini 3.8\/Flash/ })).not.toHaveAttribute('data-disabled', 'true');
   });
 });

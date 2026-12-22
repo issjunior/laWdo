@@ -76,3 +76,6 @@ export function ajusteVisualPorAlturaPar(alturaPercentual: number): number {
     / (ALTURA_MAXIMA_PAR_FIGURAS - ALTURA_MINIMA_PAR_FIGURAS);
   return Math.round(ajuste / PASSO_AJUSTE_VISUAL_ALTURA_PAR) * PASSO_AJUSTE_VISUAL_ALTURA_PAR;
 }
+
+/** Marca a tabela que mantém duas figuras lado a lado. */
+export const ATRIBUTO_LAYOUT_PARES_FIGURAS = 'data-layout-pares-figuras';

@@ -1,3 +1,4 @@
+import { resultadoFiguraIaValido } from '../types/ia-figuras.types.js';
 import { ajusteVisualParFigurasValido, alturaParFigurasValida, type AjusteVisualParFiguras } from './enquadramento.js';
 import type { ResultadoAtualizacaoFiguras, ResultadoExclusaoArquivoImagem, ResultadoInsercaoFiguras, ResultadoOperacaoPainelFiguras } from '../types/imagem-laudo.types.js';
 
@@ -83,7 +84,7 @@ export function ehEstadoPainelFiguras(valor: unknown): valor is EstadoPainelFigu
     && opcionalTexto(resultado.erro) && (resultado.valor === undefined || resultado.valor === null || typeof resultado.valor === 'boolean'
       || texto(resultado.valor) || (Array.isArray(resultado.valor) && resultado.valor.every(texto))
       || ehResultadoInsercaoFiguras(resultado.valor) || ehResultadoAtualizacaoFiguras(resultado.valor)
-      || ehResultadoExclusaoArquivoImagem(resultado.valor)));
+      || ehResultadoExclusaoArquivoImagem(resultado.valor) || resultadoFiguraIaValido(resultado.valor)));
 }
 
 export function ehAcaoPainelFiguras(acao: unknown, args: unknown[]): boolean {
@@ -91,7 +92,11 @@ export function ehAcaoPainelFiguras(acao: unknown, args: unknown[]): boolean {
   if (acao === 'ready' || acao === 'popIn') return args.length === 0;
   if (acao === 'syncToggle' || acao === 'refreshHtml') return args.length === 1 && typeof args[0] === 'boolean';
   if (acao === 'scrollToFigure') return (args.length === 1 || args.length === 2) && texto(args[0]) && opcionalTexto(args[1]);
-  if (acao === 'generateCaption' || acao === 'deleteFile') return args.length === 1 && texto(args[0]);
+  if (acao === 'deleteFile') return args.length === 1 && texto(args[0]);
+  if (acao === 'generateCaption') return (args.length === 1 || args.length === 2) && texto(args[0]) && opcionalTexto(args[1]);
+  if (acao === 'applyCaption') return args.length === 4 && texto(args[0]) && texto(args[1]) && texto(args[2]) && opcionalTexto(args[3]);
+  if (acao === 'describeFigure') return args.length === 2 && texto(args[0]) && opcionalTexto(args[1]);
+  if (acao === 'cancelAi') return args.length === 0;
   if (acao === 'reorder' || acao === 'insertAll') return args.length === 1 && Array.isArray(args[0]) && args[0].every(ehImagemLaudoPainel);
   if (acao === 'previewPairHeight' || acao === 'commitPairHeight') return args.length === 3 && indice(args[0]) && alturaParFigurasValida(args[1]) && opcionalTexto(args[2]);
   if (acao === 'cancelPairHeight') return args.length === 2 && indice(args[0]) && opcionalTexto(args[1]);
@@ -107,7 +112,7 @@ export function ehAcaoPainelFiguras(acao: unknown, args: unknown[]): boolean {
     const [operacao, ...parametros] = comSessao ? restante : [terceiro, ...restante];
     return texto(solicitacaoId) && solicitacaoId.length > 0 && texto(laudoId) && laudoId.length > 0
       && (!comSessao || indice(terceiro))
-      && texto(operacao) && ['insertImage', 'insertAll', 'deleteImage', 'deleteFile', 'updateLegenda', 'replaceImage', 'editImage', 'generateCaption', 'refreshHtml', 'commitPairHeight', 'setPairVisualMode'].includes(operacao)
+      && texto(operacao) && ['insertImage', 'insertAll', 'deleteImage', 'deleteFile', 'updateLegenda', 'replaceImage', 'editImage', 'generateCaption', 'applyCaption', 'cancelAi', 'describeFigure', 'refreshHtml', 'commitPairHeight', 'setPairVisualMode'].includes(operacao)
       && ehAcaoPainelFiguras(operacao, parametros);
   }
   return false;

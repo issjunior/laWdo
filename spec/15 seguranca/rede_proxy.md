@@ -51,7 +51,7 @@ Quando uma falha de autenticação ocorre, o processo principal envia `rede:prox
 - Remover exige confirmação explícita e deixa as credenciais ausentes.
 - Enquanto houver credenciais, a tela informa que a senha informada substitui a atual.
 
-`BotaoConfigurarProxy` aparece no painel de atualização, no painel do assistente de IA e no resultado do teste de conexão de IA em `ModelosIAPage`, e leva à mesma tela.
+`BotaoConfigurarProxy` aparece no painel de atualização, no painel do assistente de IA e no resultado do teste de conexão de IA, na aba **Conexão** de Modelos de IA (`SecaoConexaoIa.tsx`), e leva à mesma tela.
 
 ## Invariantes
 

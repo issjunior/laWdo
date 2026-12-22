@@ -8,6 +8,7 @@ import { auditCicloVida, auditDelete } from '../../services/audit-log.service.js
 import { laudoService } from '../../services/laudo.service.js';
 import { repService } from '../../services/rep.service.js';
 import { googleDriveService } from '../../services/google-drive.service.js';
+import { conversaIaService, descartarConversaSemFalhar } from '../../services/conversa-ia.service.js';
 import { withTransaction } from '../../database/sqlite.js';
 import { concluirImagensLaudo, prepararConclusaoImagensLaudo, descartarPreparacaoImagens, descartarArquivosConcluidos } from '../../services/imagem-laudo.service.js';
 import {
@@ -246,6 +247,7 @@ export const registerLaudoHandlers = (): void => {
 
       const statusAnterior = laudo.status;
       const { rep_id } = await laudoService.deletar(laudoId);
+      await descartarConversaSemFalhar(() => conversaIaService.remover(laudoId));
       await repService.updateStatus(rep_id, 'Pendente');
 
       const rep = await repService.findById(rep_id);
@@ -286,6 +288,8 @@ export const registerLaudoHandlers = (): void => {
       if (!laudoAntes) return { success: false, error: 'Laudo não encontrado' };
 
       const statusAnterior = laudoAntes.status;
+      // Na reabertura a remoção precisa se confirmar antes, para a conversa antiga não reaparecer.
+      if (novoStatus === 'Em andamento' && statusAnterior !== 'Em andamento') await conversaIaService.remover(laudoId);
       preparacao = novoStatus === 'Concluído' && statusAnterior !== 'Concluído'
         ? await prepararConclusaoImagensLaudo(laudoId) : undefined;
       const { laudo, caminhosAntigos } = await withTransaction(async () => {
@@ -298,6 +302,8 @@ export const registerLaudoHandlers = (): void => {
         if (!repAtualizada) throw new Error('Não foi possível atualizar o status da REP vinculada');
         return { laudo: atualizado, caminhosAntigos };
       });
+      // Só depois de a conclusão estar gravada no banco; se ela falhar, a conversa permanece.
+      if (novoStatus !== 'Em andamento') await descartarConversaSemFalhar(() => conversaIaService.remover(laudoId));
       if (novoStatus === 'Concluído' && statusAnterior !== 'Concluído') {
         try { await descartarArquivosConcluidos(laudoId, caminhosAntigos); }
         catch (error) { logError('Falha ao descartar arquivos após conclusão do laudo', { laudoId, error }); }

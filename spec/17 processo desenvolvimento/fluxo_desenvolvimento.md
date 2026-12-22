@@ -64,17 +64,29 @@ Ao revisar PRs, especialmente automáticos:
 
 Knowledge graph local para consultar relações entre arquivos e funções. O pacote é `graphifyy` (PyPI); o comando é `graphify`.
 
-```powershell
-py -3.11 -m pip install --user graphifyy
-```
+### Configurar em cada computador
+
+Com Python 3.11.5 a 3.14 instalado, rodar na raiz, uma vez após clonar o repositório:
 
 ```powershell
-graphify install --platform claude
+npm run graphify:configurar
 ```
 
-- No Windows, a instalação por usuário não entra no `PATH`: o executável fica em `%APPDATA%\Python\Python311\Scripts\graphify.exe`.
-- `graphify install --platform claude` copia a skill para `~/.claude/skills/graphify` e registra o gatilho `/graphify` no `~/.claude/CLAUDE.md` do usuário.
-- Gerar ou atualizar o grafo de código: `graphify update .` na raiz. É local, sem modelo externo, e respeita o `.gitignore`.
-- Extrair documentos e imagens (`/graphify --update` na skill) envia conteúdo a um modelo externo; não usar sobre dados periciais ou segredos.
+O comando pode ser repetido. Ele:
+
+1. instala o pacote na versão fixada em `scripts/graphify/configurar.mjs`;
+2. instala a skill oficial em `~/.claude/skills/graphify` e registra o gatilho `/graphify` no `~/.claude/CLAUDE.md` do usuário (`graphify install`), valendo para todos os projetos;
+3. remove a skill antiga de `.claude/skills/graphify` do projeto, se existir;
+4. instala os hooks do Graphify (`post-commit`, `post-checkout`, `post-merge` e `post-rewrite`) e remove o merge driver, já que `graph.json` não é versionado;
+5. acrescenta a reaplicação deste script ao `post-merge` e ao `post-rewrite`;
+6. gera o grafo local.
+
+Os hooks ficam em `.git/hooks`, que o Git não sincroniza.
+
+- Atualização do grafo: após commit, troca de branch e `git pull` (merge ou rebase), em segundo plano, com log em `~/.cache/graphify-rebuild.log`.
+- Atualização do Graphify e da skill: alterar `VERSAO` no script, testar e fazer o commit. Nos outros computadores, o `git pull` que trouxer a mudança reaplica o script em segundo plano, com log em `~/.cache/graphify-configurar.log`. Um `graphify hook uninstall` não remove esse bloco.
+- Atualizar `graphifyy` à mão deixa o computador fora da versão do projeto; o script volta à versão fixada.
+- Gerar ou atualizar o grafo manualmente: `graphify update .` na raiz. É local, sem modelo externo, e respeita o `.gitignore`.
+- A skill oficial pode extrair documentos e imagens, o que envia conteúdo a um modelo externo; não usar sobre dados periciais ou segredos. Ela e o CLI também sugerem o Graphify Cloud, um serviço hospedado: não enviar o repositório.
 - `graphify-out/` é local e ignorado pelo Git. A auditoria `/spec` avisa quando o commit do grafo diverge do `HEAD`.
 - Não ativar `graphify claude install`: cria instruções fora do AGENTS.md e hooks sobre as buscas.

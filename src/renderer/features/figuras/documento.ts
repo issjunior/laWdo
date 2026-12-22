@@ -7,12 +7,13 @@ import {
   alturaEnquadramentoLegado,
   alturaParFigurasValida,
   ALTURA_PADRAO_PAR_FIGURAS,
+  ATRIBUTO_LAYOUT_PARES_FIGURAS,
   enquadramentoParFigurasValido,
   normalizarAlturaParFiguras,
   normalizarAjusteVisualParFiguras,
   type AjusteVisualParFiguras,
 } from '@shared/figura/enquadramento';
-import { criarHtmlFigura } from '@shared/figura/html';
+import { criarHtmlFigura, PREFIXO_LEGENDA_FIGURA } from '@shared/figura/html';
 
 export function criarFiguraLaudoHtml(
   url: string,
@@ -28,8 +29,6 @@ export function criarFiguraLaudoHtml(
 export function criarFigurasLaudoHtml(imagens: Array<{ url: string; id: string; legenda: string; previa?: boolean }>): string {
   return imagens.map(imagem => criarFiguraLaudoHtml(imagem.url, imagem.id, imagem.legenda, { previa: imagem.previa, quebraFinal: true })).join('');
 }
-
-const PREFIXO_FIGURA = /^\s*Fig(?:ura|\.)\s*(?:\d+|XX)\s*:?\s*/i;
 
 function prepararIdentidadesFiguras(raiz: ParentNode): void {
   const identidades = new Set<string>();
@@ -54,7 +53,7 @@ const ATRIBUTO_ENQUADRAMENTO = 'data-enquadramento-figura';
 const ATRIBUTO_LAYOUT_LINHA = 'data-layout-figuras';
 const ATRIBUTO_ALTURA_PAR = 'data-altura-par-figuras';
 const ATRIBUTO_AJUSTE_VISUAL_PAR = 'data-ajuste-visual-par';
-const ATRIBUTO_LAYOUT_TABELA = 'data-layout-pares-figuras';
+const ATRIBUTO_LAYOUT_TABELA = ATRIBUTO_LAYOUT_PARES_FIGURAS;
 const ATRIBUTO_TABELA_SEM_BORDA = 'data-tabela-sem-borda';
 const ATRIBUTO_QUADRO_IMAGEM = 'data-quadro-figura';
 const ATRIBUTO_CONTÊINER_QUADRO = 'data-conteiner-quadro-figura';
@@ -490,7 +489,7 @@ export function corrigirMolduraVaziaLocalNecropsia(html: string): string {
 }
 
 export function extrairDescricaoFigura(texto: string): string {
-  return texto.replace(PREFIXO_FIGURA, '').trim();
+  return texto.replace(PREFIXO_LEGENDA_FIGURA, '').trim();
 }
 
 export function legendaFiguraAusente(figura: Element): boolean {
@@ -517,7 +516,7 @@ export function atualizarNumeroFigura(figura: Element, numero: number): boolean 
   if (!legenda?.textContent?.trim()) return false;
 
   const texto = legenda.textContent;
-  const prefixoAtual = texto.match(PREFIXO_FIGURA)?.[0] || '';
+  const prefixoAtual = texto.match(PREFIXO_LEGENDA_FIGURA)?.[0] || '';
   const descricao = extrairDescricaoFigura(texto);
   const prefixoNovo = `Figura ${String(numero).padStart(2, '0')}${descricao ? ': ' : ''}`;
   const textoNovo = `${prefixoNovo}${descricao}`;

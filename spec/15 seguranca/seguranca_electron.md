@@ -5,6 +5,7 @@
 Esta spec descreve as barreiras entre renderer, preload e main, além da recuperação local após falhas de interface. As fontes canônicas são:
 
 - `src/main/security/index.ts` para permissões, headers e novas janelas;
+- `src/main/security/permissoes.ts` para a regra do microfone;
 - `src/main/security/navegacao.ts` e `src/main/index.ts` para políticas de URL e navegação da janela principal;
 - `src/main/security/autenticacao.ts` e o handler `login` em `src/main/ipc/index.ts` para validação das credenciais;
 - `src/preload/index.ts` e `src/preload/types.ts` para a superfície IPC exposta;
@@ -18,10 +19,16 @@ Esta spec descreve as barreiras entre renderer, preload e main, além da recuper
 | Isolamento | `contextIsolation: true`, `nodeIntegration: false` e `sandbox: true`. |
 | Novas janelas | Sempre negadas no Electron. URLs `https:`, `http:` e `mailto:` válidas podem ser encaminhadas ao navegador externo; qualquer outro protocolo é bloqueado e registrado. |
 | Navegação principal | Em produção, somente o mesmo arquivo local pode permanecer no frame principal. Em desenvolvimento, somente a mesma origem do servidor configurado é aceita. |
-| Permissões | Consultas e solicitações de permissão são negadas por padrão. |
+| Permissões | Consultas e solicitações são negadas por padrão; a única exceção é o microfone (ver **Permissão do microfone**). |
 | Site isolation | Nenhum switch desabilita isolamento de site ou `CrossOriginOpenerPolicy`. |
 
 O handler global `web-contents-created` protege também conteúdos criados depois da janela principal. A janela principal adiciona uma barreira própria em `will-navigate`, porque abrir externamente uma URL e permitir que o conteúdo atual navegue são decisões diferentes.
+
+## Permissão do microfone
+
+Os dois handlers da sessão (verificação e pedido) usam `permitirMicrofone`. A permissão `media` só é concedida quando a captura é exclusivamente de áudio, parte do quadro principal, a URL do quadro é a da própria aplicação (mesmo arquivo local em produção; mesma origem em desenvolvimento) e a janela tem sessão autenticada. Vale para a janela principal e o painel de IA destacado. Câmera, demais permissões e qualquer pedido sem regra configurada são negados.
+
+O header `Permissions-Policy` libera `microphone=(self)` e mantém geolocalização, câmera e pagamento bloqueados. No macOS, `electron-builder.yml` declara `NSMicrophoneUsageDescription`.
 
 ## Integridade do pacote
 
@@ -31,7 +38,7 @@ O handler global `web-contents-created` protege também conteúdos criados depoi
 
 Headers de segurança são aplicados somente ao `mainFrame` do laWdo. Subframes do visualizador PDF interno e blobs de PDF preservam seus headers, evitando quebrar o preview.
 
-A CSP ainda permite `'unsafe-inline'` e `'unsafe-eval'` por compatibilidade com o TinyMCE. Essa permissão é uma limitação atual explícita; removê-la exige validação específica do editor e do preview, não apenas alteração textual da política.
+A CSP aceita scripts somente de `'self'` e `blob:`, sem `'unsafe-eval'`. Ainda permite `'unsafe-inline'` em estilos, por compatibilidade com o TinyMCE; removê-lo exige validação específica do editor e do preview, não apenas alteração textual da política.
 
 ## Superfície IPC
 
@@ -68,6 +75,7 @@ Os comportamentos são protegidos por:
 - `src/__tests__/main/autenticacao-security.test.ts`;
 - `src/__tests__/main/navegacao-security.test.ts`;
 - `src/__tests__/main/security-pdf-preview.test.ts`;
+- `src/__tests__/main/permissao-microfone-security.test.ts`;
 - `src/__tests__/renderer/usuario-sessao.test.ts`;
 - `src/__tests__/renderer/error-boundary.component.test.tsx`.
 

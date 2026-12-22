@@ -8,9 +8,11 @@ const mocks = vi.hoisted(() => ({
   fromId: vi.fn(),
   clipboardWriteText: vi.fn(),
   executar: vi.fn(),
+  consultar: vi.fn(),
   planejar: vi.fn(),
   descartarRetomada: vi.fn(),
   descreverImagem: vi.fn(),
+  transcreverAudio: vi.fn(),
   cancelar: vi.fn(),
   obterContexto: vi.fn(),
   testarConexao: vi.fn(),
@@ -21,6 +23,9 @@ const mocks = vi.hoisted(() => ({
   exigirSessao: vi.fn(),
   vincularJanelaFilha: vi.fn(),
   encerrarSessao: vi.fn(),
+  carregarConversa: vi.fn(),
+  gravarConversa: vi.fn(),
+  registrarErro: vi.fn(),
 }));
 
 vi.mock('electron', () => {
@@ -49,6 +54,10 @@ vi.mock('electron', () => {
   };
 });
 
+vi.mock('../../main/services/ia-consulta-figuras.service.js', () => ({
+  ErroFigurasIlegiveis: class ErroFigurasIlegiveis extends Error {},
+}));
+
 vi.mock('../../main/services/configuracao.service.js', () => ({
   configuracaoService: { obter: mocks.configuracaoObter, salvar: mocks.configuracaoSalvar },
 }));
@@ -69,9 +78,11 @@ vi.mock('../../main/services/ia-execucao.service.js', () => ({
   ErroExecucaoIa: class ErroExecucaoIa extends Error {},
   iaExecucaoService: {
     executar: mocks.executar,
+    consultar: mocks.consultar,
     planejar: mocks.planejar,
     descartarRetomada: mocks.descartarRetomada,
     descreverImagem: mocks.descreverImagem,
+    transcreverAudio: mocks.transcreverAudio,
     cancelar: mocks.cancelar,
     obterContexto: mocks.obterContexto,
     testarConexao: mocks.testarConexao,
@@ -80,12 +91,20 @@ vi.mock('../../main/services/ia-execucao.service.js', () => ({
   },
 }));
 
+vi.mock('../../main/services/conversa-ia.service.js', () => ({
+  conversaIaService: { carregar: mocks.carregarConversa, gravar: mocks.gravarConversa },
+  ERRO_CONVERSA_ENCERRADA: 'CONVERSA_ENCERRADA',
+  ERRO_CONVERSA_GRANDE: 'CONVERSA_GRANDE',
+}));
+
 vi.mock('../../main/utils/logger.js', () => ({
   logDebug: vi.fn(),
-  logError: vi.fn(),
+  logError: mocks.registrarErro,
 }));
 
 import { registerIAHandlers } from '../../main/ipc/handlers/ia.handlers';
+import { ErroExecucaoIa } from '../../main/services/ia-execucao.service';
+import { LIMITE_BYTES_AUDIO_DITADO } from '../../shared/types/ia-ditado.types';
 
 describe('handlers IPC do painel de IA', () => {
   beforeEach(() => {
@@ -141,8 +160,7 @@ describe('handlers IPC do painel de IA', () => {
       carregando: false,
       erro: null,
       editorDisponivel: true,
-      imagemSelecionada: false,
-      contextoImagem: false,
+      rotuloFigura: null,
       modoAplicacao: 'substituir',
       progresso: null,
       planoPendente: null,
@@ -256,11 +274,127 @@ describe('handlers IPC do painel de IA', () => {
     await expect(handle.get('ia:descrever-imagem')?.(eventoProprietario, descricao))
       .resolves.toEqual({ success: true, data: { operationId: 'descricao-1', descricao: 'Objeto metálico.' } });
 
-    await expect(handle.get('ia:revisarOrtografia')?.(eventoProprietario, ''))
-      .resolves.toEqual({ success: false, error: 'Texto inválido' });
-    await expect(handle.get('ia:adequarEscrita')?.(eventoProprietario, ''))
-      .resolves.toEqual({ success: false, error: 'Texto inválido' });
-    await expect(handle.get('ia:perguntar')?.(eventoProprietario, ''))
-      .resolves.toEqual({ success: false, error: 'Pergunta inválida' });
+  });
+
+  const fragmentos = [{ id: 'fragmento-1', texto: 'Texto original.' }];
+  const transformacao = { operationId: 'operacao-1', acao: 'clareza', escopo: 'secao', fragmentos };
+
+  it.each([
+    ['ia:planejar', mocks.planejar, transformacao],
+    ['ia:executar', mocks.executar, transformacao],
+    ['ia:consultar', mocks.consultar, {
+      operationId: 'consulta-1', pergunta: 'Qual arma?', escopo: 'secao', fingerprint: 'abc', memoria: [],
+      blocos: [{ id: 'secao-1:1', tipo: 'paragrafo', ordem: 0, secaoId: 'secao-1', secaoTitulo: 'Exames', titulo: 'Armas', ancora: 'armas', texto: 'Uma arma.' }],
+    }],
+    ['ia:descrever-imagem', mocks.descreverImagem, { operationId: 'descricao-1', laudoId: 'laudo-1', imagemId: 'imagem-1' }],
+    ['ia:transcrever-audio', mocks.transcreverAudio, { operationId: 'ditado-1', modelo: 'gemini-3.5-flash-lite', audio: new Uint8Array([1]) }],
+  ] as const)('%s só chega ao serviço com sessão ativa', async (canal, servico, solicitacao) => {
+    registerIAHandlers({ preloadPath: 'preload.js', rendererHtmlPath: 'index.html', isDev: false });
+    const handler = mocks.ipcHandle.mock.calls.find(([nome]) => nome === canal)?.[1];
+    const evento = { sender: { id: 101, once: vi.fn(), send: vi.fn(), isDestroyed: () => false } };
+    mocks.exigirSessao.mockImplementationOnce(() => { throw new Error('Sessão expirada'); });
+
+    await expect(handler?.(evento, solicitacao)).resolves.toEqual({ success: false, error: 'SESSAO_AUSENTE' });
+    expect(servico).not.toHaveBeenCalled();
+
+    await expect(handler?.(evento, solicitacao)).resolves.toMatchObject({ success: true });
+    expect(servico).toHaveBeenCalledTimes(1);
+  });
+
+  it('protege o ditado: entrada, operação repetida, cancelamento e limite do provedor', async () => {
+    registerIAHandlers({ preloadPath: 'preload.js', rendererHtmlPath: 'index.html', isDev: false });
+    const handle = new Map(mocks.ipcHandle.mock.calls.map(([canal, callback]) => [canal, callback]));
+    const transcrever = handle.get('ia:transcrever-audio');
+    const evento = { sender: { id: 404, once: vi.fn(), send: vi.fn(), isDestroyed: () => false } };
+    const pedido = { operationId: 'ditado-1', modelo: 'gemini-3.5-flash-lite', audio: new Uint8Array([1]) };
+
+    for (const invalido of [
+      null,
+      { ...pedido, audio: [1] },
+      { ...pedido, audio: new Uint8Array(LIMITE_BYTES_AUDIO_DITADO + 1) },
+      { ...pedido, caminho: 'C:/audio.wav' },
+    ]) {
+      await expect(transcrever(evento, invalido)).resolves.toEqual({ success: false, error: 'ENTRADA_INVALIDA' });
+    }
+    expect(mocks.transcreverAudio).not.toHaveBeenCalled();
+
+    let concluir: ((valor: unknown) => void) | undefined;
+    mocks.transcreverAudio.mockReturnValueOnce(new Promise(resolve => { concluir = resolve; }));
+    const emAndamento = transcrever(evento, pedido);
+    await expect(transcrever(evento, pedido)).resolves.toEqual({ success: false, error: 'OPERACAO_EM_ANDAMENTO' });
+    await handle.get('ia:cancelar')?.(evento, 'ditado-1');
+    expect(mocks.cancelar).toHaveBeenCalledWith('ditado-1');
+    concluir?.({ operationId: 'ditado-1', transcricao: 'texto', modelo: pedido.modelo });
+    await expect(emAndamento).resolves.toMatchObject({ success: true });
+
+    const limite = { categoria: 'desconhecida' };
+    mocks.transcreverAudio.mockRejectedValueOnce(Object.assign(new ErroExecucaoIa('LIMITE_REQUISICOES'), {
+      message: 'LIMITE_REQUISICOES',
+      limiteRequisicoes: limite,
+    }));
+    await expect(transcrever(evento, pedido))
+      .resolves.toEqual({ success: false, error: 'LIMITE_REQUISICOES', limiteRequisicoes: limite });
+    expect(mocks.registrarErro).toHaveBeenLastCalledWith('Erro ao transcrever ditado', { codigo: 'LIMITE_REQUISICOES' });
+  });
+
+  it('não registra os canais antigos, que não passavam pelas proteções', () => {
+    registerIAHandlers({ preloadPath: 'preload.js', rendererHtmlPath: 'index.html', isDev: false });
+    const canais = [...mocks.ipcHandle.mock.calls, ...mocks.ipcOn.mock.calls].map(([canal]) => canal);
+
+    expect(canais).toContain('ia:consultar');
+    for (const antigo of ['ia:revisarOrtografia', 'ia:adequarEscrita', 'ia:perguntar']) expect(canais).not.toContain(antigo);
+  });
+
+  it('recusa a conversa sem sessão ou com dados inválidos antes de chegar ao arquivo', async () => {
+    registerIAHandlers({ preloadPath: 'preload.js', rendererHtmlPath: 'index.html', isDev: false });
+    const handle = new Map(mocks.ipcHandle.mock.calls.map(([canal, callback]) => [canal, callback]));
+    const carregar = handle.get('ia:carregar-conversa');
+    const gravar = handle.get('ia:gravar-conversa');
+    const evento = { sender: { id: 303 } };
+    const valida = { id: 'm1', role: 'user', content: 'Pergunta', timestamp: 1 };
+
+    for (const [laudoId, geracao, mensagens] of [
+      [1, 0, [valida]],
+      ['laudo', '0', [valida]],
+      ['laudo', 0.5, [valida]],
+      ['laudo', 0, 'conversa'],
+      ['laudo', 0, [{ ...valida, miniatura: 'data:image/png;base64,AAAA' }]],
+      ['laudo', 0, [{ ...valida, role: 'system' }]],
+    ]) {
+      expect(await gravar(evento, laudoId, geracao, mensagens)).toEqual({ success: false, error: 'Não foi possível salvar a conversa neste computador.' });
+    }
+    expect(await carregar(evento, 7)).toEqual({ success: false, error: 'Não foi possível carregar a conversa salva deste laudo.' });
+
+    mocks.exigirSessao.mockImplementation(() => { throw new Error('SESSAO_AUSENTE'); });
+    expect((await carregar(evento, 'laudo')).success).toBe(false);
+    expect((await gravar(evento, 'laudo', 0, [valida])).success).toBe(false);
+    mocks.exigirSessao.mockReturnValue('usuario-1');
+
+    expect(mocks.carregarConversa).not.toHaveBeenCalled();
+    expect(mocks.gravarConversa).not.toHaveBeenCalled();
+  });
+
+  it('devolve os códigos previstos e não leva o conteúdo da conversa ao log nem ao erro', async () => {
+    registerIAHandlers({ preloadPath: 'preload.js', rendererHtmlPath: 'index.html', isDev: false });
+    const handle = new Map(mocks.ipcHandle.mock.calls.map(([canal, callback]) => [canal, callback]));
+    const gravar = handle.get('ia:gravar-conversa');
+    const evento = { sender: { id: 303 } };
+    const mensagens = [{ id: 'm1', role: 'user', content: 'Dado pericial reservado', timestamp: 1 }];
+
+    mocks.gravarConversa.mockResolvedValueOnce(undefined);
+    expect(await gravar(evento, 'laudo', 2, mensagens)).toEqual({ success: true });
+    expect(mocks.gravarConversa).toHaveBeenCalledWith('laudo', 2, mensagens);
+
+    for (const codigo of ['CONVERSA_ENCERRADA', 'CONVERSA_GRANDE']) {
+      mocks.gravarConversa.mockRejectedValueOnce(new Error(codigo));
+      expect(await gravar(evento, 'laudo', 2, mensagens)).toEqual({ success: false, error: codigo });
+    }
+    expect(mocks.registrarErro).not.toHaveBeenCalled();
+
+    mocks.gravarConversa.mockRejectedValueOnce(new Error('Falha em C:/dados com Dado pericial reservado'));
+    const resposta = await gravar(evento, 'laudo', 2, mensagens);
+    expect(resposta).toEqual({ success: false, error: 'Não foi possível salvar a conversa neste computador.' });
+    expect(mocks.registrarErro).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(mocks.registrarErro.mock.calls)).not.toContain('reservado');
   });
 });

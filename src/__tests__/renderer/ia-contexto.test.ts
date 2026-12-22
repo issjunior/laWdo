@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { resolverHtmlContextoIa, resolverTextoContextoIa } from '@/lib/ia-contexto'
-import { criarChaveMemoriaConsultaIa } from '@/lib/ia-consulta-contexto'
+import { prepararHtmlContextoIa, protegerHtmlContextoIa, resolverHtmlContextoIa, resolverTextoContextoIa } from '@/lib/ia-contexto'
 
 describe('contexto resolvido da IA', () => {
   it('usa o texto personalizado da ocorrência após atualizar os dados da REP', () => {
@@ -51,13 +50,33 @@ describe('contexto resolvido da IA', () => {
     expect(resultado).not.toContain('{{')
   })
 
-  it('isola a memória consultiva quando o fingerprint do escopo muda', () => {
-    const memoria = new Map<string, Array<{ pergunta: string; resposta: string }>>()
-    const chaveAnterior = criarChaveMemoriaConsultaIa('secao', 2, 'fingerprint-anterior')
-    const chaveAtual = criarChaveMemoriaConsultaIa('secao', 2, 'fingerprint-atual')
-    memoria.set(chaveAnterior, [{ pergunta: 'Qual é a arma?', resposta: 'Arma A.' }])
+  it('só preenche os campos com dados reais fora do modo protegido', () => {
+    const html = '<p>Vítima <span data-placeholder="{{vitima}}">{{vitima}}</span>, em {{cidade}}.</p>'
+    const mapa = {
+      vitima: { chave: 'vitima', valor: 'João da Silva', preenchido: true, formato: 'texto' as const },
+      cidade: { chave: 'cidade', valor: 'Curitiba', preenchido: true, formato: 'texto' as const },
+    }
 
-    expect(chaveAtual).not.toBe(chaveAnterior)
-    expect(memoria.get(chaveAtual)).toBeUndefined()
+    const protegido = prepararHtmlContextoIa(html, mapa, true)
+    expect(protegido).not.toContain('João da Silva')
+    expect(protegido).not.toContain('Curitiba')
+
+    const integral = prepararHtmlContextoIa(html, mapa, false)
+    expect(integral).toContain('João da Silva')
+    expect(integral).toContain('Curitiba')
+  })
+
+  it('não deixa valor de campo no contexto protegido e separa a memória por modo', () => {
+    const personalizado = encodeURIComponent('<b>Maria Personalizada</b>')
+    const resultado = protegerHtmlContextoIa(
+      '<p>Vítima <span data-placeholder="{{vitima}}">João Resolvido</span> e '
+      + `<span data-placeholder="{{arma}}" data-placeholder-personalizado-html="${personalizado}">Maria Personalizada</span>, {{cidade}}.</p>`
+      + '<table data-placeholder-tabela-personalizada="true"><tbody><tr><td>Célula Sigilosa</td></tr></tbody></table>',
+    )
+
+    for (const valor of ['João Resolvido', 'Maria', 'Personalizada', 'Célula Sigilosa', '{{', 'data-placeholder']) {
+      expect(resultado).not.toContain(valor)
+    }
+    expect(resultado.match(/\[campo protegido\]/g)).toHaveLength(4)
   })
 })

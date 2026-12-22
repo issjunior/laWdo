@@ -1,65 +1,56 @@
 import type { BlocoContextoIa } from '@shared/types/ia.types';
+import { SELETOR_BLOCOS_CONTEXTO_IA } from '@/lib/ia-consulta-contexto';
 
-export type ModoEditorLaudo = 'single' | 'multi';
+const ATRIBUTO_ORIGEM = 'data-ia-origem';
+/** Atributos `data-mce-*` não são serializados: o destaque nunca entra no HTML do laudo. */
+export const ATRIBUTO_DESTAQUE_EVIDENCIA = 'data-mce-ia-evidencia';
 
-interface EditorNavegacaoEvidencia {
-  getBody: () => HTMLElement | null;
-}
+const normalizarTexto = (elemento: Element | undefined): string => (
+  (elemento?.textContent || '').replace(/\s+/g, ' ').trim()
+);
 
-interface OpcoesNavegacaoEvidenciaIa {
-  modoEditor: ModoEditorLaudo;
-  evidencia: BlocoContextoIa;
-  obterEditor: (editorId: string) => EditorNavegacaoEvidencia | null | undefined;
-  expandirSecao: (indice: number) => void;
-  agendar: (callback: () => void) => void;
-}
-
-const SELETOR_BLOCOS_EVIDENCIA = 'h1,h2,h3,h4,h5,h6,p,li,table,figure,figcaption,[data-bloco-pericial]';
-
-function localizarAlvoEvidencia(corpo: HTMLElement, evidencia: BlocoContextoIa): HTMLElement {
-  const alvoIdentificado = Array.from(corpo.querySelectorAll<HTMLElement>('[id], [data-arma-chave], [data-arma-indice]'))
+/**
+ * Localiza, dentro da raiz da própria seção, o bloco que originou a evidência. A âncora de reserva
+ * numera os blocos do HTML preparado para a consulta, que difere do HTML em tela; por isso uma
+ * cópia com os blocos marcados passa pela mesma preparação antes da contagem.
+ */
+export function localizarAlvoEvidencia(
+  raiz: HTMLElement,
+  evidencia: BlocoContextoIa,
+  preparar: (html: string) => string = html => html,
+): HTMLElement {
+  if (evidencia.imagemId) {
+    const figuras = Array.from(raiz.querySelectorAll<HTMLElement>('.laudo-figure[data-image-id]'))
+      .filter(figura => figura.getAttribute('data-image-id') === evidencia.imagemId);
+    return figuras.find(figura => figura.getAttribute('data-figure-id') === evidencia.ancora) ?? figuras[0] ?? raiz;
+  }
+  const identificado = Array.from(raiz.querySelectorAll<HTMLElement>('[id], [data-arma-chave], [data-arma-indice]'))
     .find(elemento => elemento.id === evidencia.ancora
       || elemento.getAttribute('data-arma-chave') === evidencia.ancora
       || elemento.getAttribute('data-arma-indice') === evidencia.ancora);
-  if (alvoIdentificado) return alvoIdentificado;
+  if (identificado) return identificado;
 
-  const prefixoAncoraReserva = `${evidencia.secaoId}-`;
-  if (!evidencia.ancora.startsWith(prefixoAncoraReserva)) return corpo;
-  const indiceReserva = Number(evidencia.ancora.slice(prefixoAncoraReserva.length));
-  if (!Number.isInteger(indiceReserva) || indiceReserva < 1) return corpo;
-  return corpo.querySelectorAll<HTMLElement>(SELETOR_BLOCOS_EVIDENCIA)[indiceReserva - 1] || corpo;
-}
+  const originais = Array.from(raiz.querySelectorAll<HTMLElement>(SELETOR_BLOCOS_CONTEXTO_IA));
+  const copia = raiz.cloneNode(true) as HTMLElement;
+  copia.querySelectorAll(SELETOR_BLOCOS_CONTEXTO_IA)
+    .forEach((elemento, indice) => elemento.setAttribute(ATRIBUTO_ORIGEM, String(indice)));
+  const documento = new DOMParser().parseFromString(preparar(copia.innerHTML), 'text/html');
+  documento.querySelectorAll('script, style, [data-mce-bogus]').forEach(elemento => elemento.remove());
+  const preparados = Array.from(documento.body.querySelectorAll(SELETOR_BLOCOS_CONTEXTO_IA));
 
-export function obterEditorIdParaEvidenciaIa(modoEditor: ModoEditorLaudo, secaoId: string): string {
-  const indice = secaoId.match(/^secao-(\d+)$/)?.[1];
-  if (modoEditor === 'single' || indice === undefined || Number(indice) === -1) {
-    return 'laudo-single-editor';
+  const prefixo = `${evidencia.secaoId}-`;
+  const posicao = evidencia.ancora.startsWith(prefixo) ? Number(evidencia.ancora.slice(prefixo.length)) : NaN;
+  const texto = evidencia.texto.replace(/\s+/g, ' ').trim();
+  let candidato: Element | undefined = preparados[posicao - 1];
+  if (normalizarTexto(candidato) !== texto) {
+    candidato = preparados.find(elemento => normalizarTexto(elemento) === texto) ?? candidato;
   }
-  return `secao-${Number(indice)}`;
+  const origem = candidato?.closest(`[${ATRIBUTO_ORIGEM}]`)?.getAttribute(ATRIBUTO_ORIGEM);
+  return (origem === null || origem === undefined ? undefined : originais[Number(origem)]) ?? raiz;
 }
 
-export function obterIndiceSecaoDaEvidenciaIa(secaoId: string): number | null {
-  const indice = secaoId.match(/^secao-(\d+)$/)?.[1];
-  return indice === undefined ? null : Number(indice);
-}
-
-export function navegarParaEvidenciaIa({
-  modoEditor,
-  evidencia,
-  obterEditor,
-  expandirSecao,
-  agendar,
-}: OpcoesNavegacaoEvidenciaIa): void {
-  const indiceSecao = obterIndiceSecaoDaEvidenciaIa(evidencia.secaoId);
-  if (modoEditor === 'multi' && indiceSecao !== null) expandirSecao(indiceSecao);
-
-  agendar(() => {
-    const editor = obterEditor(obterEditorIdParaEvidenciaIa(modoEditor, evidencia.secaoId));
-    const corpo = editor?.getBody();
-    if (!corpo) return;
-    const alvo = localizarAlvoEvidencia(corpo, evidencia);
-    alvo.classList.add('ring-2', 'ring-primary', 'ring-offset-2');
-    alvo.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    window.setTimeout(() => alvo.classList.remove('ring-2', 'ring-primary', 'ring-offset-2'), 2_000);
-  });
+export function destacarEvidencia(alvo: HTMLElement): void {
+  alvo.setAttribute(ATRIBUTO_DESTAQUE_EVIDENCIA, 'true');
+  alvo.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  window.setTimeout(() => alvo.removeAttribute(ATRIBUTO_DESTAQUE_EVIDENCIA), 2_000);
 }

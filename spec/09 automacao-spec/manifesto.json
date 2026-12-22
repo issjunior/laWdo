@@ -391,7 +391,11 @@
         "src/renderer/lib/imagens-impressao-laudo.ts",
         "src/__tests__/main/imagem-laudo-*.integration.test.ts",
         "src/__tests__/main/compactacao-figuras-laudo.test.ts",
-        "src/__tests__/renderer/imagens-impressao-laudo.test.ts"
+        "src/__tests__/renderer/imagens-impressao-laudo.test.ts",
+        "src/renderer/features/figuras/**",
+        "src/shared/figura/**",
+        "src/shared/types/ia-figuras.types.ts",
+        "src/renderer/components/imagens/**"
       ]
     },
     {
@@ -421,7 +425,10 @@
         "src/renderer/lib/tabelas-balistica-layout.ts",
         "src/__tests__/main/templates-figuras-padrao.test.ts",
         "src/shared/placeholders/**",
-        "src/renderer/lib/placeholders/**"
+        "src/renderer/lib/placeholders/**",
+        "src/renderer/components/laudo/ExportarBkpLaudoDialog.tsx",
+        "src/main/services/laudo-bkp.service.ts",
+        "src/main/services/laudo-bkp-arquivo.service.ts"
       ]
     },
     {
@@ -499,7 +506,11 @@
         "src/__tests__/main/status-rep-laudo.integration.test.ts",
         "src/renderer/lib/pendencias-conclusao-laudo.ts",
         "src/__tests__/renderer/pendencias-conclusao-laudo.test.ts",
-        "src/main/services/atualizacao-rep-gdl.service.ts"
+        "src/main/services/atualizacao-rep-gdl.service.ts",
+        "src/main/services/laudo-bkp.service.ts",
+        "src/main/ipc/handlers/laudo-bkp.handlers.ts",
+        "src/shared/types/laudo-bkp.types.ts",
+        "src/renderer/components/laudo/ImportarBkpLaudo.tsx"
       ]
     },
     {
@@ -665,7 +676,9 @@
         "src/main/services/ia-execucao.service.ts",
         "src/shared/catalogos/modelos-ia.catalogo.ts",
         "src/renderer/components/ai/**",
-        "src/renderer/pages/ModelosIAPage.tsx"
+        "src/renderer/pages/ModelosIAPage.tsx",
+        "src/main/services/ia-transcricao.service.ts",
+        "src/shared/types/ia-ditado.types.ts"
       ]
     },
     {
@@ -685,7 +698,21 @@
         "src/renderer/pages/LaudosPage.tsx",
         "src/renderer/pages/ModelosIAPage.tsx",
         "src/renderer/pages/PainelIaWindow.tsx",
-        "src/renderer/pages/ImagensPage.tsx"
+        "src/renderer/pages/ImagensPage.tsx",
+        "src/renderer/features/ia/**",
+        "src/shared/ia-figuras-consulta.ts",
+        "src/main/services/ia-consulta-figuras.service.ts",
+        "src/main/services/ia-transcricao.service.ts",
+        "src/shared/types/ia-ditado.types.ts",
+        "src/main/services/conversa-ia.service.ts",
+        "src/shared/types/conversa-ia.types.ts",
+        "src/shared/types/ia-figuras.types.ts",
+        "src/shared/types/ia-reescrita.types.ts",
+        "src/shared/ia-protecao.ts",
+        "src/renderer/hooks/useConfiguracoesIa.ts",
+        "src/renderer/hooks/useModelosIaSessao.ts",
+        "src/renderer/lib/identidade-secao.ts",
+        "src/renderer/components/imagens/**"
       ]
     },
     {
@@ -914,7 +941,8 @@
         "src/main/services/backup-sqlite.service.ts",
         "src/main/services/config-backup.service.ts",
         "src/main/services/auth-sessao.service.ts",
-        "src/__tests__/main/backup-arquivo.service.test.ts"
+        "src/__tests__/main/backup-arquivo.service.test.ts",
+        "src/main/services/conversa-ia.service.ts"
       ]
     },
     {
@@ -931,7 +959,8 @@
         "src/renderer/index.tsx",
         "src/renderer/pages/GoogleDrivePage.tsx",
         "src/renderer/components/google-drive/**",
-        "src/__tests__/main/google-drive.*.test.ts"
+        "src/__tests__/main/google-drive.*.test.ts",
+        "src/main/services/conversa-ia.service.ts"
       ]
     },
     {
@@ -1108,7 +1137,13 @@
         "src/__tests__/renderer/conexao-gdl.test.tsx",
         "src/__tests__/renderer/header-atualizacao.component.test.tsx",
         "src/renderer/pages/ImagensPage.tsx",
-        "src/renderer/components/ui/popover.tsx"
+        "src/renderer/components/ui/popover.tsx",
+        "src/renderer/components/ui/marca-dagua.tsx",
+        "src/renderer/components/ui/message-scroller.tsx",
+        "src/renderer/components/ui/radio-group.tsx",
+        "src/renderer/components/ui/opcao-cartao.tsx",
+        "src/renderer/components/ui/ajuda-tooltip.tsx",
+        "src/renderer/components/imagens/**"
       ]
     },
     {

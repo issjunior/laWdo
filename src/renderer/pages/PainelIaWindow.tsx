@@ -1,17 +1,14 @@
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router'
 
-import {
-  AssistenteIaPanel,
-  type ChatMessage,
-} from '@/components/ai/AssistenteIaPanel'
+import { AssistenteIaPanel } from '@/components/ai/AssistenteIaPanel'
 import { PainelIaErrorBoundary } from '@/components/ai/PainelIaErrorBoundary'
 import {
   aplicarAtualizacaoPainelIa,
   atualizacaoPainelIaValida,
   type EstadoPainelIa,
 } from '@shared/types/ia.types'
-import { listarModelosIa } from '@shared/catalogos/modelos-ia.catalogo'
+import { opcoesModelosIa } from '@shared/catalogos/modelos-ia.catalogo'
 
 export default function PainelIaWindow() {
   const [searchParams] = useSearchParams()
@@ -49,15 +46,16 @@ export default function PainelIaWindow() {
     )
   }
 
-  const mensagens: ChatMessage[] = estado.mensagens.map((mensagem) => ({ ...mensagem }))
-
   return (
     <main className="h-screen min-w-0 bg-background">
       <PainelIaErrorBoundary>
       <AssistenteIaPanel
         secaoTitulo={estado.titulo}
         editorId={estado.editorDisponivel ? 'editor-destacado' : ''}
-        messages={mensagens}
+        messages={estado.mensagens}
+        rascunho={estado.rascunho}
+        onRascunho={(texto) => window.ipcAPI.ia.painelEnviarComando({ tipo: 'atualizar_rascunho', texto })}
+        memoriaConsiderada={estado.memoriaConsiderada}
         loading={estado.carregando}
         progresso={estado.progresso}
         progressoConsulta={estado.progressoConsulta}
@@ -65,16 +63,12 @@ export default function PainelIaWindow() {
         error={estado.erro}
         avisoLimite={estado.avisoLimite}
         modoAplicacao={estado.modoAplicacao}
-        imagemSelecionada={estado.imagemSelecionada}
-        contextoImagem={estado.contextoImagem}
+        rotuloFigura={estado.rotuloFigura}
+        onRemoverFigura={() => window.ipcAPI.ia.painelEnviarComando({ tipo: 'remover_figura' })}
         opcoesEscopo={estado.escopos}
         escopoSelecionado={estado.escopoSelecionado}
         modeloSelecionado={estado.modeloSelecionado}
-        opcoesModelo={estado.provedorIa ? listarModelosIa(estado.provedorIa).map(modelo => ({
-          id: modelo.id,
-          rotulo: modelo.rotulo,
-          perfil: modelo.perfil,
-        })) : []}
+        opcoesModelo={estado.provedoresIa?.flatMap(opcoesModelosIa)}
         onSelecionarModelo={(modelo) => window.ipcAPI.ia.painelEnviarComando({ tipo: 'selecionar_modelo', modelo })}
         onSelecionarEscopo={(indice) =>
           window.ipcAPI.ia.painelEnviarComando({ tipo: 'selecionar_escopo', indice })
@@ -82,22 +76,31 @@ export default function PainelIaWindow() {
         onPerguntarDocumentoCompleto={(pergunta) =>
           window.ipcAPI.ia.painelEnviarComando({ tipo: 'perguntar_documento_completo', pergunta })
         }
-        onExecutarAcao={(acao) =>
-          window.ipcAPI.ia.painelEnviarComando({ tipo: 'executar_acao', acao })
+        selecao={estado.selecao}
+        onExecutarAcao={(acao, complemento) =>
+          window.ipcAPI.ia.painelEnviarComando({ tipo: 'executar_acao', acao, ...(complemento ? { complemento } : {}) })
         }
         onDescreverImagens={() =>
           window.ipcAPI.ia.painelEnviarComando({ tipo: 'descrever_imagem' })
         }
-        onSendMessage={(mensagem, modo, tamanho) =>
-          window.ipcAPI.ia.painelEnviarComando({
-            tipo: 'enviar_pedido_livre',
-            mensagem,
-            modo,
-            tamanho,
-          })
+        onInserirDescricao={(mensagemId, destino, texto) =>
+          window.ipcAPI.ia.painelEnviarComando({ tipo: 'inserir_descricao', mensagemId, destino, texto })
         }
-        onReenviarMensagem={(mensagemId) =>
-          window.ipcAPI.ia.painelEnviarComando({ tipo: 'reenviar_mensagem', mensagemId })
+        onLiberarInsercao={(mensagemId) =>
+          window.ipcAPI.ia.painelEnviarComando({ tipo: 'liberar_insercao', mensagemId })
+        }
+        onSendMessage={(mensagem) =>
+          window.ipcAPI.ia.painelEnviarComando({ tipo: 'enviar_pedido_livre', mensagem })
+        }
+        onReenviarMensagem={(mensagemId, semIlegiveis) =>
+          window.ipcAPI.ia.painelEnviarComando({ tipo: 'reenviar_mensagem', mensagemId, ...(semIlegiveis ? { semIlegiveis: true } : {}) })
+        }
+        figurasPergunta={estado.figurasPergunta}
+        onDefinirFiguras={(incluir, chaves) =>
+          window.ipcAPI.ia.painelEnviarComando({ tipo: 'definir_figuras', incluir, ...(chaves ? { chaves } : {}) })
+        }
+        onDefinirQualidadeFiguras={(manterOriginal) =>
+          window.ipcAPI.ia.painelEnviarComando({ tipo: 'definir_qualidade_figuras', manterOriginal })
         }
         onNavegarEvidencia={(evidencia) =>
           window.ipcAPI.ia.painelEnviarComando({ tipo: 'navegar_evidencia', evidencia })
@@ -116,6 +119,10 @@ export default function PainelIaWindow() {
         }
         onRetomarOperacao={() =>
           window.ipcAPI.ia.painelEnviarComando({ tipo: 'retomar_operacao' })
+        }
+        falhaConversa={estado.falhaConversa}
+        onRepetirConversa={() =>
+          window.ipcAPI.ia.painelEnviarComando({ tipo: 'repetir_conversa' })
         }
         onReencaixar={() => window.ipcAPI.ia.painelReencaixar()}
       />

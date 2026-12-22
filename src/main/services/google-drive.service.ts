@@ -8,7 +8,7 @@ import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { createRemoteJWKSet, customFetch, jwtVerify } from 'jose';
 import { configuracaoService } from './configuracao.service.js';
-import { exportarBkpLaudo, lerBkpLaudo } from './laudo-bkp.service.js';
+import { exportarPacoteLaudo, lerPacoteLaudo } from './laudo-bkp.service.js';
 import { cifrarPacoteGoogleDrive, criarChavePacoteGoogleDrive, decifrarPacoteGoogleDrive } from './google-drive-pacote.service.js';
 import { obterIdentificacaoBkpLaudo } from '../../shared/utils/nomes-documentos-rep.js';
 import { executeNonQuery, executeQuery, withTransaction } from '../database/sqlite.js';
@@ -1106,7 +1106,7 @@ class GoogleDriveService {
       const pacote = path.join(diretorio, 'backup.bkp');
       await this.baixarArquivo(usuarioId, backupId, cifrado);
       await decifrarPacoteGoogleDrive(cifrado, pacote, chave);
-      await lerBkpLaudo(pacote, path.join(diretorio, 'conteudo'));
+      await lerPacoteLaudo(pacote, path.join(diretorio, 'conteudo'));
     } catch (erro) {
       throw new ErroGoogleDrive('migrar_chave', 'A chave privada não conseguiu validar um backup existente. O arquivo de controle legado foi preservado.', erro instanceof Error ? 'validacao_falhou' : 'erro_desconhecido');
     } finally { await rm(diretorio, { recursive: true, force: true }).catch(() => undefined); }
@@ -1420,7 +1420,7 @@ class GoogleDriveService {
     try {
       const pacote = path.join(temporario, 'backup.bkp');
       const cifrado = path.join(temporario, 'backup.lawdo');
-      await exportarBkpLaudo(laudo.id, pacote, { incluirApresentacao: true });
+      await exportarPacoteLaudo(laudo.id, pacote, { incluirApresentacao: true, incluirConversa: envioManualEmAndamento });
       const hash = await hashArquivo(pacote);
       const versoesConhecidas = await this.obterVersoesCopias(usuarioId);
       const existenteIgual = copiasAtuais.find(copia => copia.revisao === hash
@@ -1450,7 +1450,7 @@ class GoogleDriveService {
       const conteudo = path.join(temporario, 'conteudo');
       await this.baixarArquivo(usuarioId, enviada.id, validacao);
       await decifrarPacoteGoogleDrive(validacao, path.join(temporario, 'validacao.bkp'), chavePacote);
-      await lerBkpLaudo(path.join(temporario, 'validacao.bkp'), conteudo);
+      await lerPacoteLaudo(path.join(temporario, 'validacao.bkp'), conteudo);
       const copiasAposEnvio = await this.listarCopiasDoLaudo(usuarioId, raizId, identidade);
       const enviadaListada = copiasAposEnvio.find(item => item.id === enviada.id);
       const todas = enviadaListada ? copiasAposEnvio : [...copiasAposEnvio, { id: enviada.id, laudoId: laudo.id, numeroRep: laudo.numero, nome: nomeArquivoDrive, tamanho: Number(enviada.size ?? 0), modificadaEm: enviada.modifiedTime ?? '', revisao: hash, versaoDrive: enviada.version ?? '', criadaEm: enviada.createdTime ?? new Date().toISOString() }];
@@ -1546,7 +1546,7 @@ class GoogleDriveService {
     await this.baixarArquivo(usuarioId, copia.id, cifrado, sinal, aoProgresso);
     const hashCifrado = await hashArquivo(cifrado);
     await decifrarPacoteGoogleDrive(cifrado, arquivo, chave);
-    const pacote = await lerBkpLaudo(arquivo, path.join(diretorio, 'conteudo'));
+    const pacote = await lerPacoteLaudo(arquivo, path.join(diretorio, 'conteudo'));
     return { pacote, hashCifrado, revisao: copia.revisao };
   }
 }

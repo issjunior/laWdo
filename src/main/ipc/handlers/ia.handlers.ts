@@ -1,12 +1,14 @@
 import { BrowserWindow, ClipboardItem, clipboard, ipcMain } from 'electron';
-import { logDebug, logError } from '../../utils/logger.js';
+import { logError } from '../../utils/logger.js';
 import { configuracaoService } from '../../services/configuracao.service.js';
 import { safeStorageService } from '../../services/safe-storage.service.js';
 import { authSessaoService } from '../../services/auth-sessao.service.js';
 import { ErroExecucaoIa, iaExecucaoService } from '../../services/ia-execucao.service.js';
+import { ErroFigurasIlegiveis } from '../../services/ia-consulta-figuras.service.js';
+import { conversaIaService, ERRO_CONVERSA_ENCERRADA, ERRO_CONVERSA_GRANDE } from '../../services/conversa-ia.service.js';
+import { esquemaMensagensConversaIa } from '../../../shared/types/conversa-ia.types.js';
+import { solicitacaoTranscricaoIaValida } from '../../../shared/types/ia-ditado.types.js';
 import { carregarDimensoesJanela, observarDimensoesJanela } from '../../utils/dimensoes-janela.js';
-import { buscarRedeExterna, respostaPareceBloqueio } from '../../utils/rede-externa.js';
-import { obterModeloIa } from '../../../shared/catalogos/modelos-ia.catalogo.js';
 import {
   atualizacaoPainelIaValida,
   comandoPainelIaValido,
@@ -19,143 +21,16 @@ import type {
   SolicitacaoDescricaoImagemIa,
 } from '../../../shared/types/ia.types.js';
 
-const GROQ_API_URL = 'https://api.groq.com/openai/v1/chat/completions';
-const GEMINI_API_URL = 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions';
-const TEMPO_LIMITE_REQUISICAO_IA_MS = 120_000;
-
 function solicitacaoDescricaoImagemValida(valor: unknown): valor is SolicitacaoDescricaoImagemIa {
   if (!valor || typeof valor !== 'object') return false;
   const registro = valor as Record<string, unknown>;
-  const chaves = Object.keys(registro).sort();
-  const chavesValidas = (
-    chaves.length === 3
-    && chaves[0] === 'imagemId'
-    && chaves[1] === 'laudoId'
-    && chaves[2] === 'operationId'
-  ) || (
-    chaves.length === 4
-    && chaves[0] === 'imagemId'
-    && chaves[1] === 'laudoId'
-    && chaves[2] === 'modo'
-    && chaves[3] === 'operationId'
-  );
-  return chavesValidas
-    && typeof registro.operationId === 'string'
-    && registro.operationId.length > 0
-    && typeof registro.laudoId === 'string'
-    && registro.laudoId.length > 0
-    && typeof registro.imagemId === 'string'
-    && registro.imagemId.length > 0
-    && (registro.modo === undefined || registro.modo === 'descricao' || registro.modo === 'legenda');
-}
-
-async function obterConfigGroq(): Promise<{ apiKey: string | null; modelo: string }> {
-  const apiKey = await configuracaoService.obter('api_key_groq');
-  const modeloSalvo = await configuracaoService.obter('modelo_ia_padrao');
-  const modelo = obterModeloIa('groq', modeloSalvo).id;
-  return { apiKey, modelo };
-}
-
-async function obterConfigGemini(): Promise<{ apiKey: string | null; modelo: string }> {
-  const apiKey = await configuracaoService.obter('api_key_gemini');
-  const modeloSalvo = await configuracaoService.obter('modelo_gemini_padrao');
-  const modelo = obterModeloIa('gemini', modeloSalvo).id;
-  return { apiKey, modelo };
-}
-
-async function chamarGroq(
-  messages: Array<{ role: string; content: string | { type: string; text?: string; image_url?: { url: string } }[] }>,
-  modelo?: string
-): Promise<string> {
-  const { apiKey, modelo: modeloPadrao } = await obterConfigGroq();
-
-  if (!apiKey) {
-    throw new Error('Chave de API Groq não configurada. Configure em Configurações → Modelos IA.');
-  }
-
-  const modeloFinal = modelo ? obterModeloIa('groq', modelo).id : modeloPadrao;
-
-  const resposta = await buscarRedeExterna(GROQ_API_URL, {
-    method: 'POST',
-    redirect: 'error',
-    signal: AbortSignal.timeout(TEMPO_LIMITE_REQUISICAO_IA_MS),
-    headers: {
-      'Authorization': `Bearer ${apiKey}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      model: modeloFinal,
-      messages,
-      temperature: 0.3,
-      max_tokens: 4096,
-    }),
-  });
-
-  // O corpo do erro pode ser a página do proxy; não segue para o renderer.
-  if (!resposta.ok || respostaPareceBloqueio(resposta)) {
-    throw new Error(`Erro da API Groq (${resposta.status})`);
-  }
-
-  const json = (await resposta.json()) as { choices?: Array<{ message?: { content?: string } }> };
-  return json.choices?.[0]?.message?.content || '';
-}
-
-async function chamarGemini(
-  messages: Array<{ role: string; content: string | { type: string; text?: string; image_url?: { url: string } }[] }>,
-  modelo?: string
-): Promise<string> {
-  const { apiKey, modelo: modeloPadrao } = await obterConfigGemini();
-
-  if (!apiKey) {
-    throw new Error('Chave de API Gemini não configurada. Configure em Configurações → Modelos IA.');
-  }
-
-  const modeloFinal = modelo ? obterModeloIa('gemini', modelo).id : modeloPadrao;
-
-  const resposta = await buscarRedeExterna(GEMINI_API_URL, {
-    method: 'POST',
-    redirect: 'error',
-    signal: AbortSignal.timeout(TEMPO_LIMITE_REQUISICAO_IA_MS),
-    headers: {
-      'Authorization': `Bearer ${apiKey}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      model: modeloFinal,
-      messages,
-      temperature: 0.3,
-      max_tokens: 4096,
-    }),
-  });
-
-  if (!resposta.ok || respostaPareceBloqueio(resposta)) {
-    throw new Error(`Erro da API Gemini (${resposta.status})`);
-  }
-
-  const json = (await resposta.json()) as { choices?: Array<{ message?: { content?: string } }> };
-  return json.choices?.[0]?.message?.content || '';
-}
-
-async function chamarIA(
-  messages: Array<{ role: string; content: string | { type: string; text?: string; image_url?: { url: string } }[] }>,
-  modelo?: string
-): Promise<string> {
-  const provedor = (await configuracaoService.obter('provedor_ia')) || 'groq';
-  if (provedor === 'gemini') {
-    return chamarGemini(messages, modelo);
-  }
-  return chamarGroq(messages, modelo);
-}
-
-/** Extrai texto puro do HTML, ignorando spans de placeholder (usando regex — DOMParser não disponível no Node.js do processo main) */
-function extrairTextoDoHtml(html: string): string {
-  // 1. Remover spans de placeholder
-  let texto = html.replace(/<span[^>]*data-placeholder[^>]*>[\s\S]*?<\/span>/gi, ' ');
-  // 2. Remover todas as tags HTML
-  texto = texto.replace(/<[^>]*>/g, ' ');
-  // 3. Normalizar espaços
-  texto = texto.replace(/\s+/g, ' ').trim();
-  return texto || '';
+  const identificadores = ['operationId', 'laudoId', 'imagemId'];
+  const permitidas = [...identificadores, 'modo', 'modelo'];
+  return Object.keys(registro).every(chave => permitidas.includes(chave))
+    && identificadores.every(chave => typeof registro[chave] === 'string' && Boolean(registro[chave]))
+    && (registro.modo === undefined || registro.modo === 'descricao' || registro.modo === 'legenda')
+    && (registro.modelo === undefined
+      || (typeof registro.modelo === 'string' && Boolean(registro.modelo.trim()) && registro.modelo.length <= 200));
 }
 
 /**
@@ -170,6 +45,15 @@ interface IaHandlerOptions {
 let janelaPainelIa: BrowserWindow | null = null;
 let sessaoPainelIa: { id: string; proprietarioId: number } | null = null;
 let criandoJanelaPainelIa = false;
+
+// Só usuário autenticado envia conteúdo ao provedor de IA.
+function exigirSessaoIa(event: Electron.IpcMainInvokeEvent): void {
+  try {
+    authSessaoService.exigir(event.sender.id);
+  } catch {
+    throw new Error('SESSAO_AUSENTE');
+  }
+}
 
 export const registerIAHandlers = (opcoes: IaHandlerOptions): void => {
   ipcMain.handle('ia:obter-estado-credenciais', async event => {
@@ -204,6 +88,35 @@ export const registerIAHandlers = (opcoes: IaHandlerOptions): void => {
       return { success: true };
     } catch (erro: unknown) {
       return { success: false, error: erro instanceof Error ? erro.message : 'Não foi possível salvar as chaves de IA.' };
+    }
+  });
+
+  // O conteúdo da conversa nunca entra no log nem na mensagem de erro.
+  const falhaConversa = (erro: unknown, padrao: string) => {
+    const codigo = erro instanceof Error ? erro.message : '';
+    const esperado = codigo === ERRO_CONVERSA_ENCERRADA || codigo === ERRO_CONVERSA_GRANDE;
+    if (!esperado) logError('Falha na conversa do assistente de IA', { erro: erro instanceof Error ? erro.name : 'Erro inesperado' });
+    return { success: false, error: esperado ? codigo : padrao };
+  };
+
+  ipcMain.handle('ia:carregar-conversa', async (event, laudoId: unknown) => {
+    try {
+      authSessaoService.exigir(event.sender.id);
+      if (typeof laudoId !== 'string') throw new Error('Laudo inválido.');
+      return { success: true, data: await conversaIaService.carregar(laudoId) };
+    } catch (erro: unknown) {
+      return falhaConversa(erro, 'Não foi possível carregar a conversa salva deste laudo.');
+    }
+  });
+
+  ipcMain.handle('ia:gravar-conversa', async (event, laudoId: unknown, geracao: unknown, mensagens: unknown) => {
+    try {
+      authSessaoService.exigir(event.sender.id);
+      if (typeof laudoId !== 'string' || !Number.isInteger(geracao)) throw new Error('Conversa inválida.');
+      await conversaIaService.gravar(laudoId, geracao as number, esquemaMensagensConversaIa.parse(mensagens));
+      return { success: true };
+    } catch (erro: unknown) {
+      return falhaConversa(erro, 'Não foi possível salvar a conversa neste computador.');
     }
   });
 
@@ -383,8 +296,9 @@ export const registerIAHandlers = (opcoes: IaHandlerOptions): void => {
     }
   });
 
-  ipcMain.handle('ia:planejar', async (_event, solicitacao: unknown) => {
+  ipcMain.handle('ia:planejar', async (event, solicitacao: unknown) => {
     try {
+      exigirSessaoIa(event);
       if (!solicitacaoIaValida(solicitacao)) return { success: false, error: 'ENTRADA_INVALIDA' };
       return { success: true, data: await iaExecucaoService.planejar(solicitacao) };
     } catch (error: unknown) {
@@ -394,6 +308,7 @@ export const registerIAHandlers = (opcoes: IaHandlerOptions): void => {
 
   ipcMain.handle('ia:executar', async (event, solicitacao: unknown) => {
     try {
+      exigirSessaoIa(event);
       if (!solicitacaoIaValida(solicitacao)) return { success: false, error: 'ENTRADA_INVALIDA' };
       const rendererId = event.sender.id;
       if (solicitacao.retomadaId && !retomadasPorRenderer.get(rendererId)?.has(solicitacao.retomadaId)) {
@@ -431,6 +346,7 @@ export const registerIAHandlers = (opcoes: IaHandlerOptions): void => {
 
   ipcMain.handle('ia:consultar', async (event, solicitacao: unknown) => {
     try {
+      exigirSessaoIa(event);
       if (!solicitacaoConsultaIaValida(solicitacao)) return { success: false, error: 'ENTRADA_INVALIDA' };
       if (!registrarOperacao(event, solicitacao.operationId)) return { success: false, error: 'OPERACAO_EM_ANDAMENTO' };
       try {
@@ -450,12 +366,14 @@ export const registerIAHandlers = (opcoes: IaHandlerOptions): void => {
         success: false,
         error: mensagem,
         ...(error instanceof ErroExecucaoIa && error.limiteRequisicoes ? { limiteRequisicoes: error.limiteRequisicoes } : {}),
+        ...(error instanceof ErroFigurasIlegiveis ? { figurasIlegiveis: error.blocos } : {}),
       };
     }
   });
 
   ipcMain.handle('ia:descrever-imagem', async (event, solicitacao: unknown) => {
     try {
+      exigirSessaoIa(event);
       if (!solicitacaoDescricaoImagemValida(solicitacao)) return { success: false, error: 'ENTRADA_INVALIDA' };
       if (!registrarOperacao(event, solicitacao.operationId)) return { success: false, error: 'OPERACAO_EM_ANDAMENTO' };
       try {
@@ -467,6 +385,27 @@ export const registerIAHandlers = (opcoes: IaHandlerOptions): void => {
       const mensagem = error instanceof Error ? error.message : 'ERRO_INTERNO';
       logError('Erro ao descrever imagem com IA', { codigo: mensagem.split(':')[0] });
       return { success: false, error: mensagem };
+    }
+  });
+
+  ipcMain.handle('ia:transcrever-audio', async (event, solicitacao: unknown) => {
+    try {
+      exigirSessaoIa(event);
+      if (!solicitacaoTranscricaoIaValida(solicitacao)) return { success: false, error: 'ENTRADA_INVALIDA' };
+      if (!registrarOperacao(event, solicitacao.operationId)) return { success: false, error: 'OPERACAO_EM_ANDAMENTO' };
+      try {
+        return { success: true, data: await iaExecucaoService.transcreverAudio(solicitacao) };
+      } finally {
+        removerOperacao(event.sender.id, solicitacao.operationId);
+      }
+    } catch (error: unknown) {
+      const mensagem = error instanceof Error ? error.message : 'ERRO_INTERNO';
+      logError('Erro ao transcrever ditado', { codigo: mensagem.split(':')[0] });
+      return {
+        success: false,
+        error: mensagem,
+        ...(error instanceof ErroExecucaoIa && error.limiteRequisicoes ? { limiteRequisicoes: error.limiteRequisicoes } : {}),
+      };
     }
   });
 
@@ -497,104 +436,6 @@ export const registerIAHandlers = (opcoes: IaHandlerOptions): void => {
       }
     } catch (error: unknown) {
       return { success: false, error: error instanceof Error ? error.message : 'ERRO_INTERNO' };
-    }
-  });
-  /**
-   * Revisar ortografia de um texto HTML
-   */
-  ipcMain.handle('ia:revisarOrtografia', async (_event, textoHtml: string) => {
-    try {
-      if (!textoHtml || typeof textoHtml !== 'string') {
-        return { success: false, error: 'Texto inválido' };
-      }
-
-      const texto = extrairTextoDoHtml(textoHtml);
-      if (!texto) {
-        return { success: false, error: 'Texto vazio após extrair do HTML' };
-      }
-
-      logDebug('IA: Revisando ortografia', { textoLength: texto.length });
-
-      const prompt = `Você é um revisor de textos jurídico-periciais. Revisa APENAS a ortografia, gramática e pontuação do texto abaixo. NÃO altere o conteúdo técnico, nomes próprios, números de documentos, placeholders {{...}} nem a estrutura do texto. Retorne APENAS o texto revisado, sem comentários adicionais, sem explicações.
-
-Texto:
-${texto}`;
-
-      const resposta = await chamarIA([
-        { role: 'system', content: 'Você é um assistente de revisão textual para peritos criminais. Responda apenas com o texto revisado.' },
-        { role: 'user', content: prompt },
-      ]);
-
-      return { success: true, data: resposta };
-    } catch (error: unknown) {
-      const errMsg = error instanceof Error ? error.message : 'Erro ao revisar ortografia';
-      logError('Erro ao revisar ortografia', { error: errMsg });
-      return { success: false, error: errMsg };
-    }
-  });
-
-  /**
-   * Adequar escrita para tom pericial formal
-   */
-  ipcMain.handle('ia:adequarEscrita', async (_event, textoHtml: string) => {
-    try {
-      if (!textoHtml || typeof textoHtml !== 'string') {
-        return { success: false, error: 'Texto inválido' };
-      }
-
-      const texto = extrairTextoDoHtml(textoHtml);
-      if (!texto) {
-        return { success: false, error: 'Texto vazio após extrair do HTML' };
-      }
-
-      logDebug('IA: Adequando escrita', { textoLength: texto.length });
-
-      const prompt = `Você é um perito criminal forense com 20 anos de experiência. Reescreva o texto abaixo em linguagem técnica, formal e objetiva, adequada a um laudo pericial oficial da Polícia Científica. Mantenha todos os placeholders {{...}} intactos. Retorne APENAS o texto reescrito, sem comentários.
-
-Texto original:
-${texto}`;
-
-      const resposta = await chamarIA([
-        { role: 'system', content: 'Você é um perito criminal forense experiente. Reescreva textos em linguagem técnica pericial formal. Responda apenas com o texto reescrito.' },
-        { role: 'user', content: prompt },
-      ]);
-
-      return { success: true, data: resposta };
-    } catch (error: unknown) {
-      const errMsg = error instanceof Error ? error.message : 'Erro ao adequar escrita';
-      logError('Erro ao adequar escrita', { error: errMsg });
-      return { success: false, error: errMsg };
-    }
-  });
-
-  /**
-   * Perguntar livremente com contexto da seção
-   */
-  ipcMain.handle('ia:perguntar', async (_event, pergunta: string, contexto?: string) => {
-    try {
-      if (!pergunta || typeof pergunta !== 'string') {
-        return { success: false, error: 'Pergunta inválida' };
-      }
-
-      logDebug('IA: Pergunta livre', { perguntaLength: pergunta.length });
-
-      const messages: Array<{ role: string; content: string }> = [
-        {
-          role: 'system',
-          content: `Você é um assistente especializado em perícia criminal da Polícia Científica do Paraná.
-Você auxilia peritos na redação de laudos periciais, oferecendo sugestões técnicas, revisões e informações jurídico-periciais.
-Responda de forma clara, objetiva e profissional. Quando apropriado, sugira estruturas e terminologia técnica pericial.
-${contexto ? `\nContexto da seção atual do laudo:\n${contexto}` : ''}`,
-        },
-        { role: 'user', content: pergunta },
-      ];
-
-      const resposta = await chamarIA(messages);
-      return { success: true, data: resposta };
-    } catch (error: unknown) {
-      const errMsg = error instanceof Error ? error.message : 'Erro ao processar pergunta';
-      logError('Erro ao perguntar IA', { error: errMsg });
-      return { success: false, error: errMsg };
     }
   });
 };

@@ -927,6 +927,7 @@ export const TinyMceEditor: React.FC<TinyMceEditorProps & Omit<React.HTMLAttribu
             body h2 { margin-top: 14px; margin-bottom: 6px; }
             body h3 { margin-top: 10px; margin-bottom: 5px; }
             ::highlight(laudo-busca) { background-color: Highlight; color: HighlightText; }
+            [data-mce-ia-evidencia] { outline: 3px solid Highlight; outline-offset: 2px; }
             body {
               --cor-texto-editor: #000000;
               ${ESTILO_TIPOGRAFIA_EDITOR_LAUDO}

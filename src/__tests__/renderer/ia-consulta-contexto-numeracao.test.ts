@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { criarChaveMemoriaConsultaIa, localizarEvidenciasConsultaIa, serializarBlocosContextoIa } from '../../renderer/lib/ia-consulta-contexto'
+import { localizarEvidenciasConsultaIa, serializarBlocosContextoIa } from '../../renderer/lib/ia-consulta-contexto'
 import { numeracaoService } from '../../renderer/components/rep/exam-fields/services/numeracao.service'
 import type { REPFormData } from '../../renderer/components/rep/exam-fields/types'
 
@@ -17,7 +17,6 @@ describe('contexto de consulta de IA e numeração', () => {
       '<style>ignorar</style><h2 id="arma-a">Arma A</h2><p> Texto   útil </p><table><tr><td>não duplicar</td></tr></table><script>ignorar</script><p data-mce-bogus="1">rascunho</p>',
       'secao-1', 'Introdução', 4,
     )
-    expect(criarChaveMemoriaConsultaIa('secao', 2, 'abc')).toBe('secao:2:abc')
     expect(blocos).toEqual([
       expect.objectContaining({ id: 'secao-1:5', tipo: 'titulo', titulo: 'Arma A', ancora: 'arma-a', ordem: 4 }),
       expect.objectContaining({ id: 'secao-1:6', tipo: 'paragrafo', titulo: 'Arma A', texto: 'Texto útil', ordem: 5 }),

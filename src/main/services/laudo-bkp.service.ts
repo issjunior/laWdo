@@ -14,8 +14,14 @@ import { executeNonQuery, executeQuery, withTransaction } from '../database/sqli
 import { capturarEstruturaLaudo } from './laudo-estrutura.service.js';
 import { capturarApresentacaoLaudo } from './apresentacao-laudo.service.js';
 import { laudoService } from './laudo.service.js';
-import { criarArquivoLaudo, extrairArquivoLaudo, type EntradaArquivoLaudo } from './laudo-bkp-arquivo.service.js';
+import { conversaIaService, descartarConversaSemFalhar, interpretarConversa } from './conversa-ia.service.js';
+import type { MensagemConversaIa } from '../../shared/types/conversa-ia.types.js';
+import { criarArquivoLaudo, extrairArquivoLaudo, type EntradaArquivoLaudo, type ManifestoArquivoLaudo } from './laudo-bkp-arquivo.service.js';
+import { criarArquivoBackup, extrairArquivoBackup } from './backup-arquivo.service.js';
+import { getSchemaVersion } from '../database/index.js';
 
+const ENTRADA_CONVERSA = 'conversa-ia.json';
+const LIMITE_JSON = 64 * 1024 * 1024;
 const extensoes: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/gif': 'gif', 'image/bmp': 'bmp', 'image/webp': 'webp' };
 
 async function hashArquivo(caminho: string): Promise<string> {
@@ -56,7 +62,9 @@ function validarHtml(html: string): void {
   }
 }
 
-export async function exportarBkpLaudo(laudoId: string, destino: string, opcoes: { incluirApresentacao?: boolean } = {}): Promise<void> {
+interface OpcoesPacoteLaudo { incluirApresentacao?: boolean; incluirConversa?: boolean }
+
+async function montarEntradasLaudo(laudoId: string, opcoes: OpcoesPacoteLaudo): Promise<EntradaArquivoLaudo[]> {
   const entradas: EntradaArquivoLaudo[] = [];
   const pacote = await withTransaction(async () => {
     const laudo = await laudoService.findById(laudoId);
@@ -116,8 +124,26 @@ export async function exportarBkpLaudo(laudoId: string, destino: string, opcoes:
       laudo: { ...laudoSemApresentacao, ...(opcoes.incluirApresentacao ? { apresentacao_json } : {}), respostas }, estrutura, placeholders, imagens: selecionadas.map(item => item.imagem) });
   });
   validarPacoteConteudo(pacote);
+  // A conversa só acompanha o caso quando pedida e com o laudo em elaboração.
+  if (opcoes.incluirConversa && pacote.laudo.status === 'Em andamento') {
+    const conversa = await conversaIaService.lerParaCopia(laudoId);
+    if (conversa) entradas.push({ nome: ENTRADA_CONVERSA, conteudo: Buffer.from(conversa, 'utf8') });
+  }
   entradas.unshift({ nome: 'laudo.json', conteudo: Buffer.from(JSON.stringify(pacote), 'utf8') });
-  await criarArquivoLaudo(destino, app.getVersion(), entradas);
+  // Sem isto o `.bkp` cifrado sairia com um tamanho que a própria importação recusa.
+  if (entradas.some(entrada => entrada.nome.endsWith('.json') && (entrada.conteudo?.length ?? 0) > LIMITE_JSON)) throw new Error('JSON excede o limite do BKP.');
+  return entradas;
+}
+
+/** Formato interno, sem cifragem própria: só o Google Drive o usa, e cifra antes de enviar. */
+export async function exportarPacoteLaudo(laudoId: string, destino: string, opcoes: OpcoesPacoteLaudo = {}): Promise<void> {
+  await criarArquivoLaudo(destino, app.getVersion(), await montarEntradasLaudo(laudoId, opcoes));
+}
+
+/** `.bkp` entregue ao perito, sempre cifrado com a senha informada na exportação. */
+export async function exportarBkpLaudo(laudoId: string, destino: string, senha: string, opcoes: { incluirConversa?: boolean } = {}): Promise<void> {
+  const entradas = await montarEntradasLaudo(laudoId, { incluirConversa: opcoes.incluirConversa });
+  await criarArquivoBackup(destino, senha, 'laudo', app.getVersion(), await getSchemaVersion(), entradas);
 }
 
 function validarPacoteConteudo(pacote: PacoteLaudo): void {
@@ -127,10 +153,11 @@ function validarPacoteConteudo(pacote: PacoteLaudo): void {
   for (const referencia of referenciasImagens(pacote.laudo.conteudo)) if (!imagens.has(referencia)) throw new Error('Figura referenciada ausente no BKP.');
 }
 
-export async function lerBkpLaudo(arquivo: string, diretorio: string): Promise<PacoteLaudo> {
-  const manifesto = await extrairArquivoLaudo(arquivo, diretorio);
+async function validarExtracao(manifesto: Pick<ManifestoArquivoLaudo, 'arquivos'>, diretorio: string): Promise<PacoteLaudo> {
+  if (manifesto.arquivos.some(item => item.nome.endsWith('.json') && item.tamanho > LIMITE_JSON)) throw new Error('JSON excede o limite do BKP.');
   const pacote = esquemaPacoteLaudo.parse(JSON.parse(await readFile(path.join(diretorio, 'laudo.json'), 'utf8')));
   const esperados = new Set(['laudo.json', ...pacote.imagens.map(imagem => imagem.arquivo)]);
+  if (manifesto.arquivos.some(item => item.nome === ENTRADA_CONVERSA)) esperados.add(ENTRADA_CONVERSA);
   if (esperados.size !== manifesto.arquivos.length || manifesto.arquivos.some(item => !esperados.has(item.nome))) throw new Error('Conteúdo do contêiner não corresponde ao laudo.');
   for (const imagem of pacote.imagens) {
     const entrada = manifesto.arquivos.find(item => item.nome === imagem.arquivo);
@@ -140,7 +167,50 @@ export async function lerBkpLaudo(arquivo: string, diretorio: string): Promise<P
   return pacote;
 }
 
-export async function analisarConflitosBkp(pacote: PacoteLaudo): Promise<{ previa: PreviaBkpLaudo; identidade: string; repId?: string; laudoId?: string }> {
+export async function lerPacoteLaudo(arquivo: string, diretorio: string): Promise<PacoteLaudo> {
+  return validarExtracao(await extrairArquivoLaudo(arquivo, diretorio), diretorio);
+}
+
+export async function lerBkpLaudo(arquivo: string, senha: string, diretorio: string): Promise<PacoteLaudo> {
+  const manifesto = await extrairArquivoBackup(arquivo, senha, diretorio);
+  if (manifesto.tipo !== 'laudo') throw new Error('O arquivo não contém o backup de um laudo.');
+  return validarExtracao(manifesto, diretorio);
+}
+
+/** `null` quando o pacote não traz conversa; uma conversa ilegível não impede a restauração do laudo. */
+async function lerConversaDoPacote(diretorio: string): Promise<{ mensagens: MensagemConversaIa[] | null } | null> {
+  const texto = await readFile(path.join(diretorio, ENTRADA_CONVERSA), 'utf8').catch((erro: unknown) => {
+    if (erro && typeof erro === 'object' && 'code' in erro && erro.code === 'ENOENT') return null;
+    throw erro;
+  });
+  if (texto === null) return null;
+  try {
+    return { mensagens: interpretarConversa(texto) };
+  } catch {
+    return { mensagens: null };
+  }
+}
+
+/** Acompanha as novas identidades de seções e figuras criadas na importação. */
+function remapearConversa(mensagens: MensagemConversaIa[], ids: Map<string, string>): MensagemConversaIa[] {
+  const chaveNova = (chave: string): string => ids.get(chave) ?? (chave.startsWith('legado-')
+    ? [...ids].reduce((atual, [antigo, novo]) => atual.replace(antigo, novo), chave)
+    : chave);
+  return mensagens.map(mensagem => ({
+    ...mensagem,
+    ...(mensagem.contexto ? { contexto: { ...mensagem.contexto, chave: chaveNova(mensagem.contexto.chave) } } : {}),
+    ...(mensagem.evidencias ? { evidencias: mensagem.evidencias.map(evidencia => {
+      const secaoId = chaveNova(evidencia.secaoId);
+      const ancora = evidencia.ancora.startsWith(`${evidencia.secaoId}-`)
+        ? `${secaoId}${evidencia.ancora.slice(evidencia.secaoId.length)}`
+        : ids.get(evidencia.ancora) ?? evidencia.ancora;
+      return { ...evidencia, secaoId, ancora, ...(evidencia.imagemId ? { imagemId: ids.get(evidencia.imagemId) ?? evidencia.imagemId } : {}) };
+    }) } : {}),
+    ...(mensagem.figura ? { figura: { ...mensagem.figura, imagemId: ids.get(mensagem.figura.imagemId) ?? mensagem.figura.imagemId } } : {}),
+  }));
+}
+
+export async function analisarConflitosBkp(pacote: PacoteLaudo, diretorio?: string): Promise<{ previa: PreviaBkpLaudo; identidade: string; repId?: string; laudoId?: string }> {
   const [origem] = await executeQuery<{ id: string; numero: string }>('SELECT id, numero FROM reps WHERE id = ?', [pacote.estrutura.origem.repId]);
   const [rep] = await executeQuery<{ id: string }>('SELECT id FROM reps WHERE numero = ?', [pacote.rep.numero]);
   const laudos = rep ? await executeQuery<{ id: string }>('SELECT id FROM laudos WHERE rep_id = ?', [rep.id]) : [];
@@ -149,7 +219,9 @@ export async function analisarConflitosBkp(pacote: PacoteLaudo): Promise<{ previ
   if (laudos.length > 1) bloqueio = 'A REP de destino possui vários laudos. A substituição está bloqueada.';
   const estado = rep ? await executeQuery('SELECT * FROM reps WHERE id = ?', [rep.id]) : [];
   const estadoLaudos = rep ? await executeQuery('SELECT * FROM laudos WHERE rep_id = ? ORDER BY id', [rep.id]) : [];
-  return { previa: { numeroRep: pacote.rep.numero, tipoExame: `${pacote.tipoExame.codigo} — ${pacote.tipoExame.nome}`, status: pacote.laudo.status,
+  const conversa = diretorio ? await lerConversaDoPacote(diretorio) : null;
+  const conversaLocal = laudos.length ? await conversaIaService.existe(laudos[0].id) : false;
+  return { previa: { ...(conversaLocal ? { conversaLocal } : {}), ...(conversa ? { conversaNoArquivo: conversa.mensagens ? 'valida' as const : 'ilegivel' as const } : {}), numeroRep: pacote.rep.numero, tipoExame: `${pacote.tipoExame.codigo} — ${pacote.tipoExame.nome}`, status: pacote.laudo.status,
     figuras: referenciasImagens(pacote.laudo.conteudo).size, substituiRep: Boolean(rep), substituiLaudo: Boolean(laudos.length), bloqueio },
     identidade: createHash('sha256').update(JSON.stringify([estado, estadoLaudos])).digest('hex'), repId: rep?.id, laudoId: laudos[0]?.id };
 }
@@ -283,6 +355,11 @@ export async function importarBkpLaudo(pacote: PacoteLaudo, diretorio: string, u
       return id;
     });
     concluida = true;
+    // A conversa local se refere às identidades antigas e deixa de valer com a importação.
+    await descartarConversaSemFalhar(async () => {
+      const conversa = await lerConversaDoPacote(diretorio);
+      await conversaIaService.substituir(laudoId, remapearConversa(conversa?.mensagens ?? [], ids));
+    });
     const raizImagens = path.resolve(app.getPath('userData'), 'imagens', 'laudos');
     for (const relativo of arquivosAnteriores) {
       try {

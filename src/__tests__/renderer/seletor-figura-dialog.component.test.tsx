@@ -120,7 +120,8 @@ describe('SeletorFiguraDialog', () => {
   });
 
   it('gera uma legenda da nova figura por IA', async () => {
-    const onGerarLegenda = vi.fn().mockResolvedValue('Vista lateral da arma apreendida');
+    const gerar = vi.fn().mockResolvedValue({ tipo: 'texto', texto: 'Vista lateral da arma apreendida' });
+    const aplicar = vi.fn();
     render(
       <SeletorFiguraDialog
         laudoId="laudo-teste"
@@ -132,13 +133,14 @@ describe('SeletorFiguraDialog', () => {
         onSelecionar={vi.fn()}
         onConfirmar={vi.fn()}
         onBuscarGdl={vi.fn()}
-        onGerarLegenda={onGerarLegenda}
+        legendaIa={{ gerar, aplicar, cancelar: vi.fn() }}
       />,
     );
 
     fireEvent.click(screen.getByRole('button', { name: 'Descrição com IA' }));
 
     await waitFor(() => expect(screen.getByLabelText('Legenda da nova figura')).toHaveValue('Vista lateral da arma apreendida'));
-    expect(onGerarLegenda).toHaveBeenCalledWith('imagem-nova');
+    expect(gerar).toHaveBeenCalledWith('imagem-nova', undefined);
+    expect(aplicar).not.toHaveBeenCalled();
   });
 });

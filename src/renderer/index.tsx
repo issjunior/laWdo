@@ -49,6 +49,7 @@ interface IpcRespostaLegada {
   error: string;
   falhaPdf?: unknown;
   limiteRequisicoes?: LimiteUsoIa;
+  figurasIlegiveis?: string[];
   message?: string;
   total?: number;
   temProxima?: boolean;
@@ -172,6 +173,8 @@ interface IpcAPIRendererLegada {
   regraWizard: IpcGrupoLegado;
   ia: IpcGrupoLegado & {
     painelAbrir: (sessionId: string) => void;
+    carregarConversa: (laudoId: string) => Promise<import('../shared/types/conversa-ia.types.js').RespostaConversaIa<import('../shared/types/conversa-ia.types.js').ConversaIaCarregada>>;
+    gravarConversa: (laudoId: string, geracao: number, mensagens: import('../shared/types/conversa-ia.types.js').MensagemConversaIa[]) => Promise<import('../shared/types/conversa-ia.types.js').RespostaConversaIa>;
     copiarResposta: (texto: string, html?: string) => Promise<IpcRespostaLegada>;
     planejar: (solicitacao: SolicitacaoIa) => Promise<{ success: boolean; data?: PlanoExecucaoIaResumo; error?: string }>;
     executar: (solicitacao: SolicitacaoIa) => Promise<RespostaExecucaoIaIpc>;

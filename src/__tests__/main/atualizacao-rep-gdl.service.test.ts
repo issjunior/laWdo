@@ -19,8 +19,10 @@ const mocks = vi.hoisted(() => ({
   auditar: vi.fn(),
   listarTipos: vi.fn(),
   buscarTemplate: vi.fn(),
+  removerConversa: vi.fn(),
 }))
 
+vi.mock('../../main/services/conversa-ia.service.js', () => ({ conversaIaService: { remover: mocks.removerConversa } }))
 vi.mock('../../main/services/tipo-exame.service.js', () => ({ tipoExameService: { findAllOrdered: mocks.listarTipos } }))
 vi.mock('../../main/services/template.service.js', () => ({ templateService: { findById: mocks.buscarTemplate } }))
 
@@ -181,6 +183,7 @@ describe('AtualizacaoRepGdlService', () => {
     mocks.sincronizarSecoes.mockResolvedValue(undefined)
     mocks.listarTipos.mockResolvedValue([{ id: 'tipo-gdl', codigo: 'B-602', ativo: true }])
     mocks.buscarTemplate.mockResolvedValue(null)
+    mocks.removerConversa.mockResolvedValue(undefined)
   })
 
   it('reutiliza a consulta detalhada e exige seleção explícita para tipo e vazio confirmado', async () => {
@@ -272,6 +275,22 @@ describe('AtualizacaoRepGdlService', () => {
       'laudo-1',
       expect.objectContaining({ b602: expect.any(Object) }),
     )
+  })
+
+  it('remove a conversa antes de abrir a transação de reabertura e desiste se a remoção falhar', async () => {
+    const laudo = criarLaudo('Entregue')
+    mocks.buscarLaudoPorRep.mockResolvedValue(laudo)
+    mocks.buscarLaudo.mockResolvedValue(laudo)
+    const entrada = async () => ({ operacaoId: (await atualizacaoRepGdlService.preparar('rep-1')).operacaoId, diferencasSelecionadas: ['campo:observacoes'], reabrirLaudo: true })
+
+    mocks.removerConversa.mockRejectedValueOnce(new Error('arquivo em uso'))
+    await expect(atualizacaoRepGdlService.aplicar(await entrada())).rejects.toThrow('arquivo em uso')
+    expect(mocks.transacao).not.toHaveBeenCalled()
+    expect(mocks.atualizarStatusLaudo).not.toHaveBeenCalled()
+
+    await atualizacaoRepGdlService.aplicar(await entrada())
+    expect(mocks.removerConversa).toHaveBeenLastCalledWith('laudo-1')
+    expect(mocks.removerConversa.mock.invocationCallOrder.at(-1)).toBeLessThan(mocks.transacao.mock.invocationCallOrder[0])
   })
 
   it('reconcilia o laudo sem alterar a REP quando o GDL não possui diferenças', async () => {

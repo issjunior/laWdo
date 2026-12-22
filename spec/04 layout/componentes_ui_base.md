@@ -10,8 +10,11 @@ Na área de edição de Laudos, consulte também o [Padrão de elaboração](../
 
 - Ações e status: `button.tsx`, `badge.tsx`.
 - Containers e dados: `card.tsx`, `table.tsx`.
-- Entrada: `select.tsx`, `textarea.tsx`.
+- Entrada: `select.tsx`, `textarea.tsx`, `radio-group.tsx` (sobre Radix) e `opcao-cartao.tsx`, cartão inteiro como item de um `RadioGroup`, sem botões dentro.
+- Ajuda contextual: `ajuda-tooltip.tsx`, botão com nome acessível que abre um tooltip.
 - Sobreposições e menus: `dialog.tsx`, `sheet.tsx`, `dropdown-menu.tsx`, `context-menu.tsx`.
+- Conversa: `message-scroller.tsx`, histórico que preserva a posição de leitura, sobre `@shadcn/react`.
+- Identidade: `marca-dagua.tsx`, logo ao fundo do conteúdo (Dashboard e Assistente IA).
 - Navegação: `sidebar.tsx`.
 - Layout redimensionável: `resizable.tsx`, wrapper de `react-resizable-panels`.
 
@@ -69,11 +72,15 @@ O popover apresenta resumo, orientação e último teste de rede com horário/du
 
 `conexao-gdl.test.tsx` cobre painel, ações e monitor compartilhado; `header-atualizacao.component.test.tsx` mantém o header sob provider e API simulada.
 
+## Largura das páginas
+
+O layout geral aplica margem interna de 24 px e limita o conteúdo a 1600 px (`App.tsx`). O padrão das páginas é o contêiner `container mx-auto space-y-6 p-4 md:p-6`, inclusive em Modelos de IA e Imagens, com título `text-2xl md:text-3xl font-bold`: até 1399 px de janela ocupa a área disponível e, a partir de 1400 px, trava em 1400 px. Backup, Logs e Proxy da rede não usam o contêiner e seguem o limite do layout.
+
 ## Preferências visuais de imagens
 
-O menu de configurações inclui **Imagens**, rota /imagens. A página usa cartões separados e radiogroups para figura do laudo/PDF, prévia do editor e qualidade enviada para IA, com leitura e salvamento independentes por grupo; falha conhecida de leitura bloqueia o respectivo salvamento. O controle de qualidade não aparece mais em Modelos de IA. Formatos, valores e consumidores estão em spec/03 laudo/fluxo_ilustracao.md e spec/06 ia/painel_assistente_ia.md.
+O menu de configurações inclui **Imagens**, rota /imagens. A página tem um cartão para cada preferência (figura do laudo/PDF, prévia do editor e qualidade enviada para IA), com selo de alcance, ajuda em tooltip, opções em `OpcaoCartao` da maior resolução para a menor, selo **Padrão**, avisos, botão de salvar e mensagem próprios. Cada cartão lê, falha, oferece **Tentar novamente** e salva por si (`components/imagens/BlocoPreferenciaImagem.tsx` e `usePreferenciaImagem.ts`). Falha de leitura bloqueia o respectivo salvamento; valor salvo inválido mostra aviso e pode ser regravado a partir do padrão. **Alteração não salva** aparece junto do botão. Abaixo de 1280 px as opções ficam em duas colunas.
 
-A página Imagens apresenta opções por grupo da maior resolução para a menor, em linhas compactas, com comparação demonstrativa em SVG ao lado e destaque da seleção. Em largura estreita, a comparação fica abaixo e reduzida. Original na IA usa contorno tracejado de tamanho variável. O desenho não estima qualidade ou MB; cada grupo mantém leitura, falha e salvamento próprios.
+Ao lado das opções, `ComparacaoTamanhos.tsx` desenha em SVG os limites sobrepostos, com destaque da seleção; abaixo de 1024 px fica sob as opções. Original na IA usa contorno tracejado de tamanho variável. O desenho não estima qualidade ou MB. O controle de qualidade não aparece em Modelos de IA. Formatos, valores e consumidores estão em spec/03 laudo/fluxo_ilustracao.md e spec/06 ia/painel_assistente_ia.md.
 
 O indicador GDL segue o resumo compartilhado descrito acima; somente o ambiente de testes tem badge próprio, sem executar operação de negócio.
 

@@ -11,10 +11,12 @@ import type { ApiCorretor } from './types.js';
 import type { ProjetilPersonalizadoEntrada, ProjetilReferencia } from '../shared/types/projetil.types.js';
 import type { FalhaPdf } from '../shared/types/pdf.types.js';
 import type { FalhaImagemImpressao } from '../shared/types/imagem-laudo.types.js';
+import type { SolicitacaoTranscricaoIa, TranscricaoIa } from '../shared/types/ia-ditado.types.js';
 import type { EstadoPainelFiguras } from '../shared/figura/painel.js';
 import type {
   AtualizacaoPainelIa,
   ContextoIa,
+  LimiteUsoIa,
   PerfilRespostaIa,
   PlanoExecucaoIaResumo,
   RespostaDescricaoImagemIa,
@@ -28,6 +30,7 @@ import type {
   ProgressoIa,
   ProgressoConsultaIa,
 } from '../shared/types/ia.types.js';
+import type { ConversaIaCarregada, MensagemConversaIa, RespostaConversaIa } from '../shared/types/conversa-ia.types.js';
 import type {
   ApiCredenciaisGdl,
   DashboardResponse,
@@ -422,22 +425,22 @@ export interface IpcAPI {
     calcularPecas: (wizardId: string, respostas: IpcPayload) => Promise<UserResponse>;
   };
 
-  // IA / Integração Groq
+  // IA
   ia: {
     obterEstadoCredenciais: () => Promise<UserResponse<{ groqConfigurada: boolean; geminiConfigurada: boolean; protegida: boolean }>>;
     salvarCredenciais: (credenciais: { groq?: string; gemini?: string }) => Promise<UserResponse>;
-    revisarOrtografia: (textoHtml: string) => Promise<UserResponse>;
-    adequarEscrita: (textoHtml: string) => Promise<UserResponse>;
-    perguntar: (pergunta: string, contexto?: string) => Promise<UserResponse>;
     obterContexto: () => Promise<UserResponse<ContextoIa>>;
     obterPerfil: () => Promise<UserResponse<PerfilRespostaIa>>;
     salvarPerfil: (perfil: PerfilRespostaIa) => Promise<UserResponse>;
     planejar: (solicitacao: SolicitacaoIa) => Promise<UserResponse<PlanoExecucaoIaResumo>>;
     executar: (solicitacao: SolicitacaoIa) => Promise<RespostaExecucaoIaIpc>;
     consultar: (solicitacao: SolicitacaoConsultaIa) => Promise<UserResponse<RespostaConsultaIa>>;
+    transcreverAudio: (solicitacao: SolicitacaoTranscricaoIa) => Promise<UserResponse<TranscricaoIa> & { limiteRequisicoes?: LimiteUsoIa }>;
     descreverImagem: (solicitacao: SolicitacaoDescricaoImagemIa) => Promise<UserResponse<RespostaDescricaoImagemIa>>;
     cancelar: (operationId: string) => Promise<UserResponse>;
     descartarRetomada: (retomadaId: string) => Promise<UserResponse>;
+    carregarConversa: (laudoId: string) => Promise<RespostaConversaIa<ConversaIaCarregada>>;
+    gravarConversa: (laudoId: string, geracao: number, mensagens: MensagemConversaIa[]) => Promise<RespostaConversaIa>;
     testarConexao: (solicitacao: SolicitacaoTesteConexaoIa) => Promise<UserResponse<ContextoIa>>;
     copiarResposta: (texto: string, html?: string) => Promise<UserResponse>;
     onProgresso: (callback: (progresso: ProgressoIa) => void) => () => void;
@@ -806,18 +809,18 @@ const ALLOWED_CHANNELS = new Set([
   // IA
   'ia:obter-estado-credenciais',
   'ia:salvar-credenciais',
-  'ia:revisarOrtografia',
-  'ia:adequarEscrita',
   'ia:descrever-imagem',
-  'ia:perguntar',
   'ia:obter-contexto',
   'ia:obter-perfil',
   'ia:salvar-perfil',
   'ia:planejar',
   'ia:executar',
   'ia:consultar',
+  'ia:transcrever-audio',
   'ia:cancelar',
   'ia:descartar-retomada',
+  'ia:carregar-conversa',
+  'ia:gravar-conversa',
   'ia:testar-conexao',
   'ia:copiar-resposta',
   'ia:progresso',
@@ -940,6 +943,8 @@ function tamanhoAproximado(valor: unknown, profundidade = 0): number {
   if (valor == null) return 0;
   if (typeof valor === 'string') return valor.length;
   if (typeof valor === 'number' || typeof valor === 'boolean') return 8;
+  // Binários têm o tamanho conhecido; percorrê-los byte a byte travaria a interface.
+  if (ArrayBuffer.isView(valor)) return valor.byteLength;
   if (profundidade >= 2 || typeof valor !== 'object') return 0;
   if (Array.isArray(valor)) return valor.slice(0, 20).reduce((total, item) => total + tamanhoAproximado(item, profundidade + 1), 0);
   return Object.entries(valor as Record<string, unknown>).slice(0, 20).reduce((total, [chave, item]) => total + chave.length + tamanhoAproximado(item, profundidade + 1), 0);
@@ -1835,10 +1840,10 @@ contextBridge.exposeInMainWorld('ipcAPI', {
 
   laudo: {
     obterBlocoCondicionalOriginal: (laudoId: string, origem: string) => invocarComDiagnostico('laudo:obterBlocoCondicionalOriginal', laudoId, origem),
-    exportarBkp: laudoId => invocarComDiagnostico('laudo:exportarBkp', laudoId),
+    exportarBkp: (laudoId, senha, incluirConversa) => invocarComDiagnostico('laudo:exportarBkp', laudoId, senha, incluirConversa),
     selecionarBkp: () => invocarComDiagnostico('laudo:selecionarBkp'),
-    analisarBkp: selecaoId => invocarComDiagnostico('laudo:analisarBkp', selecaoId),
-    importarBkp: (operacaoId, confirmar) => invocarComDiagnostico('laudo:importarBkp', operacaoId, confirmar),
+    analisarBkp: (selecaoId, senha) => invocarComDiagnostico('laudo:analisarBkp', selecaoId, senha),
+    importarBkp: (operacaoId, senha, confirmar) => invocarComDiagnostico('laudo:importarBkp', operacaoId, senha, confirmar),
     cancelarBkp: id => invocarComDiagnostico('laudo:cancelarBkp', id),
     contextoWizard: (laudoId: string) => invocarComDiagnostico('laudo:contextoWizard', laudoId),
     calcularPecasWizard: (laudoId: string, respostas: RespostasIncorporadas, wizardId?: string) => invocarComDiagnostico('laudo:calcularPecasWizard', laudoId, respostas, wizardId),
@@ -1930,27 +1935,18 @@ contextBridge.exposeInMainWorld('ipcAPI', {
   ia: {
     obterEstadoCredenciais: () => invocarComDiagnostico('ia:obter-estado-credenciais'),
     salvarCredenciais: (credenciais: { groq?: string; gemini?: string }) => invocarComDiagnostico('ia:salvar-credenciais', credenciais),
-    revisarOrtografia: (textoHtml: string) => {
-      if (typeof textoHtml !== 'string') throw new Error('Texto inválido');
-      return invocarComDiagnostico('ia:revisarOrtografia', textoHtml);
-    },
-    adequarEscrita: (textoHtml: string) => {
-      if (typeof textoHtml !== 'string') throw new Error('Texto inválido');
-      return invocarComDiagnostico('ia:adequarEscrita', textoHtml);
-    },
-    perguntar: (pergunta: string, contexto?: string) => {
-      if (typeof pergunta !== 'string' || !pergunta.trim()) throw new Error('Pergunta inválida');
-      return invocarComDiagnostico('ia:perguntar', pergunta, contexto);
-    },
     obterContexto: () => invocarComDiagnostico('ia:obter-contexto'),
     obterPerfil: () => invocarComDiagnostico('ia:obter-perfil'),
     salvarPerfil: (perfil: PerfilRespostaIa) => invocarComDiagnostico('ia:salvar-perfil', perfil),
     planejar: (solicitacao: SolicitacaoIa) => invocarComDiagnostico('ia:planejar', solicitacao),
     executar: (solicitacao: SolicitacaoIa) => invocarComDiagnostico('ia:executar', solicitacao),
     consultar: (solicitacao: SolicitacaoConsultaIa) => invocarComDiagnostico('ia:consultar', solicitacao),
+    transcreverAudio: (solicitacao: SolicitacaoTranscricaoIa) => invocarComDiagnostico('ia:transcrever-audio', solicitacao),
     descreverImagem: (solicitacao: SolicitacaoDescricaoImagemIa) => invocarComDiagnostico('ia:descrever-imagem', solicitacao),
     cancelar: (operationId: string) => invocarComDiagnostico('ia:cancelar', operationId),
     descartarRetomada: (retomadaId: string) => invocarComDiagnostico('ia:descartar-retomada', retomadaId),
+    carregarConversa: (laudoId: string) => invocarComDiagnostico('ia:carregar-conversa', laudoId),
+    gravarConversa: (laudoId: string, geracao: number, mensagens: MensagemConversaIa[]) => invocarComDiagnostico('ia:gravar-conversa', laudoId, geracao, mensagens),
     testarConexao: (solicitacao: SolicitacaoTesteConexaoIa) => invocarComDiagnostico('ia:testar-conexao', solicitacao),
     copiarResposta: (texto: string, html?: string) => invocarComDiagnostico('ia:copiar-resposta', texto, html),
     onProgresso: (callback: (progresso: ProgressoIa) => void) => {

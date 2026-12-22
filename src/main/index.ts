@@ -28,6 +28,7 @@ import { iaExecucaoService } from './services/ia-execucao.service.js';
 import { googleDriveService } from './services/google-drive.service.js';
 import { authSessaoService } from './services/auth-sessao.service.js';
 import { concluirRestauracaoPendente, reverterRestauracaoPendente } from './services/backup.service.js';
+import { conversaIaService, descartarConversaSemFalhar } from './services/conversa-ia.service.js';
 import { formatarRelatoRecuperacao, recuperacaoAtualizacaoService } from './services/recuperacao-atualizacao.service.js';
 import { desempenhoService } from './services/desempenho.service.js';
 import { capturaLogsService } from './services/captura-logs.service.js';
@@ -604,10 +605,7 @@ const createWindow = async (): Promise<void> => {
     fechamentoPendente = true;
     janela.webContents.send('janela:solicitar-fechamento');
   });
-  const endereco = process.env.NODE_ENV === 'development'
-    ? 'http://localhost:3000'
-    : path.join(__dirname, '../renderer/index.html');
-  const enderecoNavegacao = process.env.NODE_ENV === 'development' ? endereco : pathToFileURL(endereco).href;
+  const { endereco, enderecoNavegacao } = obterEnderecoAplicacao();
   logDebug('Carregamento do conteúdo da janela principal iniciado', { modo: process.env.NODE_ENV === 'development' ? 'servidor' : 'arquivo' });
   if (process.env.NODE_ENV === 'development') {
     janela.webContents.openDevTools();
@@ -692,6 +690,23 @@ async function criarJanelaAtualizacaoAgendada(): Promise<BrowserWindow> {
   return janela;
 }
 
+function obterEnderecoAplicacao(): { endereco: string; enderecoNavegacao: string } {
+  if (process.env.NODE_ENV === 'development') {
+    return { endereco: 'http://localhost:3000', enderecoNavegacao: 'http://localhost:3000' };
+  }
+  const endereco = path.join(__dirname, '../renderer/index.html');
+  return { endereco, enderecoNavegacao: pathToFileURL(endereco).href };
+}
+
+function janelaAutenticada(conteudoId: number): boolean {
+  try {
+    authSessaoService.exigir(conteudoId);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 // Função para alternar DevTools
 const toggleDevTools = () => {
   if (mainWindow) {
@@ -708,7 +723,7 @@ app.whenReady().then(async () => {
   try {
     // Inicializar sistemas
     logDebug('Inicialização do aplicativo iniciada', { versao: app.getVersion() });
-    setupSecurity();
+    setupSecurity({ enderecoAplicacao: obterEnderecoAplicacao().enderecoNavegacao, janelaAutenticada });
     logDebug('Verificando atualização agendada');
     const janelaAtualizacao = atualizacaoService.possuiPendencia() ? await criarJanelaAtualizacaoAgendada() : null;
     if (await atualizacaoService.processarPendenciaInicializacao()) return;
@@ -743,6 +758,7 @@ app.whenReady().then(async () => {
       log.error('Restauração revertida após falha na inicialização.', erroInicializacao);
       await setupDatabase();
     }
+    await descartarConversaSemFalhar(() => conversaIaService.limparOrfas());
     if (modoSmokeSchema) {
       const [versao] = await executeQuery<{ version: number }>('SELECT MAX(version) AS version FROM schema_version');
       const colunasLaudos = await executeQuery<{ name: string }>('PRAGMA table_info(laudos)');

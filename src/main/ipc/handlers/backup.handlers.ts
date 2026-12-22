@@ -6,21 +6,21 @@ import path from 'node:path';
 import { authSessaoService } from '../../services/auth-sessao.service.js';
 import { criarBackup, previaBackupCompleto, restaurarBackupExtraido } from '../../services/backup.service.js';
 import { exportarConfig, previaConfiguracao, restaurarConfig } from '../../services/config-backup.service.js';
-import { extrairArquivoBackup, type TipoBackup } from '../../services/backup-arquivo.service.js';
+import { extrairArquivoBackup, type TipoBackupSistema } from '../../services/backup-arquivo.service.js';
 import { auditBackup, auditExport } from '../../services/audit-log.service.js';
 import { userService } from '../../services/user.service.js';
 
 interface Selecao {
   janelaId: number;
   caminho: string;
-  tipo: TipoBackup;
+  tipo: TipoBackupSistema;
   expiraEm: number;
 }
 
 interface Preparacao {
   janelaId: number;
   caminho: string;
-  tipo: TipoBackup;
+  tipo: TipoBackupSistema;
   tamanho: number;
   modificadoEm: number;
   identidade: string;
@@ -42,7 +42,7 @@ function erroResposta(erro: unknown): { success: false; error: string } {
   return { success: false, error: erro instanceof Error ? erro.message : 'Erro inesperado no backup.' };
 }
 
-function tipoValido(tipo: unknown): tipo is TipoBackup {
+function tipoValido(tipo: unknown): tipo is TipoBackupSistema {
   return tipo === 'completo' || tipo === 'configuracao';
 }
 

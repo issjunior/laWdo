@@ -1,3 +1,6 @@
+import { PROVEDORES_IA, type ProvedorIa } from '../catalogos/modelos-ia.catalogo.js';
+import type { DestinoDescricaoIa } from './ia-figuras.types.js';
+
 export const ACOES_IA = [
   'ortografia',
   'tecnico_pericial',
@@ -12,8 +15,19 @@ export const ESCOPOS_IA = ['selecao', 'secao', 'laudo_completo', 'cursor'] as co
 
 export type AcaoIa = typeof ACOES_IA[number];
 export type EscopoIa = typeof ESCOPOS_IA[number];
-export type ModoInteracaoIa = 'perguntar' | 'escrever' | 'reescrever';
-export type EstadoConsultaIa = 'respondida' | 'insuficiente' | 'conflitante';
+/** `conversa` é saudação ou mensagem sem pedido sobre o laudo: não traz evidência nem conclusão. */
+export const ESTADOS_CONSULTA_IA = ['respondida', 'insuficiente', 'conflitante', 'conversa'] as const;
+export type EstadoConsultaIa = typeof ESTADOS_CONSULTA_IA[number];
+
+export function estadoConsultaIaValido(valor: unknown): valor is EstadoConsultaIa {
+  return ESTADOS_CONSULTA_IA.includes(valor as EstadoConsultaIa);
+}
+
+export const LIMITE_PROXIMA_PERGUNTA_IA = 160;
+
+function proximaPerguntaIaValida(valor: unknown): valor is string | undefined {
+  return valor === undefined || (typeof valor === 'string' && Boolean(valor.trim()));
+}
 export type FaseConsultaIa = 'preparando' | 'analisando' | 'consolidando' | 'verificando';
 export type EstadoOperacaoPainelIa = 'ocioso' | 'preparando' | 'analisando' | 'consolidando' | 'verificando' | 'concluido' | 'insuficiente' | 'conflitante' | 'cancelado' | 'erro';
 
@@ -26,6 +40,47 @@ export interface BlocoContextoIa {
   titulo: string;
   texto: string;
   ancora: string;
+  /** Presente nas figuras enviadas: identifica a imagem citada, para navegar e notar a troca. */
+  imagemId?: string;
+}
+
+/** Ocorrência cuja imagem acompanha a pergunta. */
+export interface FiguraConsultaIa {
+  blocoId: string;
+  imagemId: string;
+}
+
+export interface SolicitacaoFigurasConsultaIa {
+  laudoId: string;
+  /** Vazia quando o contexto tem figuras e nenhuma imagem segue. */
+  itens: FiguraConsultaIa[];
+  /** O perito recusou a troca da qualidade Original pela Econômica. */
+  manterOriginal?: boolean;
+}
+
+/** O que a resposta levou em conta, em números de figura. */
+export interface FigurasRespostaIa {
+  enviadas: number[];
+  fora: number[];
+  qualidade?: QualidadeImagemIa;
+}
+
+export type MotivoFigurasIa = 'sem_visao' | 'protegido' | 'contexto_grande';
+
+/** Figuras do contexto escolhido e o que seguirá com a próxima pergunta. */
+export interface FigurasPerguntaIa {
+  itens: Array<{ chave: string; numero: number; legenda: string; imagemId: string }>;
+  incluir: boolean;
+  /** Chaves das ocorrências que seguirão. */
+  incluidas: string[];
+  /** Máximo de imagens diferentes por pergunta no modelo escolhido. */
+  limite: number;
+  cabemTodas: boolean;
+  motivo: MotivoFigurasIa | null;
+  qualidade: QualidadeImagemIa;
+  qualidadeSalva: QualidadeImagemIa;
+  /** Oferecido quando o modelo escolhido não analisa imagens. */
+  modeloCompativel: { id: string; rotulo: string } | null;
 }
 
 export interface EvidenciaConsultaIa {
@@ -40,6 +95,10 @@ export interface SolicitacaoConsultaIa {
   fingerprint: string;
   blocos: BlocoContextoIa[];
   memoria: Array<{ pergunta: string; resposta: string }>;
+  /** Os campos resolvidos foram retirados dos blocos antes do envio. */
+  conteudoProtegido?: boolean;
+  /** Presente quando o contexto tem figuras. */
+  figuras?: SolicitacaoFigurasConsultaIa;
 }
 
 export interface RespostaConsultaIa {
@@ -51,6 +110,8 @@ export interface RespostaConsultaIa {
   total?: number;
   modelo: string;
   recomendacao?: string;
+  /** Pergunta que a IA sugere para continuar, respondível pelo conteúdo consultado. */
+  proximaPergunta?: string;
 }
 
 export interface ProgressoConsultaIa {
@@ -71,7 +132,26 @@ function blocoContextoIaValido(valor: unknown): valor is BlocoContextoIa {
   return typeof bloco.id === 'string' && Boolean(bloco.id)
     && ['titulo', 'paragrafo', 'lista', 'tabela', 'figura', 'legenda', 'bloco'].includes(String(bloco.tipo))
     && Number.isInteger(bloco.ordem) && (bloco.ordem as number) >= 0
-    && ['secaoId', 'secaoTitulo', 'titulo', 'texto', 'ancora'].every(campo => typeof bloco[campo] === 'string');
+    && ['secaoId', 'secaoTitulo', 'titulo', 'texto', 'ancora'].every(campo => typeof bloco[campo] === 'string')
+    && (bloco.imagemId === undefined || (typeof bloco.imagemId === 'string' && Boolean(bloco.imagemId)));
+}
+
+/** Cada imagem enviada precisa corresponder a um bloco de figura, sem repetição. */
+function figurasConsultaIaValidas(valor: unknown, blocos: BlocoContextoIa[]): boolean {
+  if (!valor || typeof valor !== 'object') return false;
+  const figuras = valor as Record<string, unknown>;
+  if (typeof figuras.laudoId !== 'string' || !figuras.laudoId || !Array.isArray(figuras.itens)
+    || (figuras.manterOriginal !== undefined && typeof figuras.manterOriginal !== 'boolean')) return false;
+  const imagens = new Map(blocos.filter(bloco => bloco.tipo === 'figura').map(bloco => [bloco.id, bloco.imagemId]));
+  const vistos = new Set<string>();
+  return figuras.itens.every(item => {
+    if (!item || typeof item !== 'object') return false;
+    const { blocoId, imagemId } = item as Record<string, unknown>;
+    if (typeof blocoId !== 'string' || typeof imagemId !== 'string' || !imagemId
+      || vistos.has(blocoId) || imagens.get(blocoId) !== imagemId) return false;
+    vistos.add(blocoId);
+    return true;
+  });
 }
 
 export function solicitacaoConsultaIaValida(valor: unknown): valor is SolicitacaoConsultaIa {
@@ -80,17 +160,20 @@ export function solicitacaoConsultaIaValida(valor: unknown): valor is Solicitaca
   return typeof solicitacao.operationId === 'string' && Boolean(solicitacao.operationId)
     && typeof solicitacao.pergunta === 'string' && solicitacao.pergunta.trim().length > 0 && solicitacao.pergunta.length <= 10_000
     && (solicitacao.escopo === 'secao' || solicitacao.escopo === 'laudo_completo')
+    && (solicitacao.conteudoProtegido === undefined || typeof solicitacao.conteudoProtegido === 'boolean')
     && typeof solicitacao.fingerprint === 'string' && Boolean(solicitacao.fingerprint)
     && Array.isArray(solicitacao.blocos) && solicitacao.blocos.length > 0 && solicitacao.blocos.every(blocoContextoIaValido)
     && Array.isArray(solicitacao.memoria) && solicitacao.memoria.length <= 3
-    && solicitacao.memoria.every(item => item && typeof item === 'object' && typeof item.pergunta === 'string' && typeof item.resposta === 'string');
+    && solicitacao.memoria.every(item => item && typeof item === 'object' && typeof item.pergunta === 'string' && typeof item.resposta === 'string')
+    && (solicitacao.figuras === undefined || figurasConsultaIaValidas(solicitacao.figuras, solicitacao.blocos));
 }
 
 export function respostaConsultaIaValida(valor: unknown, blocos?: BlocoContextoIa[]): valor is RespostaConsultaIa {
   if (!valor || typeof valor !== 'object') return false;
   const resposta = valor as Record<string, unknown>;
   if (typeof resposta.operationId !== 'string' || !resposta.operationId
-    || !['respondida', 'insuficiente', 'conflitante'].includes(String(resposta.estado))
+    || !estadoConsultaIaValido(resposta.estado)
+    || !proximaPerguntaIaValida(resposta.proximaPergunta)
     || typeof resposta.resposta !== 'string' || typeof resposta.modelo !== 'string'
     || !Array.isArray(resposta.evidencias)) return false;
   const ids = new Set<string>();
@@ -162,16 +245,20 @@ export function deveMascararConteudoIa(configuracao: ConfiguracaoPrivacidadeIa):
 }
 
 export const MENSAGEM_LEGENDA_IA_BLOQUEADA = 'Legenda com IA desativada no Modo protegido. Ative o Conteúdo integral em Modelos de IA.';
+export const MENSAGEM_DESCRICAO_IA_BLOQUEADA = 'Descrição com IA desativada no Modo protegido. Ative o Conteúdo integral em Modelos de IA.';
 
-// Main e renderer precisam do mesmo padrão: divergir faz a interface liberar o que o main bloqueia.
+// Main e renderer precisam da mesma regra: divergir faz a interface liberar o que o main bloqueia.
 export function interpretarPrivacidadeIa(valor: string | null | undefined): ConfiguracaoPrivacidadeIa {
-  if (!valor) return CONFIGURACAO_PRIVACIDADE_IA_PADRAO;
+  if (valor == null) return CONFIGURACAO_PRIVACIDADE_IA_PADRAO;
+  let configuracao: unknown = null;
   try {
-    const configuracao: unknown = JSON.parse(valor);
-    return configuracaoPrivacidadeIaValida(configuracao) ? configuracao : CONFIGURACAO_PRIVACIDADE_IA_PADRAO;
+    configuracao = JSON.parse(valor);
   } catch {
-    return CONFIGURACAO_PRIVACIDADE_IA_PADRAO;
+    // Tratado abaixo como qualquer outro formato desconhecido.
   }
+  // Sem saber qual foi a escolha salva, o padrão não se aplica e nada é enviado.
+  if (!configuracaoPrivacidadeIaValida(configuracao)) throw new Error('PRIVACIDADE_INVALIDA');
+  return configuracao;
 }
 
 export type QualidadeImagemIa = 'original' | 'alta' | 'equilibrada' | 'economica' | 'muito_economica';
@@ -247,6 +334,8 @@ export interface SolicitacaoDescricaoImagemIa {
   laudoId: string;
   imagemId: string;
   modo?: 'descricao' | 'legenda';
+  /** Substitui o modelo configurado nesta chamada. */
+  modelo?: string;
 }
 
 export interface ContextoIa {
@@ -254,6 +343,8 @@ export interface ContextoIa {
   provedor?: 'groq' | 'gemini';
   modelo?: string;
   suportaVisao: boolean;
+  /** Provedores com chave salva, cujos modelos podem ser escolhidos no painel. */
+  provedoresConfigurados?: ProvedorIa[];
 }
 
 export interface SolicitacaoTesteConexaoIa {
@@ -287,6 +378,9 @@ export interface ErroIa {
     | 'FORMATO_IMAGEM_NAO_SUPORTADO'
     | 'IMAGEM_MUITO_GRANDE'
     | 'IMAGEM_PROTEGIDA'
+    | 'FIGURA_ILEGIVEL'
+    | 'FIGURAS_CONTEXTO_GRANDE'
+    | 'REQUISICAO_GRANDE'
     | 'CANCELADO'
     | 'TIMEOUT'
     | 'SEM_CONEXAO'
@@ -418,9 +512,17 @@ export interface RespostaDescricaoImagemIa {
   operationId: string;
   descricao: string;
   miniaturaDataUri: string;
+  limitePalavras: number;
+  excedeuLimite: boolean;
 }
 
 export type AcaoPainelIa = AcaoIa | 'descrever_imagem';
+
+/** Seção a que a mensagem se refere, com o rótulo do momento em que foi enviada. */
+export interface ContextoMensagemIa {
+  chave: string;
+  rotulo: string;
+}
 
 export interface MensagemPainelIa {
   id: string;
@@ -437,6 +539,33 @@ export interface MensagemPainelIa {
   permiteAplicacao?: boolean;
   proposalId?: string;
   miniaturaDataUri?: string;
+  /** Limite de palavras que a descrição não conseguiu respeitar. */
+  limiteExcedido?: number;
+  /** Destino em que o texto já foi inserido no laudo. */
+  inseridaEm?: DestinoDescricaoIa;
+  proximaPergunta?: string;
+  contexto?: ContextoMensagemIa;
+  contextoIndisponivel?: boolean;
+  /** Ids das evidências cujo trecho mudou depois da resposta. */
+  evidenciasDesatualizadas?: string[];
+  figurasConsulta?: FigurasRespostaIa;
+  /** A pergunta não foi enviada porque estas figuras não puderam ser lidas. */
+  figurasIlegiveis?: number[];
+  permiteReenvio?: boolean;
+}
+
+export interface SelecaoPainelIa {
+  palavras: number;
+  /** Explicação de por que o trecho não pode ser reescrito; `null` quando pode. */
+  impedimento: string | null;
+}
+
+/** Contexto que o perito pode escolher para a pergunta; `id` -1 é o laudo inteiro. */
+export interface OpcaoEscopoIa {
+  id: number;
+  titulo: string;
+  /** Profundidade na estrutura do laudo: 0 para seção, 1 para subseção. */
+  nivel?: number;
 }
 
 export interface EstadoPainelIa {
@@ -447,18 +576,29 @@ export interface EstadoPainelIa {
   erro: string | null;
   avisoLimite?: { mensagem: string; tentarNovamenteEm?: number } | null;
   editorDisponivel: boolean;
-  imagemSelecionada: boolean;
-  contextoImagem: boolean;
+  /** Figura indicada no editor; ausente quando não há indicação. */
+  rotuloFigura?: string | null;
+  /** Trecho selecionado no editor; ausente quando não há seleção. */
+  selecao?: SelecaoPainelIa | null;
   modoAplicacao: 'inserir' | 'substituir';
   progresso: ProgressoIa | null;
   progressoConsulta?: ProgressoConsultaIa | null;
   planoPendente: PlanoExecucaoIaResumo | null;
   retomada: RetomadaIa | null;
   mensagens: MensagemPainelIa[];
-  escopos: Array<{ id: number; titulo: string }>;
+  escopos: OpcaoEscopoIa[];
   escopoSelecionado?: number | null;
   modeloSelecionado?: string;
-  provedorIa?: 'groq' | 'gemini';
+  /** Provedores cujos modelos o painel oferece. */
+  provedoresIa?: ProvedorIa[];
+  /** Perguntas anteriores que acompanham a próxima pergunta no contexto escolhido. */
+  memoriaConsiderada?: number;
+  /** Pergunta digitada e não enviada; só é aplicada quando a janela abre. */
+  rascunho?: string;
+  /** A conversa não pôde ser carregada ou salva no computador. */
+  falhaConversa?: string | null;
+  /** Ausente quando o contexto não tem figuras. */
+  figurasPergunta?: FigurasPerguntaIa | null;
 }
 
 export type CamposEstadoPainelIa = Omit<EstadoPainelIa, 'revisao'>;
@@ -468,10 +608,17 @@ export interface SnapshotPainelIa {
   estado: EstadoPainelIa;
 }
 
+/** Somente o que mudou na conversa: mensagens novas ou alteradas e ids removidos. */
+export interface DiferencaMensagensPainelIa {
+  alteradas: MensagemPainelIa[];
+  removidas: string[];
+}
+
 export interface DeltaPainelIa {
   tipo: 'delta';
   revisao: number;
   alteracoes: Partial<CamposEstadoPainelIa>;
+  mensagens?: DiferencaMensagensPainelIa;
 }
 
 export type AtualizacaoPainelIa = SnapshotPainelIa | DeltaPainelIa;
@@ -483,8 +630,8 @@ const CAMPOS_ESTADO_PAINEL_IA: Array<keyof CamposEstadoPainelIa> = [
   'erro',
   'avisoLimite',
   'editorDisponivel',
-  'imagemSelecionada',
-  'contextoImagem',
+  'rotuloFigura',
+  'selecao',
   'modoAplicacao',
   'progresso',
   'progressoConsulta',
@@ -492,8 +639,13 @@ const CAMPOS_ESTADO_PAINEL_IA: Array<keyof CamposEstadoPainelIa> = [
   'retomada',
   'mensagens',
   'escopos',
+  'escopoSelecionado',
   'modeloSelecionado',
-  'provedorIa',
+  'provedoresIa',
+  'memoriaConsiderada',
+  'rascunho',
+  'falhaConversa',
+  'figurasPergunta',
 ];
 
 function mensagensPainelIaValidas(valor: unknown): valor is MensagemPainelIa[] {
@@ -506,19 +658,87 @@ function mensagensPainelIaValidas(valor: unknown): valor is MensagemPainelIa[] {
       && typeof item.content === 'string'
       && typeof item.timestamp === 'number'
       && (item.miniaturaDataUri === undefined || typeof item.miniaturaDataUri === 'string')
+      && (item.limiteExcedido === undefined || Number.isInteger(item.limiteExcedido))
+      && (item.inseridaEm === undefined || item.inseridaEm === 'cursor' || item.inseridaEm === 'abaixo')
+      && proximaPerguntaIaValida(item.proximaPergunta)
       && (item.evidencias === undefined || Array.isArray(item.evidencias))
-      && (item.estadoConsulta === undefined || ['respondida', 'insuficiente', 'conflitante'].includes(String(item.estadoConsulta)))
+      && (item.estadoConsulta === undefined || estadoConsultaIaValido(item.estadoConsulta))
       && (item.modeloConsulta === undefined || typeof item.modeloConsulta === 'string')
       && (item.perguntaConsulta === undefined || typeof item.perguntaConsulta === 'string')
-      && (item.recomendacao === undefined || typeof item.recomendacao === 'string');
+      && (item.recomendacao === undefined || typeof item.recomendacao === 'string')
+      && (item.contexto === undefined || contextoMensagemIaValido(item.contexto))
+      && (item.contextoIndisponivel === undefined || typeof item.contextoIndisponivel === 'boolean')
+      && (item.evidenciasDesatualizadas === undefined || textosValidos(item.evidenciasDesatualizadas))
+      && (item.figurasConsulta === undefined || figurasRespostaIaValidas(item.figurasConsulta))
+      && (item.figurasIlegiveis === undefined || numerosValidos(item.figurasIlegiveis))
+      && (item.permiteReenvio === undefined || typeof item.permiteReenvio === 'boolean');
   });
+}
+
+function numerosValidos(valor: unknown): valor is number[] {
+  return Array.isArray(valor) && valor.every(item => Number.isInteger(item));
+}
+
+function figurasRespostaIaValidas(valor: unknown): valor is FigurasRespostaIa {
+  if (!valor || typeof valor !== 'object') return false;
+  const figuras = valor as Record<string, unknown>;
+  return numerosValidos(figuras.enviadas) && numerosValidos(figuras.fora)
+    && (figuras.qualidade === undefined || qualidadeImagemIaValida(figuras.qualidade));
+}
+
+function figurasPerguntaIaValidas(valor: unknown): valor is FigurasPerguntaIa {
+  if (!valor || typeof valor !== 'object') return false;
+  const figuras = valor as Record<string, unknown>;
+  return Array.isArray(figuras.itens) && figuras.itens.every(item => Boolean(item) && typeof item === 'object'
+    && typeof item.chave === 'string' && Number.isInteger(item.numero)
+    && typeof item.legenda === 'string' && typeof item.imagemId === 'string')
+    && typeof figuras.incluir === 'boolean'
+    && textosValidos(figuras.incluidas)
+    && Number.isInteger(figuras.limite)
+    && typeof figuras.cabemTodas === 'boolean'
+    && (figuras.motivo === null || ['sem_visao', 'protegido', 'contexto_grande'].includes(String(figuras.motivo)))
+    && qualidadeImagemIaValida(figuras.qualidade)
+    && qualidadeImagemIaValida(figuras.qualidadeSalva)
+    && (figuras.modeloCompativel === null || (typeof figuras.modeloCompativel === 'object'
+      && typeof (figuras.modeloCompativel as { id?: unknown }).id === 'string'
+      && typeof (figuras.modeloCompativel as { rotulo?: unknown }).rotulo === 'string'));
+}
+
+function textosValidos(valor: unknown): valor is string[] {
+  return Array.isArray(valor) && valor.every(item => typeof item === 'string');
+}
+
+function contextoMensagemIaValido(valor: unknown): valor is ContextoMensagemIa {
+  if (!valor || typeof valor !== 'object') return false;
+  const contexto = valor as Record<string, unknown>;
+  return typeof contexto.chave === 'string' && typeof contexto.rotulo === 'string';
+}
+
+function diferencaMensagensValida(valor: unknown): valor is DiferencaMensagensPainelIa {
+  if (!valor || typeof valor !== 'object') return false;
+  const diferenca = valor as Record<string, unknown>;
+  return mensagensPainelIaValidas(diferenca.alteradas) && textosValidos(diferenca.removidas);
+}
+
+function aplicarDiferencaMensagens(atuais: MensagemPainelIa[], diferenca: DiferencaMensagensPainelIa): MensagemPainelIa[] {
+  const removidas = new Set(diferenca.removidas);
+  const alteradas = new Map(diferenca.alteradas.map(mensagem => [mensagem.id, mensagem]));
+  const mantidas = atuais
+    .filter(mensagem => !removidas.has(mensagem.id))
+    .map(mensagem => {
+      const nova = alteradas.get(mensagem.id);
+      alteradas.delete(mensagem.id);
+      return nova ?? mensagem;
+    });
+  return [...mantidas, ...alteradas.values()];
 }
 
 function escoposPainelIaValidos(valor: unknown): valor is EstadoPainelIa['escopos'] {
   return Array.isArray(valor) && valor.every(escopo => {
     if (!escopo || typeof escopo !== 'object') return false;
     const item = escopo as Record<string, unknown>;
-    return Number.isInteger(item.id) && typeof item.titulo === 'string';
+    return Number.isInteger(item.id) && typeof item.titulo === 'string'
+      && (item.nivel === undefined || (Number.isInteger(item.nivel) && (item.nivel as number) >= 0));
   });
 }
 
@@ -533,9 +753,14 @@ function campoEstadoPainelIaValido(campo: keyof CamposEstadoPainelIa, valor: unk
         || Number.isFinite((valor as { tentarNovamenteEm?: unknown }).tentarNovamenteEm))
     );
     case 'carregando':
-    case 'editorDisponivel':
-    case 'imagemSelecionada':
-    case 'contextoImagem': return typeof valor === 'boolean';
+    case 'editorDisponivel': return typeof valor === 'boolean';
+    case 'rotuloFigura': return valor === undefined || valor === null || typeof valor === 'string';
+    case 'selecao': return valor === undefined || valor === null || (
+      typeof valor === 'object'
+      && Number.isInteger((valor as { palavras?: unknown }).palavras)
+      && ((valor as { impedimento?: unknown }).impedimento === null
+        || typeof (valor as { impedimento?: unknown }).impedimento === 'string')
+    );
     case 'estadoOperacao': return valor === undefined || ['ocioso', 'preparando', 'analisando', 'consolidando', 'verificando', 'concluido', 'insuficiente', 'conflitante', 'cancelado', 'erro'].includes(String(valor));
     case 'erro': return valor === null || typeof valor === 'string';
     case 'modoAplicacao': return valor === 'inserir' || valor === 'substituir';
@@ -547,7 +772,11 @@ function campoEstadoPainelIaValido(campo: keyof CamposEstadoPainelIa, valor: unk
     case 'escopos': return escoposPainelIaValidos(valor);
     case 'escopoSelecionado': return valor === null || Number.isInteger(valor);
     case 'modeloSelecionado': return valor === undefined || (typeof valor === 'string' && Boolean(valor));
-    case 'provedorIa': return valor === undefined || valor === 'groq' || valor === 'gemini';
+    case 'provedoresIa': return valor === undefined || (Array.isArray(valor) && valor.every(item => PROVEDORES_IA.includes(item as ProvedorIa)));
+    case 'memoriaConsiderada': return valor === undefined || Number.isInteger(valor);
+    case 'rascunho': return valor === undefined || (typeof valor === 'string' && valor.length <= 10_000);
+    case 'falhaConversa': return valor === undefined || valor === null || typeof valor === 'string';
+    case 'figurasPergunta': return valor === undefined || valor === null || figurasPerguntaIaValidas(valor);
   }
 }
 
@@ -556,8 +785,9 @@ export function estadoPainelIaValido(valor: unknown): valor is EstadoPainelIa {
   const estado = valor as Record<string, unknown>;
   return Number.isInteger(estado.revisao)
     && (estado.revisao as number) > 0
-    && CAMPOS_ESTADO_PAINEL_IA.every(campo => campoEstadoPainelIaValido(campo, estado[campo]))
-    && (!('escopoSelecionado' in estado) || campoEstadoPainelIaValido('escopoSelecionado', estado.escopoSelecionado));
+    // O contexto pode estar ausente antes de ser escolhido; presente, precisa ser válido.
+    && CAMPOS_ESTADO_PAINEL_IA.every(campo => (campo === 'escopoSelecionado' && !(campo in estado))
+      || campoEstadoPainelIaValido(campo, estado[campo]));
 }
 
 export function atualizacaoPainelIaValida(valor: unknown): valor is AtualizacaoPainelIa {
@@ -572,7 +802,8 @@ export function atualizacaoPainelIaValida(valor: unknown): valor is AtualizacaoP
 
   const alteracoes = atualizacao.alteracoes as Record<string, unknown>;
   const campos = Object.keys(alteracoes);
-  return campos.length > 0
+  if (atualizacao.mensagens !== undefined && !diferencaMensagensValida(atualizacao.mensagens)) return false;
+  return (campos.length > 0 || atualizacao.mensagens !== undefined)
     && campos.every(campo => CAMPOS_ESTADO_PAINEL_IA.includes(campo as keyof CamposEstadoPainelIa)
       && campoEstadoPainelIaValido(campo as keyof CamposEstadoPainelIa, alteracoes[campo]));
 }
@@ -596,18 +827,24 @@ export function aplicarAtualizacaoPainelIa(
   if (atualizacao.revisao !== estadoAtual.revisao + 1) {
     return { estado: estadoAtual, requerRessincronizacao: true };
   }
+  const estado = { ...estadoAtual, ...atualizacao.alteracoes, revisao: atualizacao.revisao };
   return {
-    estado: { ...estadoAtual, ...atualizacao.alteracoes, revisao: atualizacao.revisao },
+    estado: atualizacao.mensagens
+      ? { ...estado, mensagens: aplicarDiferencaMensagens(estado.mensagens, atualizacao.mensagens) }
+      : estado,
     requerRessincronizacao: false,
   };
 }
 
 export type ComandoPainelIa =
-  | { tipo: 'executar_acao'; acao: AcaoIa }
-  | { tipo: 'enviar_pedido_livre'; mensagem: string; modo: ModoInteracaoIa; tamanho: 'automatico' | 'curta' | 'media' | 'longa' }
+  | { tipo: 'executar_acao'; acao: AcaoIa; complemento?: string }
+  | { tipo: 'enviar_pedido_livre'; mensagem: string }
   | { tipo: 'perguntar_documento_completo'; pergunta: string }
-  | { tipo: 'reenviar_mensagem'; mensagemId: string }
+  | { tipo: 'reenviar_mensagem'; mensagemId: string; semIlegiveis?: boolean }
+  | { tipo: 'definir_figuras'; incluir: boolean; chaves?: string[] }
+  | { tipo: 'definir_qualidade_figuras'; manterOriginal: boolean }
   | { tipo: 'limpar_conversa' }
+  | { tipo: 'repetir_conversa' }
   | { tipo: 'aplicar_resposta'; mensagemId: string }
   | { tipo: 'navegar_evidencia'; evidencia: BlocoContextoIa }
   | { tipo: 'cancelar_operacao' }
@@ -615,30 +852,48 @@ export type ComandoPainelIa =
   | { tipo: 'confirmar_execucao' }
   | { tipo: 'cancelar_confirmacao' }
   | { tipo: 'descrever_imagem' }
+  | { tipo: 'inserir_descricao'; mensagemId: string; destino: DestinoDescricaoIa; texto: string }
+  | { tipo: 'liberar_insercao'; mensagemId: string }
+  | { tipo: 'remover_figura' }
   | { tipo: 'solicitar_ressincronizacao' }
   | { tipo: 'selecionar_escopo'; indice: number }
-  | { tipo: 'selecionar_modelo'; modelo: string };
+  | { tipo: 'selecionar_modelo'; modelo: string }
+  | { tipo: 'atualizar_rascunho'; texto: string };
 
 export function comandoPainelIaValido(valor: unknown): valor is ComandoPainelIa {
   if (!valor || typeof valor !== 'object') return false;
   const comando = valor as Record<string, unknown>;
-  if (comando.tipo === 'executar_acao') return typeof comando.acao === 'string' && ACOES_IA.includes(comando.acao as AcaoIa);
-  if (comando.tipo === 'enviar_pedido_livre') {
-    return typeof comando.mensagem === 'string'
-      && comando.mensagem.trim().length > 0
-      && (comando.modo === 'perguntar' || comando.modo === 'escrever' || comando.modo === 'reescrever')
-      && ['automatico', 'curta', 'media', 'longa'].includes(String(comando.tamanho));
+  if (comando.tipo === 'executar_acao') {
+    return typeof comando.acao === 'string' && ACOES_IA.includes(comando.acao as AcaoIa)
+      && (comando.complemento === undefined || (typeof comando.complemento === 'string' && comando.complemento.length <= 2_000));
   }
+  if (comando.tipo === 'enviar_pedido_livre') return typeof comando.mensagem === 'string' && comando.mensagem.trim().length > 0;
   if (comando.tipo === 'perguntar_documento_completo') return typeof comando.pergunta === 'string' && Boolean(comando.pergunta.trim());
-  if (comando.tipo === 'aplicar_resposta' || comando.tipo === 'reenviar_mensagem') return typeof comando.mensagemId === 'string' && Boolean(comando.mensagemId);
+  if (comando.tipo === 'reenviar_mensagem') {
+    return typeof comando.mensagemId === 'string' && Boolean(comando.mensagemId)
+      && (comando.semIlegiveis === undefined || typeof comando.semIlegiveis === 'boolean');
+  }
+  if (comando.tipo === 'aplicar_resposta' || comando.tipo === 'liberar_insercao') return typeof comando.mensagemId === 'string' && Boolean(comando.mensagemId);
+  if (comando.tipo === 'definir_figuras') {
+    return typeof comando.incluir === 'boolean' && (comando.chaves === undefined || textosValidos(comando.chaves));
+  }
+  if (comando.tipo === 'definir_qualidade_figuras') return typeof comando.manterOriginal === 'boolean';
+  if (comando.tipo === 'inserir_descricao') {
+    return typeof comando.mensagemId === 'string' && Boolean(comando.mensagemId)
+      && (comando.destino === 'cursor' || comando.destino === 'abaixo')
+      && typeof comando.texto === 'string' && Boolean(comando.texto.trim()) && comando.texto.length <= 20_000;
+  }
   if (comando.tipo === 'navegar_evidencia') return blocoContextoIaValido(comando.evidencia);
   if (comando.tipo === 'cancelar_operacao'
     || comando.tipo === 'retomar_operacao'
     || comando.tipo === 'limpar_conversa'
+    || comando.tipo === 'repetir_conversa'
     || comando.tipo === 'confirmar_execucao'
     || comando.tipo === 'cancelar_confirmacao'
     || comando.tipo === 'descrever_imagem'
+    || comando.tipo === 'remover_figura'
     || comando.tipo === 'solicitar_ressincronizacao') return true;
   if (comando.tipo === 'selecionar_escopo') return Number.isInteger(comando.indice);
+  if (comando.tipo === 'atualizar_rascunho') return typeof comando.texto === 'string' && comando.texto.length <= 10_000;
   return comando.tipo === 'selecionar_modelo' && typeof comando.modelo === 'string' && Boolean(comando.modelo.trim()) && comando.modelo.length <= 200;
 }

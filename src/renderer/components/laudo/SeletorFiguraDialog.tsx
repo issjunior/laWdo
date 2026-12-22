@@ -11,6 +11,8 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import type { ImagemLaudo } from '@/components/laudo/IlustracoesPanel';
 import { EditorFiguraDialog, type AjustesFigura } from '@/components/laudo/EditorFiguraDialog';
 import { MENSAGEM_LEGENDA_IA_BLOQUEADA } from '@shared/types/ia.types';
+import { AvisoGeracaoLegenda } from './AvisoGeracaoLegenda';
+import { useGeracaoLegendaIa, type AcoesLegendaIa } from './useGeracaoLegendaIa';
 
 interface SeletorFiguraDialogProps {
   modo?: 'substituir' | 'inserir';
@@ -24,7 +26,7 @@ interface SeletorFiguraDialogProps {
   onConfirmar: (legenda: string, imagemEditada?: { dataUri: string; ajustes: AjustesFigura }) => void;
   onBuscarGdl: () => void;
   onCarregarArquivo?: (arquivo: File) => Promise<void>;
-  onGerarLegenda?: (imagemId: string) => Promise<string | null>;
+  legendaIa?: AcoesLegendaIa;
   legendaIaBloqueada?: boolean;
   onExcluirFigura?: () => Promise<boolean> | boolean;
 }
@@ -61,26 +63,43 @@ export function SeletorFiguraDialog({
   onConfirmar,
   onBuscarGdl,
   onCarregarArquivo,
-  onGerarLegenda,
+  legendaIa,
   legendaIaBloqueada = false,
   onExcluirFigura,
 }: SeletorFiguraDialogProps) {
   const imagemSelecionada = imagens.find(imagem => imagem.id === imagemSelecionadaId) || null;
   const [legenda, setLegenda] = useState('');
-  const [gerandoLegenda, setGerandoLegenda] = useState(false);
   const [erroLegenda, setErroLegenda] = useState<string | null>(null);
   const [editorImagemAberto, setEditorImagemAberto] = useState(false);
   const [imagemOriginal, setImagemOriginal] = useState('');
   const [imagemEditada, setImagemEditada] = useState<{ dataUri: string; ajustes: AjustesFigura } | undefined>();
   const [excluindoFigura, setExcluindoFigura] = useState(false);
   const entradaArquivoRef = useRef<HTMLInputElement>(null);
+  const selecionadaRef = useRef(imagemSelecionadaId);
+  selecionadaRef.current = imagemSelecionadaId;
+  const imagemPedidaRef = useRef<string | null>(null);
+  const geracao = useGeracaoLegendaIa({
+    gerar: async modelo => {
+      if (!legendaIa || !imagemSelecionada) return { tipo: 'erro', mensagem: 'A descrição por IA não está disponível neste laudo. Informe a legenda manualmente.' };
+      imagemPedidaRef.current = imagemSelecionada.id;
+      return legendaIa.gerar(imagemSelecionada.id, modelo);
+    },
+    // Só preenche o rascunho; nada vai ao laudo antes da confirmação.
+    aoGerar: texto => {
+      if (selecionadaRef.current === imagemPedidaRef.current) setLegenda(texto);
+      return null;
+    },
+  });
+  const gerandoLegenda = geracao.gerando;
+  const descartarAvisoRef = useRef(geracao.descartar);
+  descartarAvisoRef.current = geracao.descartar;
 
   useEffect(() => {
     if (!aberto) return;
     setLegenda(figuraAlvo?.legenda || '');
     setErroLegenda(null);
   }, [aberto, figuraAlvo?.id, figuraAlvo?.legenda]);
-  useEffect(() => { setErroLegenda(null); setImagemEditada(undefined); }, [imagemSelecionadaId]);
+  useEffect(() => { setErroLegenda(null); setImagemEditada(undefined); descartarAvisoRef.current(); }, [imagemSelecionadaId, aberto]);
   useEffect(() => {
     if (modo === 'inserir' && imagemSelecionada) setLegenda(imagemSelecionada.legenda);
   }, [modo, imagemSelecionada]);
@@ -91,28 +110,6 @@ export function SeletorFiguraDialog({
     if (!resposta.success || !resposta.data?.dataUri) { setErroLegenda(resposta.error || 'A imagem não está disponível.'); return; }
     setImagemOriginal(resposta.data.dataUri);
     setEditorImagemAberto(true);
-  };
-
-  const gerarLegenda = async () => {
-    if (!imagemSelecionada) return;
-    if (!onGerarLegenda) {
-      setErroLegenda('A descrição por IA não está disponível neste laudo. Informe a legenda manualmente.');
-      return;
-    }
-    setGerandoLegenda(true);
-    setErroLegenda(null);
-    try {
-      const descricao = await onGerarLegenda(imagemSelecionada.id);
-      if (!descricao) {
-        setErroLegenda('A IA não retornou uma descrição. Revise a imagem ou informe a legenda manualmente.');
-        return;
-      }
-      setLegenda(descricao);
-    } catch (error: unknown) {
-      setErroLegenda(error instanceof Error ? error.message : 'Não foi possível gerar a descrição da imagem.');
-    } finally {
-      setGerandoLegenda(false);
-    }
   };
 
   const excluirFigura = async () => {
@@ -178,9 +175,22 @@ export function SeletorFiguraDialog({
                 </div>
 
                 <div className="space-y-2 border-t pt-4">
-                  <div className="flex items-center justify-between gap-3"><Label htmlFor="legenda-substituicao">Legenda da nova figura</Label><span className="inline-flex" title={legendaIaBloqueada ? MENSAGEM_LEGENDA_IA_BLOQUEADA : undefined}><Button type="button" variant="outline" size="sm" onClick={() => void gerarLegenda()} disabled={legendaIaBloqueada || !imagemSelecionada || gerandoLegenda}>{gerandoLegenda ? <LoaderCircle className="mr-2 h-3.5 w-3.5 animate-spin" /> : <Sparkles className="mr-2 h-3.5 w-3.5" />}{gerandoLegenda ? 'Gerando' : 'Descrição com IA'}</Button></span></div>
+                  <div className="flex items-center justify-between gap-3"><Label htmlFor="legenda-substituicao">Legenda da nova figura</Label><span className="inline-flex" title={legendaIaBloqueada ? MENSAGEM_LEGENDA_IA_BLOQUEADA : undefined}><Button type="button" variant="outline" size="sm" onClick={() => geracao.iniciar()} disabled={legendaIaBloqueada || !imagemSelecionada || gerandoLegenda}>{gerandoLegenda ? <LoaderCircle className="mr-2 h-3.5 w-3.5 animate-spin" /> : <Sparkles className="mr-2 h-3.5 w-3.5" />}{gerandoLegenda ? 'Gerando' : 'Descrição com IA'}</Button></span></div>
                   <Input id="legenda-substituicao" value={legenda} onChange={(event) => setLegenda(event.target.value)} disabled={!imagemSelecionada || gerandoLegenda} placeholder="Descreva a figura..." />
                   <p className="text-xs text-muted-foreground">A legenda original é o ponto de partida. Você pode editar ou gerar uma descrição com IA para a imagem selecionada.</p>
+                  {geracao.aviso && (
+                    <AvisoGeracaoLegenda
+                      aviso={geracao.aviso}
+                      rotuloAplicar="Usar na legenda"
+                      onAplicar={texto => { setLegenda(texto); geracao.descartar(); }}
+                      onCopiar={geracao.copiar}
+                      onAguardar={geracao.aguardar}
+                      onCancelarOperacao={() => void legendaIa?.cancelar()}
+                      onUsarModelo={geracao.iniciar}
+                      onTentarNovamente={() => geracao.iniciar()}
+                      onDescartar={geracao.descartar}
+                    />
+                  )}
                   {erroLegenda && <Alert variant="destructive" className="py-3"><AlertTitle>Descrição indisponível</AlertTitle><AlertDescription>{erroLegenda}</AlertDescription></Alert>}
                 </div>
               </CardContent>
