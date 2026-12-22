@@ -63,7 +63,7 @@ export function SecaoConexaoIa({ form, conexao, estado, motivoErro, tentarNovame
         <Alert>
           <ShieldCheck className="h-4 w-4" />
           <AlertDescription>
-            Use a conta institucional. Na cota gratuita, o Google pode usar o conteúdo enviado; confirme o faturamento ativo antes de enviar dados reais.
+            Use a conta institucional. Na cota gratuita, o Google pode usar o conteúdo enviado.
           </AlertDescription>
         </Alert>
         <EstadoLeituraConfiguracaoIa estado={estado} motivoErro={motivoErro} nome="as configurações do provedor" tentarNovamente={tentarNovamente} />
