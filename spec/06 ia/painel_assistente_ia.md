@@ -6,13 +6,26 @@ O assistente é um painel do editor de laudos, integrado no dock direito ou em j
 
 `adaptador-editor-laudo.ts` é o ponto que lê e altera o TinyMCE para o assistente; `useConversaPersistida.ts` recupera e grava a conversa.
 
+## Página Modelos de IA
+
+`ModelosIAPage.tsx` orquestra uma faixa **Em uso** e quatro abas; as seções ficam em `src/renderer/components/ai/configuracao/`, e a leitura, em `useConfiguracoesIa.ts`. A faixa mostra somente o que está gravado (modelo do provedor padrão, situação da chave e modo de privacidade), nunca o rascunho.
+
+- **Conexão**: provedor, modelo e chave em três etapas, guia para obter a chave, **Testar Conexão** e **Salvar Configurações**. Campo de chave em branco mantém a chave guardada; **Remover chave** é ação própria com confirmação. Em falha parcial do salvamento, a página relê o que ficou gravado e preserva o rascunho.
+- **Privacidade**: **Modo protegido** ou **Conteúdo integral**, com os avisos do ditado sem mascaramento e da autorização e cota antes de dados reais sempre visíveis.
+- **Respostas**: perfil (tom, detalhamento, temperatura e instruções personalizadas) e restauração do padrão. O controle de temperatura segue o modelo gravado.
+- **Tarefas**: instrução de reescrita e instruções de figuras, cada uma com o próprio salvamento.
+
+Cada aba indica no rótulo falha de leitura e alteração não salva; os rascunhos permanecem ao trocar de aba e se perdem ao sair da página, sem bloqueio de navegação. Falha de leitura bloqueia o salvamento do grupo e oferece **Tentar novamente**. Privacidade, instrução de reescrita e instruções de figuras com valor ilegível podem ser regravadas; a privacidade parte do Modo protegido. O erro de gravação aparece junto do respectivo botão.
+
+O teste de conexão pertence à página (`useConexaoProvedorIa.ts`): continua ao trocar de aba, é cancelado ao sair e tem o resultado descartado quando provedor, modelo ou chave mudam.
+
 ## Perguntas, perfil e modelos
 
 O campo de texto do Assistente só faz perguntas sobre o laudo, e o balão do usuário mostra o texto digitado. Ações sobre o texto partem da seleção (ver **Reescrever seleção**).
 
 A página Modelos de IA persiste o perfil versionado `perfil_resposta_ia` com tom, detalhamento, instruções personalizadas e temperatura de 0 a 1, em passos de 0,1. O serviço inclui pedido do usuário, perfil e temperatura no corpo de cada chamada, mantendo a instrução fixa de segurança acima de conteúdo de documento. Perfil inválido ou ausente usa padrão conservador.
 
-O catálogo local classifica cada modelo em `rápido`, `equilibrado` ou `maior precisão`. O seletor oferece os modelos do provedor padrão e dos demais com chave salva (`provedoresConfigurados`, de `ia:obter-contexto`), agrupados por empresa, com o Gemini marcado como recomendado. Cada modelo mostra suas capacidades (perfil, imagem e áudio), riscando as ausentes, e a situação (padrão ou em prévia). O modelo escolhido define o provedor e a chave de cada execução, vale para o laudo aberto e não altera o padrão salvo. A sessão e a janela destacada (`provedoresIa`) derivam as opções desse catálogo; não há consulta nem estado de disponibilidade remota por modelo. O main ainda recusa um ID fora do catálogo ou de provedor sem chave. Nessas falhas, a pergunta e o escopo são preservados para cancelar, abrir configurações ou reenviar com outra alternativa local.
+O catálogo local classifica cada modelo em `rápido`, `equilibrado` ou `maior precisão`. O seletor oferece os modelos do provedor padrão e dos demais com chave salva (`provedoresConfigurados`, de `ia:obter-contexto`), agrupados por empresa, com o Gemini marcado como recomendado. Cada modelo mostra suas capacidades (perfil, imagem e áudio), riscando as ausentes (`CapacidadesModeloIa.tsx`, comum ao seletor e à página Modelos de IA), e a situação (padrão ou em prévia). O modelo escolhido define o provedor e a chave de cada execução, vale para o laudo aberto e não altera o padrão salvo. A sessão e a janela destacada (`provedoresIa`) derivam as opções desse catálogo; não há consulta nem estado de disponibilidade remota por modelo. O main ainda recusa um ID fora do catálogo ou de provedor sem chave. Nessas falhas, a pergunta e o escopo são preservados para cancelar, abrir configurações ou reenviar com outra alternativa local.
 
 ## Reescrever seleção
 
@@ -110,4 +123,4 @@ Testes cobrem contratos, lotes, consultas e evidências, falhas, comandos remoto
 
 A qualidade de imagem é configurada na página **Imagens** (/imagens), separada da página Modelos de IA. qualidade_imagem_ia mantém JSON versão 1 com qualidade original, alta (até 1536 px), equilibrada (até 768 px), economica (até 512 px/JPEG 70, padrão) ou muito_economica (até 384 px/JPEG 60). Novas instalações sem preferência salva iniciam em Econômica; configuração ausente ou inválida usa esse padrão no serviço de IA. Preferências válidas já salvas continuam prevalecendo, sem migration ou sobrescrita automática. A escolha controla a cópia enviada para descrição e as figuras das perguntas (ver **Figuras nas perguntas**); perfil_previa_editor controla prévias no editor e perfil_figura_laudo controla impressão e tratamento persistido na conclusão. São preferências independentes. Original envia os bytes locais disponíveis naquele momento, que já podem ter sido tratados se o laudo foi concluído. O hook de configurações da página Modelos ainda lê o grupo imagem, mas essa página não apresenta nem salva o controle; o destino visual e a escrita são ImagensPage.tsx.
 
-Alterações devem manter alinhados ImagensPage, contrato de configuração, serviço de execução IA e lista de chaves portáteis de backup. O fluxo de arquivo/estágio está em spec/03 laudo/fluxo_ilustracao.md; modelos-ia-configuracao.component.test.tsx verifica a separação do controle da tela de modelos.
+Alterações devem manter alinhados ImagensPage, contrato de configuração, serviço de execução IA e lista de chaves portáteis de backup. O fluxo de arquivo/estágio está em spec/03 laudo/fluxo_ilustracao.md; modelos-ia-configuracao.component.test.tsx verifica a separação do controle da tela de modelos, as falhas de leitura e a recuperação em Imagens; modelos-ia-conexao.component.test.tsx cobre a faixa Em uso, os marcadores das abas, o salvamento e o teste de conexão.

@@ -28,24 +28,29 @@ interface Props {
   onChange: React.Dispatch<React.SetStateAction<InstrucoesFigurasIa>>;
   podeSalvar: boolean;
   estadoLeitura: React.ReactNode;
+  onSalvo?: (instrucoes: InstrucoesFigurasIa) => void;
 }
 
-export function InstrucoesFigurasIaCard({ instrucoes, onChange, podeSalvar, estadoLeitura }: Props) {
+export function InstrucoesFigurasIaCard({ instrucoes, onChange, podeSalvar, estadoLeitura, onSalvo }: Props) {
   const [salvando, setSalvando] = useState(false);
+  const [erro, setErro] = useState<string | null>(null);
   const validas = instrucoesFigurasIaValidas(instrucoes);
   const alterar = (finalidade: FinalidadeFiguraIa, campos: Partial<InstrucaoFiguraIa>) => {
+    setErro(null);
     onChange(atuais => ({ ...atuais, [finalidade]: { ...atuais[finalidade], ...campos } }));
   };
 
   const salvar = async () => {
     if (!validas || !podeSalvar) return;
     setSalvando(true);
+    setErro(null);
     try {
       const resposta = await window.ipcAPI.configuracao.salvar(CHAVE_INSTRUCOES_FIGURAS_IA, JSON.stringify(instrucoes), 'json', 'Instruções de legenda e descrição de figuras');
       if (!resposta.success) throw new Error(resposta.error || 'Não foi possível salvar as instruções.');
+      onSalvo?.(instrucoes);
       toast.success('Instruções de figuras salvas.');
     } catch (error: unknown) {
-      toast.error(error instanceof Error ? error.message : 'Erro inesperado');
+      setErro(error instanceof Error ? error.message : 'Erro inesperado');
     } finally {
       setSalvando(false);
     }
@@ -89,7 +94,8 @@ export function InstrucoesFigurasIaCard({ instrucoes, onChange, podeSalvar, esta
             );
           })}
         </div>
-        <div className="flex justify-end">
+        <div className="flex flex-wrap items-center justify-end gap-3">
+          {erro && <p role="alert" className="text-sm text-destructive">{erro}</p>}
           <Button type="button" onClick={() => void salvar()} disabled={salvando || !podeSalvar || !validas}>
             {salvando ? 'Salvando...' : 'Salvar instruções de figuras'}
           </Button>

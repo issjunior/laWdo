@@ -394,7 +394,8 @@
         "src/__tests__/renderer/imagens-impressao-laudo.test.ts",
         "src/renderer/features/figuras/**",
         "src/shared/figura/**",
-        "src/shared/types/ia-figuras.types.ts"
+        "src/shared/types/ia-figuras.types.ts",
+        "src/renderer/components/imagens/**"
       ]
     },
     {
@@ -710,7 +711,8 @@
         "src/shared/ia-protecao.ts",
         "src/renderer/hooks/useConfiguracoesIa.ts",
         "src/renderer/hooks/useModelosIaSessao.ts",
-        "src/renderer/lib/identidade-secao.ts"
+        "src/renderer/lib/identidade-secao.ts",
+        "src/renderer/components/imagens/**"
       ]
     },
     {
@@ -1137,7 +1139,11 @@
         "src/renderer/pages/ImagensPage.tsx",
         "src/renderer/components/ui/popover.tsx",
         "src/renderer/components/ui/marca-dagua.tsx",
-        "src/renderer/components/ui/message-scroller.tsx"
+        "src/renderer/components/ui/message-scroller.tsx",
+        "src/renderer/components/ui/radio-group.tsx",
+        "src/renderer/components/ui/opcao-cartao.tsx",
+        "src/renderer/components/ui/ajuda-tooltip.tsx",
+        "src/renderer/components/imagens/**"
       ]
     },
     {

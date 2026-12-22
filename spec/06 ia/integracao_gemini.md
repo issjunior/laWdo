@@ -2,7 +2,7 @@
 
 ## Papel e configuração
 
-Gemini usa `https://generativelanguage.googleapis.com/v1beta/openai/chat/completions` em modo OpenAI-compatível. `ModelosIAPage.tsx` persiste provedor, chave e modelo padrão localmente; a chave é tratada no processo principal. O catálogo compartilhado declara visão, MIME, limites de imagem e orçamento. Modelo inexistente no catálogo é rejeitado como `MODELO_INDISPONIVEL`; não há fallback silencioso para Groq.
+Gemini usa `https://generativelanguage.googleapis.com/v1beta/openai/chat/completions` em modo OpenAI-compatível. A aba **Conexão** de Modelos de IA (`useConexaoProvedorIa.ts`) persiste provedor, chave e modelo padrão localmente; a chave é tratada no processo principal. O catálogo compartilhado declara visão, MIME, limites de imagem e orçamento. Modelo inexistente no catálogo é rejeitado como `MODELO_INDISPONIVEL`; não há fallback silencioso para Groq.
 
 O perfil versionado `perfil_resposta_ia` contém tom, detalhamento, instruções e temperatura entre 0 e 1, em passos de 0,1. Perfil ausente, legado ou inválido recebe o padrão com temperatura 0,2. O uso de Gemini Enterprise no navegador não prova equivalência de credenciais, cotas ou endpoint com a Gemini Developer API usada pelo laWdo.
 
@@ -12,7 +12,7 @@ O teste valida a configuração que está aberta no formulário, sem exigir salv
 
 `IaExecucaoService.testarConexao()` chama o mesmo endpoint de chat usado na operação real, com mensagem mínima, `temperature: 0` e `max_tokens: 1`. Logo, sucesso confirma simultaneamente chave, modelo e rota compatíveis. HTTP 401/403 vira `NAO_AUTORIZADO`, 400/404 vira `MODELO_INDISPONIVEL`, 429 vira limite de requisições e respostas sem `choices` viram `RESPOSTA_INVALIDA`. O timeout é de 120 segundos; cancelar usa o mesmo `operationId` e resulta em `CANCELADO`, sem deixar a tela bloqueada.
 
-Enquanto o teste está ativo, a tela mostra cronômetro e botão **Cancelar teste**; fechar o diálogo também solicita cancelamento. O resultado fica inline como sucesso, falha ou cancelamento, e salvar permanece desabilitado durante a execução.
+Enquanto o teste está ativo, a tela mostra cronômetro e botão **Cancelar teste**; trocar de aba não interrompe o teste; sair da página ou mudar provedor, modelo ou chave o cancela. O resultado fica inline como sucesso, falha ou cancelamento, e salvar permanece desabilitado durante a execução.
 
 ## Execução multimodal e privacidade
 

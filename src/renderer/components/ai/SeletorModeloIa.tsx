@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { Check, ChevronDown } from 'lucide-react';
+import { CapacidadesModeloIa } from '@/components/ai/CapacidadesModeloIa';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Command, CommandGroup, CommandItem, CommandList } from '@/components/ui/command';
@@ -75,22 +76,7 @@ export function SeletorModeloIa({ opcoes, selecionado, desabilitado, onSeleciona
                             <span className="text-[11px] text-muted-foreground"> · {modelo.situacao.join(' · ')}</span>
                           )}
                         </div>
-                        <div className="flex flex-wrap items-center gap-1">
-                          {modelo.capacidades.map(({ rotulo, disponivel }) => (
-                            <Badge
-                              key={rotulo}
-                              variant="outline"
-                              className={cn('shrink-0 px-1.5 py-0 text-[10px] font-normal', !disponivel && 'text-muted-foreground')}
-                            >
-                              {disponivel ? rotulo : (
-                                <>
-                                  <s aria-hidden="true">{rotulo}</s>
-                                  <span className="sr-only">{rotulo}: não</span>
-                                </>
-                              )}
-                            </Badge>
-                          ))}
-                        </div>
+                        <CapacidadesModeloIa capacidades={modelo.capacidades} />
                       </div>
                       <Check className={cn(modelo.id !== selecionado && 'invisible')} aria-label={modelo.id === selecionado ? 'Selecionado' : undefined} />
                     </CommandItem>

@@ -18,21 +18,25 @@ interface Props {
   onChange: React.Dispatch<React.SetStateAction<InstrucaoReescritaIa>>;
   podeSalvar: boolean;
   estadoLeitura: React.ReactNode;
+  onSalvo?: (instrucao: InstrucaoReescritaIa) => void;
 }
 
-export function InstrucaoReescritaIaCard({ instrucao, onChange, podeSalvar, estadoLeitura }: Props) {
+export function InstrucaoReescritaIaCard({ instrucao, onChange, podeSalvar, estadoLeitura, onSalvo }: Props) {
   const [salvando, setSalvando] = useState(false);
+  const [erro, setErro] = useState<string | null>(null);
   const valida = instrucaoReescritaIaValida(instrucao);
 
   const salvar = async () => {
     if (!valida || !podeSalvar) return;
     setSalvando(true);
+    setErro(null);
     try {
       const resposta = await window.ipcAPI.configuracao.salvar(CHAVE_INSTRUCAO_REESCRITA_IA, JSON.stringify(instrucao), 'json', 'Instrução de redação da reescrita');
       if (!resposta.success) throw new Error(resposta.error || 'Não foi possível salvar a instrução.');
+      onSalvo?.(instrucao);
       toast.success('Instrução de reescrita salva.');
     } catch (error: unknown) {
-      toast.error(error instanceof Error ? error.message : 'Erro inesperado');
+      setErro(error instanceof Error ? error.message : 'Erro inesperado');
     } finally {
       setSalvando(false);
     }
@@ -50,10 +54,11 @@ export function InstrucaoReescritaIaCard({ instrucao, onChange, podeSalvar, esta
       <CardContent className="space-y-3">
         {estadoLeitura}
         <Label htmlFor="instrucao-reescrita">Instrução de redação</Label>
-        <Textarea id="instrucao-reescrita" rows={4} value={instrucao.instrucao} maxLength={TAMANHO_MAXIMO_INSTRUCAO_IA} onChange={evento => onChange({ versao: 1, instrucao: evento.target.value })} />
+        <Textarea id="instrucao-reescrita" rows={4} value={instrucao.instrucao} maxLength={TAMANHO_MAXIMO_INSTRUCAO_IA} onChange={evento => { setErro(null); onChange({ versao: 1, instrucao: evento.target.value }); }} />
         {!valida && <p role="alert" className="text-xs text-destructive">Preencha a instrução.</p>}
-        <div className="flex justify-between gap-2">
-          <Button type="button" variant="ghost" size="sm" onClick={() => onChange(INSTRUCAO_REESCRITA_IA_PADRAO)}>
+        {erro && <p role="alert" className="text-right text-sm text-destructive">{erro}</p>}
+        <div className="flex flex-wrap justify-between gap-2">
+          <Button type="button" variant="ghost" size="sm" onClick={() => { setErro(null); onChange(INSTRUCAO_REESCRITA_IA_PADRAO); }}>
             Restaurar padrão da reescrita
           </Button>
           <Button type="button" onClick={() => void salvar()} disabled={salvando || !podeSalvar || !valida}>

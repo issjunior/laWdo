@@ -2,7 +2,7 @@
 
 ## Papel e configuração
 
-Groq é um provedor OpenAI-compatível e o fallback quando `provedor_ia` está ausente ou diferente de `gemini`. `ModelosIAPage.tsx` persiste provedor, chave e modelo; a chave é recuperada somente no main. O catálogo compartilhado `src/shared/catalogos/modelos-ia.catalogo.ts` define modelos, visão, MIME, limite de imagem e orçamento de contexto. Modelo salvo incompatível recai no padrão do próprio Groq, sem fallback para Gemini.
+Groq é um provedor OpenAI-compatível e o fallback quando `provedor_ia` está ausente ou diferente de `gemini`. A aba **Conexão** de Modelos de IA (`useConexaoProvedorIa.ts`) persiste provedor, chave e modelo; a chave é recuperada somente no main. O catálogo compartilhado `src/shared/catalogos/modelos-ia.catalogo.ts` define modelos, visão, MIME, limite de imagem e orçamento de contexto. Modelo salvo incompatível recai no padrão do próprio Groq, sem fallback para Gemini.
 
 A página também persiste `perfil_resposta_ia`: tom, detalhamento, instruções personalizadas e temperatura de 0 a 1, em passos de 0,1. Perfil ausente, legado ou inválido recebe o padrão, cuja temperatura é 0,2.
 

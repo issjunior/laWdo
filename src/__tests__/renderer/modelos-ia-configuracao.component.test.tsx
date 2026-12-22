@@ -15,6 +15,9 @@ beforeEach(() => {
   Object.assign(window.ipcAPI, { configuracao: { obter, salvar }, ia: { obterEstadoCredenciais } });
 });
 
+// As abas do Radix ativam no mouseDown, e não no click.
+const abrirAba = (nome: string) => fireEvent.mouseDown(screen.getByRole('tab', { name: new RegExp(`^${nome}`) }), { button: 0 });
+
 describe('configurações de IA', () => {
   it('seleciona os padrões econômicos sem gravar configurações ausentes', async () => {
     render(<ImagensPage />);
@@ -98,9 +101,9 @@ describe('configurações de IA', () => {
 
   it('impede salvar chaves quando uma leitura falha e libera após nova tentativa', async () => {
     render(<ModelosIAPage />);
-    fireEvent.click(screen.getByRole('button', { name: /Configurar provedor/i }));
 
     await waitFor(() => expect(screen.getByText(/Não foi possível carregar as configurações do provedor/i)).toBeInTheDocument());
+    expect(screen.getByRole('tab', { name: /^Conexão/ })).toHaveAccessibleName(/falha de leitura/);
     expect(screen.getByRole('button', { name: 'Salvar Configurações' })).toBeDisabled();
     expect(salvar).not.toHaveBeenCalled();
 
@@ -108,16 +111,18 @@ describe('configurações de IA', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Tentar novamente' }));
 
     await waitFor(() => expect(screen.getByRole('button', { name: 'Salvar Configurações' })).toBeEnabled());
+    expect(screen.getByRole('tab', { name: /^Conexão/ })).not.toHaveAccessibleName(/falha de leitura/);
   });
 
   it.each([
-    ['perfil_resposta_ia', 'as preferências das respostas', 'Salvar preferências'],
-    ['privacidade_ia', 'a privacidade', 'Salvar privacidade do conteúdo'],
-  ])('bloqueia o grupo %s quando sua leitura falha', async (chaveComFalha, nomeGrupo, nomeBotao) => {
+    ['perfil_resposta_ia', 'as preferências das respostas', 'Salvar preferências', 'Respostas'],
+    ['privacidade_ia', 'a privacidade', 'Salvar privacidade do conteúdo', 'Privacidade'],
+  ])('bloqueia o grupo %s quando sua leitura falha', async (chaveComFalha, nomeGrupo, nomeBotao, aba) => {
     obter.mockImplementation(async chave => chave === chaveComFalha
       ? { success: false }
       : { success: true, data: null });
     render(<ModelosIAPage />);
+    abrirAba(aba);
 
     await waitFor(() => expect(screen.getByText(`Não foi possível carregar ${nomeGrupo}`)).toBeInTheDocument());
     expect(screen.getByRole('button', { name: nomeBotao })).toBeDisabled();
@@ -129,6 +134,7 @@ describe('configurações de IA', () => {
     obter.mockImplementation(async chave => ({ success: true, data: chave === 'privacidade_ia' ? privacidade : null }));
     salvar.mockImplementation(async (_chave: string, valor: string) => { privacidade = valor; return { success: true }; });
     render(<ModelosIAPage />);
+    abrirAba('Privacidade');
     await screen.findByText(/os envios à IA estão bloqueados/);
 
     fireEvent.click(screen.getByRole('button', { name: 'Salvar privacidade do conteúdo' }));
@@ -138,18 +144,66 @@ describe('configurações de IA', () => {
   });
 
   it.each([
-    ['qualidade_imagem_ia', 'Salvar qualidade para IA', 'Salvar prévia do editor'],
-    ['perfil_figura_laudo', 'Salvar perfil do laudo', 'Salvar qualidade para IA'],
-    ['perfil_previa_editor', 'Salvar prévia do editor', 'Salvar perfil do laudo'],
-  ])('bloqueia somente o grupo %s quando a leitura falha', async (chaveComFalha, bloqueado, permitido) => {
-    obter.mockImplementation(async chave => chave === chaveComFalha
+    ['qualidade_imagem_ia', 'a qualidade para IA', 'Salvar qualidade para IA', 'Salvar prévia do editor'],
+    ['perfil_figura_laudo', 'o perfil da figura do laudo', 'Salvar perfil do laudo', 'Salvar qualidade para IA'],
+    ['perfil_previa_editor', 'a prévia do editor', 'Salvar prévia do editor', 'Salvar perfil do laudo'],
+  ])('bloqueia somente o grupo %s quando a leitura falha e libera após nova tentativa', async (chaveComFalha, nome, bloqueado, permitido) => {
+    let falhar = true;
+    obter.mockImplementation(async chave => chave === chaveComFalha && falhar
       ? { success: false }
       : { success: true, data: null });
     render(<ImagensPage />);
-    await waitFor(() => expect(screen.getByText('Não foi possível carregar todas as preferências de imagens.')).toBeInTheDocument());
+    await screen.findByText(`Não foi possível carregar ${nome}`);
     expect(screen.getByRole('button', { name: bloqueado })).toBeDisabled();
-    expect(screen.getByRole('button', { name: permitido })).toBeEnabled();
+    await waitFor(() => expect(screen.getByRole('button', { name: permitido })).toBeEnabled());
+
+    falhar = false;
+    fireEvent.click(screen.getByRole('button', { name: 'Tentar novamente' }));
+
+    await waitFor(() => expect(screen.getByRole('button', { name: bloqueado })).toBeEnabled());
+    expect(screen.queryByText(`Não foi possível carregar ${nome}`)).not.toBeInTheDocument();
     expect(salvar).not.toHaveBeenCalled();
+  });
+
+  it('trata a rejeição da leitura como falha apenas do próprio bloco', async () => {
+    obter.mockImplementation(async chave => {
+      if (chave === 'perfil_figura_laudo') throw new Error('sem acesso');
+      return { success: true, data: null };
+    });
+    render(<ImagensPage />);
+    await screen.findByText('Não foi possível carregar o perfil da figura do laudo');
+    expect(screen.getByRole('button', { name: 'Salvar perfil do laudo' })).toBeDisabled();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Salvar qualidade para IA' })).toBeEnabled());
+  });
+
+  it.each([
+    ['qualidade_imagem_ia', '{invalido', 'Salvar qualidade para IA', JSON.stringify({ versao: 1, qualidade: 'economica' })],
+    ['perfil_figura_laudo', 'gigante', 'Salvar perfil do laudo', 'maxima_economia'],
+    ['perfil_previa_editor', 'gigante', 'Salvar prévia do editor', 'economico'],
+  ])('permite regravar o valor inválido de %s partindo do padrão', async (chaveInvalida, gravado, botao, esperado) => {
+    obter.mockImplementation(async chave => ({ success: true, data: chave === chaveInvalida ? gravado : null }));
+    render(<ImagensPage />);
+    await screen.findByText(/formato inválido/);
+
+    fireEvent.click(screen.getByRole('button', { name: botao }));
+
+    await screen.findByText('Preferência salva.');
+    expect(screen.queryByText(/formato inválido/)).not.toBeInTheDocument();
+    expect(salvar).toHaveBeenCalledExactlyOnceWith(chaveInvalida, esperado, expect.any(String), expect.any(String));
+  });
+
+  it('indica a alteração não salva apenas no bloco editado e remove após salvar', async () => {
+    render(<ImagensPage />);
+    const botao = screen.getByRole('button', { name: 'Salvar perfil do laudo' });
+    await waitFor(() => expect(botao).toBeEnabled());
+    expect(screen.queryByText('Alteração não salva')).not.toBeInTheDocument();
+
+    fireEvent.click(within(screen.getByRole('radiogroup', { name: 'Perfil da figura do laudo' })).getByRole('radio', { name: /^Compacto/ }));
+    expect(screen.getAllByText('Alteração não salva')).toHaveLength(1);
+    fireEvent.click(botao);
+
+    await screen.findByText('Preferência salva.');
+    expect(screen.queryByText('Alteração não salva')).not.toBeInTheDocument();
   });
 
   it.each(['resposta', 'rejeicao'])('mostra falha de gravação %s e permite tentar novamente sem alterar os outros grupos', async falha => {
