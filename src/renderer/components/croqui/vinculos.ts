@@ -146,7 +146,8 @@ export function moverPintura<T extends PinturaDeVia>(objeto: T, dx: number, dy: 
   if (!novo) return { ...deslocado, vinculo: null } as T;
   if (deslocado.tipo === 'pintura') return sincronizarPintura({ ...deslocado, vinculo: novo }, objetos) as T;
   const extensao = vinculo.fim - vinculo.posicao;
-  const posicao = Math.max(0, Math.min(1 - extensao, Math.max(-extensao, novo.posicao - extensao / 2)));
+  // A extensão é negativa quando a linha corre contra o eixo; as duas pontas ficam entre 0 e 1.
+  const posicao = Math.max(0, -extensao, Math.min(1, 1 - extensao, novo.posicao - extensao / 2));
   return sincronizarPintura({ ...deslocado, vinculo: { ...novo, posicao, fim: posicao + extensao } }, objetos) as T;
 }
 
