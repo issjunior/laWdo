@@ -9,6 +9,8 @@ interface RegistroAlteracoes {
   verificar: () => boolean;
   salvar: () => Promise<boolean>;
   erro: () => string | null;
+  /** Salvar abriria um diálogo do sistema; não pode ocorrer em salvamento automático. */
+  exigeInteracao?: () => boolean;
 }
 
 interface PendenciasParaReinicio {
@@ -114,6 +116,7 @@ export function AlteracoesPendentesProvider({ children }: { children: ReactNode 
         ? 'O Editor de Laudos possui alterações não salvas.'
         : chave === 'importacao-template' ? 'A revisão de importação de template possui alterações não salvas.'
         : chave === 'cadastro-rep-b601' ? 'O cadastro da REP B-601 possui alterações não salvas.'
+        : chave === 'croqui' ? 'O croqui possui alterações não salvas.'
         : 'O Wizard de Laudos possui alterações não salvas.');
   }, []);
 
@@ -125,6 +128,11 @@ export function AlteracoesPendentesProvider({ children }: { children: ReactNode 
       let recusado = false;
       for (const registro of pendentes()) {
         if (registro.salvando) { recusado = true; continue; }
+        if (registro.exigeInteracao?.()) {
+          recusado = true;
+          motivo = 'Há um croqui ainda não salvo em arquivo. Salve-o antes de continuar.';
+          continue;
+        }
         try {
           if (!await registro.salvar()) {
             recusado = true;
@@ -137,7 +145,9 @@ export function AlteracoesPendentesProvider({ children }: { children: ReactNode 
       }
       // Dá tempo para a tela refletir o salvamento antes de conferir.
       await aguardar(recusado ? ESPERA_ENTRE_TENTATIVAS_MS : 100);
-      if (pendentes().length === 0) return { salvo: true };
+      const restantes = pendentes();
+      if (restantes.length === 0) return { salvo: true };
+      if (restantes.every(registro => registro.exigeInteracao?.())) break;
     }
     return { salvo: false, erro: motivo || 'Não foi possível salvar todas as alterações.' };
   }, []);
@@ -162,8 +172,8 @@ export function AlteracoesPendentesProvider({ children }: { children: ReactNode 
     <ContextoAlteracoesPendentes.Provider value={valor}>
       {children}
       <DialogoSaidaLaudo
-        titulo={registrosRef.current.get('importacao-template')?.verificar() ? 'Salvar revisão do template?' : registrosRef.current.get('cadastro-rep-b601')?.verificar() ? 'Salvar alterações da REP?' : undefined}
-        descricao={registrosRef.current.get('importacao-template')?.verificar() ? 'A revisão da importação ainda não foi salva. Deseja salvar antes de sair?' : registrosRef.current.get('cadastro-rep-b601')?.verificar() ? 'O cadastro da REP possui alterações não salvas. Deseja salvar antes de sair?' : undefined}
+        titulo={registrosRef.current.get('croqui')?.verificar() ? 'Salvar alterações do croqui?' : registrosRef.current.get('importacao-template')?.verificar() ? 'Salvar revisão do template?' : registrosRef.current.get('cadastro-rep-b601')?.verificar() ? 'Salvar alterações da REP?' : undefined}
+        descricao={registrosRef.current.get('croqui')?.verificar() ? 'O croqui possui alterações não salvas. Deseja salvar antes de continuar?' : registrosRef.current.get('importacao-template')?.verificar() ? 'A revisão da importação ainda não foi salva. Deseja salvar antes de sair?' : registrosRef.current.get('cadastro-rep-b601')?.verificar() ? 'O cadastro da REP possui alterações não salvas. Deseja salvar antes de sair?' : undefined}
         aberto={aberto}
         salvando={salvando || Array.from(registrosRef.current.values()).some(registro => registro.salvando)}
         erro={erro}
@@ -203,6 +213,7 @@ export function useRegistrarAlteracoesPendentes(chave: string, registro: Registr
       verificar: () => atualRef.current.verificar(),
       salvar: () => atualRef.current.salvar(),
       erro: () => atualRef.current.erro(),
+      exigeInteracao: () => atualRef.current.exigeInteracao?.() ?? false,
     };
     contexto.registrar(chave, ponte);
     return () => contexto.registrar(chave, null);

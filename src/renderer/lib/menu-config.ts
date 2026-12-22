@@ -10,6 +10,7 @@ import {
   Layers,
   Network,
   Package,
+  PencilRuler,
   Puzzle,
   Ruler,
   ScrollText,
@@ -74,6 +75,7 @@ export const itensMenu: ItemMenu[] = [
     abertoPorPadrao: false,
     items: [
       { title: 'Projéteis', path: '/projeteis', icon: Target, beta: true },
+      { title: 'Croqui', path: '/croqui', icon: PencilRuler, beta: true },
     ],
   },
   {
