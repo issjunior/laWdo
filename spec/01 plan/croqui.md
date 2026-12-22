@@ -137,8 +137,7 @@ Cada cópia recebe identidade própria, independente do identificador da imagem 
 | 2 | Implementada e registrada na branch `feature/croqui`. Falta a conferência do perito. |
 | 3 a 8 | Implementadas, verificadas no aplicativo não empacotado e testadas pelo desenvolvedor como primeira entrega. |
 
-O [PR 268](https://github.com/issjunior/laWdo/pull/268) está em rascunho até haver testes de regressão e specs. O `npm run pack` não foi concluído por falta de espaço em disco.
-
+O código está no GitHub, na branch `feature/croqui`. O PR para o `main` ainda não está aberto: faltam os testes de regressão e as specs. O `npm run pack` não foi concluído por falta de espaço em disco.
 
 **Entregue na etapa 1:** via reta ou curva com faixas por lado, automóvel, poste, cota vinculada, desfazer e refazer, projeto `.lawcroqui`, exportação em PNG e PDF A4 e aviso de alterações não salvas. O código está em `src/renderer/components/croqui/`, `src/shared/croqui/`, `src/shared/types/croqui.types.ts`, `croqui.service.ts` e `croqui.handlers.ts`.
 
