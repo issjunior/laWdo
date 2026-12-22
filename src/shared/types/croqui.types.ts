@@ -9,6 +9,26 @@ export interface PontoCroqui {
   y: number;
 }
 
+/** O objeto travado pode ser selecionado, mas não se move nem é apagado. */
+export interface BaseObjetoCroqui {
+  id: string;
+  bloqueado?: boolean;
+}
+
+export type VistaVeiculoCroqui = 'cima' | 'tombado-direita' | 'tombado-esquerda';
+export type PosicaoVeiculoCroqui = 'anterior' | 'impacto' | 'repouso';
+export type TracoCroqui = 'cheio' | 'tracejado' | 'pontilhado' | 'traco-ponto';
+export type PontaCroqui = 'nenhuma' | 'seta' | 'bola' | 'traco';
+
+/** Aparência de medições e linhas; o que estiver ausente segue o padrão do tipo. */
+export interface EstiloLinhaCroqui {
+  traco?: TracoCroqui;
+  inicio?: PontaCroqui;
+  fim?: PontaCroqui;
+  espessura?: number;
+  cor?: string;
+}
+
 export type SuperficiePistaCroqui = 'asfalto' | 'terra';
 export type SuperficieCroqui = SuperficiePistaCroqui | 'calcada' | 'vegetacao';
 export type EstiloEixoCroqui = 'seccionada' | 'continua' | 'dupla' | 'nenhuma';
@@ -22,6 +42,9 @@ export interface PerfilViaCroqui {
   canteiro: number;
   meioFioEsquerda: boolean;
   meioFioDireita: boolean;
+  /** Largura da faixa de mata além da borda; zero a omite. */
+  vegetacaoEsquerda: number;
+  vegetacaoDireita: number;
   pintura: { eixo: EstiloEixoCroqui; divisorias: EstiloDivisoriaCroqui; bordas: boolean };
 }
 
@@ -41,8 +64,7 @@ export interface SecaoViaCroqui extends FaixasCroqui {
   fim: number;
 }
 
-export interface ViaCroqui extends PerfilViaCroqui {
-  id: string;
+export interface ViaCroqui extends PerfilViaCroqui, BaseObjetoCroqui {
   tipo: 'via';
   /** `meio` é o ponto por onde a curva passa na metade do eixo. */
   eixo: EixoCroqui;
@@ -56,23 +78,20 @@ export interface BracoCroqui extends PerfilViaCroqui, FaixasCroqui {
 }
 
 /** Três braços formam um T e quatro um cruzamento; os dois primeiros são a via principal. */
-export interface CruzamentoCroqui {
-  id: string;
+export interface CruzamentoCroqui extends BaseObjetoCroqui {
   tipo: 'cruzamento';
   x: number;
   y: number;
   bracos: BracoCroqui[];
 }
 
-export interface AreaCroqui {
-  id: string;
+export interface AreaCroqui extends BaseObjetoCroqui {
   tipo: 'area';
   superficie: SuperficieCroqui;
   pontos: PontoCroqui[];
 }
 
-export interface ElementoCroqui {
-  id: string;
+export interface ElementoCroqui extends BaseObjetoCroqui {
   tipo: TipoElementoCroqui;
   x: number;
   y: number;
@@ -83,6 +102,12 @@ export interface ElementoCroqui {
   rotulo: string;
   /** Texto desenhado dentro da figura, como a velocidade de uma placa. */
   valor?: string;
+  /** Somente veículos; ausente é a vista de cima. */
+  vista?: VistaVeiculoCroqui;
+  /** Momento que o desenho representa, quando o mesmo veículo aparece mais de uma vez. */
+  posicao?: PosicaoVeiculoCroqui;
+  /** Identificador comum aos desenhos do mesmo veículo, que compartilham código e cor. */
+  grupo?: string;
 }
 
 /** Curva que passa por `meio`, na mesma forma do eixo da via. */
@@ -92,16 +117,14 @@ export interface EixoCroqui {
   fim: PontoCroqui;
 }
 
-export interface FrenagemCroqui {
-  id: string;
+export interface FrenagemCroqui extends BaseObjetoCroqui {
   tipo: 'frenagem';
   eixo: EixoCroqui;
   largura: number;
   rotulo: string;
 }
 
-export interface SulcagemCroqui {
-  id: string;
+export interface SulcagemCroqui extends BaseObjetoCroqui {
   tipo: 'sulcagem';
   pontos: PontoCroqui[];
   espessura: number;
@@ -114,8 +137,7 @@ export interface FragmentoCroqui extends PontoCroqui {
 }
 
 /** As posições são gravadas uma a uma: reabrir não sorteia outra distribuição. */
-export interface DetritosCroqui {
-  id: string;
+export interface DetritosCroqui extends BaseObjetoCroqui {
   tipo: 'detritos';
   fragmentos: FragmentoCroqui[];
   rotulo: string;
@@ -137,8 +159,7 @@ export type FormaPinturaCroqui = 'faixa-pedestres' | 'retencao' | 'seta';
 export type DirecaoSetaCroqui = 'frente' | 'esquerda' | 'direita' | 'frente-esquerda' | 'frente-direita';
 
 /** Pintura em área: `comprimento` acompanha o sentido da via e `largura` a atravessa. */
-export interface PinturaCroqui {
-  id: string;
+export interface PinturaCroqui extends BaseObjetoCroqui {
   tipo: 'pintura';
   forma: FormaPinturaCroqui;
   direcao: DirecaoSetaCroqui;
@@ -150,8 +171,7 @@ export interface PinturaCroqui {
   vinculo: VinculoViaCroqui | null;
 }
 
-export interface LinhaPinturaCroqui {
-  id: string;
+export interface LinhaPinturaCroqui extends BaseObjetoCroqui {
   tipo: 'linha';
   estilo: 'continua' | 'seccionada' | 'dupla';
   cor: 'branca' | 'amarela';
@@ -164,8 +184,7 @@ export type ExtremidadeCota =
   | { tipo: 'livre'; x: number; y: number }
   | { tipo: 'ancora'; objetoId: string; ancora: string };
 
-export interface CotaCroqui {
-  id: string;
+export interface CotaCroqui extends BaseObjetoCroqui {
   tipo: 'cota';
   inicio: ExtremidadeCota;
   fim: ExtremidadeCota;
@@ -173,20 +192,20 @@ export interface CotaCroqui {
   texto: string;
   /** Afastamento do texto em relação à posição automática, para evitar sobreposições. */
   deslocamentoTexto?: PontoCroqui;
+  estilo?: EstiloLinhaCroqui;
 }
 
-export interface SetaCroqui {
-  id: string;
+export interface SetaCroqui extends BaseObjetoCroqui {
   tipo: 'seta';
   inicio: ExtremidadeCota;
-  /** Extremidade que recebe a ponta. */
+  /** Sem estilo próprio, é a extremidade que recebe a ponta. */
   fim: ExtremidadeCota;
   texto: string;
   deslocamentoTexto?: PontoCroqui;
+  estilo?: EstiloLinhaCroqui;
 }
 
-export interface BalaoCroqui {
-  id: string;
+export interface BalaoCroqui extends BaseObjetoCroqui {
   tipo: 'balao';
   alvo: ExtremidadeCota;
   x: number;
@@ -195,8 +214,7 @@ export interface BalaoCroqui {
   texto: string;
 }
 
-export interface CirculoCroqui {
-  id: string;
+export interface CirculoCroqui extends BaseObjetoCroqui {
   tipo: 'circulo';
   centro: ExtremidadeCota;
   raio: number;
@@ -205,8 +223,7 @@ export interface CirculoCroqui {
   deslocamentoTexto?: PontoCroqui;
 }
 
-export interface TextoCroqui {
-  id: string;
+export interface TextoCroqui extends BaseObjetoCroqui {
   tipo: 'texto';
   x: number;
   y: number;
@@ -215,8 +232,7 @@ export interface TextoCroqui {
   texto: string;
 }
 
-export interface TrajetoriaCroqui {
-  id: string;
+export interface TrajetoriaCroqui extends BaseObjetoCroqui {
   tipo: 'trajetoria';
   pontos: PontoCroqui[];
   cor: string;

@@ -10,6 +10,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import type { FonteFundoCroqui, ProvedorMapaCroqui, TelaCapturada } from '@shared/types/croqui.types';
 import { CampoSelecao } from './campos';
+import { PREFIXO_COPIA } from './areaDeTransferencia';
 import { CREDITOS_FUNDO, FONTES_FUNDO, hojeIso, importarImagem, urlDoRecurso, type ImagemImportada, type OrigemFundo } from './fundo';
 import { RecorteCaptura } from './RecorteCaptura';
 
@@ -58,6 +59,8 @@ export function FerramentasFundo({ raizRef, possuiFundo, onUsar }: {
       const raiz = raizRef.current;
       if (!alvo || !raiz || (alvo !== document.body && !raiz.contains(alvo) && !alvo.contains(raiz))) return;
       if (alvo.closest('input, textarea, [contenteditable="true"]')) return;
+      // Objetos copiados do próprio croqui são tratados pelo editor.
+      if (evento.clipboardData?.getData?.('text/plain').startsWith(PREFIXO_COPIA)) return;
       const itens = Array.from(evento.clipboardData?.items ?? []);
       const item = itens.find(atual => atual.kind === 'file' && atual.type.startsWith('image/'));
       const arquivo = item?.getAsFile();

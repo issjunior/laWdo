@@ -14,6 +14,8 @@ Desenho ilustrativo, sem escala, de locais de acidente, com Konva/react-konva. O
 | Contrato e validação do documento | `src/shared/croqui/documento.ts`, `src/shared/types/croqui.types.ts` |
 | Elementos posicionados e exames habilitados | `src/shared/croqui/catalogo.ts` |
 | Vias, cruzamentos, vínculos, vestígios, legenda, histórico e fundo | `src/renderer/components/croqui/` |
+| Transformação em grupo, ajuste à folha e gestos | `transformacao.ts`, `SelecaoGrupo.tsx`, `useGestosCena.ts` (mesma pasta) |
+| Recorte da figura | `exportacao.ts` (mesma pasta) |
 | Arquivo, PNG, PDF e captura de tela | `croqui.service.ts`, `croqui-captura.service.ts`, `croqui.handlers.ts` |
 | Rascunhos do laudo | `croqui-laudo.service.ts`, `croqui-laudo.handlers.ts`, `useCroquiLaudo.ts` |
 | Biblioteca de modelos | `croqui-modelo.service.ts`, `croqui-modelo.handlers.ts` |
@@ -24,11 +26,40 @@ O botão do trilho só aparece em laudo **Em andamento**, já carregado, de exam
 
 O projeto é um JSON `lawdo-croqui` versão 1. `interpretarCroqui()` é a fronteira única para arquivo, IPC, banco, modelo e BKP: recusa formato alheio, versão posterior e conteúdo inválido, descarta propriedades desconhecidas e completa campos ausentes em projetos da mesma versão. Os limites são constantes do mesmo arquivo (objetos, textos, faixas, transições, pontos, fragmentos e tamanho do fundo).
 
-O enquadramento define a folha: paisagem 16 × 12 cm (1890 × 1417 px) ou retrato 16 × 22 cm (1890 × 2598 px), a 300 ppp. As unidades do desenho equivalem a 0,1 mm na figura; não há medição automática, e o texto de uma cota é digitado pelo perito.
+O enquadramento define a folha: paisagem 16 × 12 cm (1890 × 1417 px) ou retrato 16 × 22 cm (1890 × 2598 px), a 300 ppp. As unidades do desenho equivalem a 0,1 mm na figura; não há medição automática, e o texto de uma medição é digitado pelo perito.
 
-Objetos: vias (eixo curvo, perfil de faixas e transições), cruzamentos em T e de quatro braços, superfícies, veículos, pessoas, elementos urbanos e placas, vestígios (frenagem, sulcagem, fragmentos, detritos, ponto de impacto), sinalização horizontal (presa ou não à via) e anotações (cota, seta, balão, circunferência, texto, trajetória), além de legenda. A inserção respeita as camadas superfícies, vias, vestígios, elementos e anotações. Uma anotação pode se prender a um ponto de um objeto e o acompanha; ao excluir o objeto, o perito escolhe manter o ponto livre ou remover a anotação. A legenda lista os objetos identificados, com ordem, descrição e ocultação editáveis.
+Objetos: vias (eixo curvo, perfil de faixas e transições), cruzamentos em T e de quatro braços, superfícies, veículos, pessoas e animais, elementos urbanos e placas, vestígios (frenagem, sulcagem, fragmentos, detritos, manchas de óleo e de sangue, ponto de impacto), sinalização horizontal (presa ou não à via) e anotações (medição, linha, balão, circunferência, texto, trajetória), além de legenda. No contrato, a medição é o tipo `cota` e a linha é o tipo `seta`. A inserção respeita as camadas superfícies, vias, vestígios, elementos e anotações; manchas, buraco e lombada ficam na camada dos vestígios, sob os veículos. Uma anotação pode se prender a um ponto de um objeto e o acompanha; ao excluir o objeto com a anotação fora da seleção, o perito escolhe manter o ponto livre ou remover a anotação. A legenda lista os objetos identificados, com ordem, descrição e ocultação editáveis.
 
-O histórico guarda até 100 operações e agrupa a digitação em um mesmo campo. Atalhos: Ctrl+S, Ctrl+Z, Ctrl+Y, Ctrl+D, Delete, Esc e Enter (conclui superfície, sulcagem ou trajetória); na ferramenta avulsa, Ctrl+Shift+S é **Salvar como**.
+Nos menus da barra, os itens que são figuras aparecem em grade, com o desenho de cada um (`Miniatura.tsx`).
+
+### Vistas e posições do veículo
+
+- **Vista** (`vista`): de cima, tombado à direita ou tombado à esquerda. O tombado é desenhado de perfil, a largura passa a ser a altura do perfil e os pontos das rodas acompanham o desenho, mantendo os nomes.
+- **Posições** (`posicao` e `grupo`): **Anterior**, **Impacto** e **Repouso** criam cópias ligadas do veículo. Código e cor valem para todas, a legenda mostra o veículo uma vez, as posições anterior e de impacto ficam transparentes e o desenho leva o momento, como "V1 (impacto)".
+
+### Linha e Medições
+
+**Linha** é um botão próprio e nasce cheia, sem pontas. **Medições** oferece modelos prontos (setas nas duas pontas, em um lado, traços, tracejada, sem pontas). Os dois usam o mesmo estilo opcional (`estilo`): traço, ponta de cada extremidade, espessura e cor; sem ele, a aparência é a padrão do tipo (`estiloResolvido`).
+
+### Mata
+
+Vias e braços de cruzamento aceitam mata à esquerda e à direita (`vegetacaoEsquerda`, `vegetacaoDireita`, zero por padrão). Ela é desenhada em um passo único abaixo de todas as superfícies e vias, com textura fixa de copas, a mesma da superfície **Vegetação**.
+
+## Edição
+
+**Seleção.** Arrastar sobre espaço vazio (ou sobre objeto travado) seleciona o que fica inteiro dentro da área; com Shift a área começa em qualquer lugar e o clique acrescenta ou retira. A caixa de cada objeto é calculada pela geometria, não pelo desenho na tela. O deslocamento da vista usa o botão do meio, a barra de espaço com arraste ou **Mover vista**.
+
+**Grupo.** Com dois ou mais objetos, ou uma área de detritos, uma caixa única move, gira e redimensiona o conjunto (`transformarObjetos`). Pontas presas acompanham o objeto. A pintura vinculada segue a via quando as duas estão na seleção, com o afastamento do eixo na mesma escala; sem a via, desliza pela própria pista. A escala é limitada ao que o contrato aceita. Nos detritos, os cantos ampliam o conjunto e as laterais espalham a área sem deformar os fragmentos; duplo clique ou **Ajustar fragmentos** move um fragmento por vez.
+
+**Travar** (`bloqueado`) impede mover, editar e excluir; o objeto continua selecionável por clique, para destravar, e fica fora da área de seleção e do Ctrl+A. **Frente** e **Trás** mudam a ordem dentro da mesma camada.
+
+**Copiar, colar e duplicar.** As cópias recebem identidade e identificadores novos; os vínculos entre objetos copiados são refeitos e os que apontam para fora ficam soltos. Os objetos ficam na memória do aplicativo: a área de transferência do sistema leva só uma marca, que distingue a cópia de uma imagem colada como fundo, e por isso a colagem de objetos vale apenas na mesma execução.
+
+O histórico guarda até 100 operações, registra cada gesto ou ação de grupo como uma e agrupa a digitação em um mesmo campo e as setas seguidas. Atalhos: Ctrl+S, Ctrl+Z, Ctrl+Y, Ctrl+A, Ctrl+C, Ctrl+V, Ctrl+D, setas (1 mm, ou 5 mm com Shift), Delete, Esc e Enter (conclui superfície, sulcagem ou trajetória); na ferramenta avulsa, Ctrl+Shift+S grava uma cópia em outro arquivo.
+
+## Folha
+
+Trocar o enquadramento centraliza o que estava visível (objetos, fundo e legenda) e reduz se não couber. **Ajustar desenho à folha** amplia ou reduz o desenho até ocupar a folha; a legenda não muda de tamanho. O botão **Ajustar à folha** da barra altera só a vista.
 
 ## Imagem de fundo
 
@@ -40,7 +71,9 @@ Ao gerar PNG, PDF ou figura de um croqui com fundo, o perito escolhe se o fundo 
 
 ## Arquivos e exportação
 
-A ferramenta avulsa oferece Novo, Abrir, Salvar, Salvar como, Exportar PNG e PDF A4. O renderer nunca informa caminhos: o main mostra o diálogo e associa o destino à janela e ao ID do documento, de modo que **Salvar** regrava o mesmo arquivo. Projetos têm limite de 16 MB. A gravação usa arquivo temporário na mesma pasta e só então substitui o destino. O PNG precisa ter as dimensões do enquadramento; o PDF é A4 com margens de 2 cm (3 cm à esquerda).
+A ferramenta avulsa oferece Novo, Abrir, Salvar, Exportar PNG e PDF A4. O renderer nunca informa caminhos: o main mostra o diálogo e associa o destino à janela e ao ID do documento, de modo que **Salvar** regrava o mesmo arquivo. Projetos têm limite de 16 MB. A gravação usa arquivo temporário na mesma pasta e só então substitui o destino. O PDF leva a folha inteira, em A4 com margens de 2 cm (3 cm à esquerda).
+
+O PNG e a figura do laudo são recortados no que foi desenhado (`comporFigura`), com margem de cerca de 3 mm, sem passar da folha nem ficar mais estreitos que a proporção do retrato; com fundo, a área inclui a imagem e o crédito vai para o canto do recorte. Croqui vazio não gera PNG nem figura do laudo e mostra o motivo; o PDF sai com a folha em branco. O main aceita PNG até o tamanho da folha e exige o tamanho exato para o PDF. A miniatura de modelo usa a folha inteira.
 
 Alterações não salvas participam da saída protegida (`useRegistrarAlteracoesPendentes`, chave `croqui`). Sem arquivo associado, o salvamento em lote que precede um reinício não abre o diálogo do sistema: recusa e pede que o croqui seja salvo antes.
 
@@ -48,7 +81,7 @@ Alterações não salvas participam da saída protegida (`useRegistrarAlteracoes
 
 Um laudo pode ter vários rascunhos (`croquis_laudo`, migration 54), que podem ser criados, renomeados, duplicados e excluídos. O rascunho é gravado 1,5 s após a última alteração, em fila, e cada gravação informa a revisão carregada: revisão divergente é recusada. O main só aceita criar, salvar, excluir ou vincular figura em laudo **Em andamento**. Falha mantém o conteúdo na tela com **Tentar novamente**; fechar sem conseguir gravar exige confirmar o descarte.
 
-**Inserir no laudo** usa o cursor guardado na abertura, que precisa estar no conteúdo de uma seção; sem local válido, o perito é orientado a escolher e reabrir. A figura entra pelo fluxo comum de imagens (ver [Ilustrações no laudo](../03%20laudo/fluxo_ilustracao.md)), com a legenda `<nome> (ilustração sem escala)`, e é gravada quando o laudo é salvo. O vínculo entre imagem e revisão fica em `croqui_figuras`. **Atualizar figura** substitui as ocorrências no texto preservando posição e legenda; figura editada no laudo (recorte, ajuste ou anotação) exige confirmação. A lista indica **No laudo**, **Alterações não aplicadas**, **Fora do laudo** ou **Não inserido**. Excluir o rascunho não remove a figura já inserida.
+**Inserir no laudo** usa o cursor guardado na abertura, que precisa estar no conteúdo de uma seção; sem local válido, o perito é orientado a escolher e reabrir. A figura entra pelo fluxo comum de imagens (ver [Ilustrações no laudo](../03%20laudo/fluxo_ilustracao.md)), com a legenda `<nome> (ilustração sem escala)`, e é gravada quando o laudo é salvo. O vínculo entre imagem e revisão fica em `croqui_figuras`. **Atualizar figura** substitui as ocorrências no texto preservando posição, legenda e largura; a altura fixada à mão é liberada, para um recorte de outra proporção não distorcer a figura; figura editada no laudo (recorte, ajuste ou anotação) exige confirmação. A lista indica **No laudo**, **Alterações não aplicadas**, **Fora do laudo** ou **Não inserido**. Excluir o rascunho não remove a figura já inserida.
 
 ### Conclusão
 
@@ -69,8 +102,8 @@ Canais `croqui:*`, `croqui-laudo:*` e `croqui-modelo:*` exigem sessão autentica
 
 ## Verificação e limites
 
-Testes: `src/__tests__/shared/croqui-documento.test.ts`, `src/__tests__/renderer/croqui/` (geometria, edição e integração com o laudo, com editor simulado), `src/__tests__/main/croqui-arquivo.test.ts` e `croqui-laudo.integration.test.ts`.
+Testes: `src/__tests__/shared/croqui-documento.test.ts`, `src/__tests__/renderer/croqui/` (geometria, edição, conjunto, recorte e integração com o laudo, com editor simulado), `src/__tests__/main/croqui-arquivo.test.ts` e `croqui-laudo.integration.test.ts`.
 
-Exigem conferência manual no Electron: desenho e interação no canvas, impressão em A4, diálogos e captura de tela no executável empacotado.
+Exigem conferência manual no Electron: desenho e interação no canvas, copiar e colar com a área de transferência do sistema, impressão em A4, diálogos e captura de tela no executável empacotado.
 
 Em curva cujo raio é menor que a meia largura da pista, as linhas internas de borda se cruzam e aparecem sobre o pavimento.

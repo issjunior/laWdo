@@ -53,6 +53,23 @@ function localizar(fontes: FonteConteudoLaudo[], figuras: FiguraCroquiLaudo[]): 
   });
 }
 
+/**
+ * A figura redimensionada à mão guarda a altura, que distorceria um recorte de outra proporção.
+ * A largura escolhida pelo perito é mantida.
+ */
+function liberarAltura(ocorrencias: Ocorrencia[]) {
+  for (const { editor, ocorrenciaId } of ocorrencias) {
+    if (!editor) continue;
+    const figuras = Array.from(editor.getBody().querySelectorAll('.laudo-figure[data-figure-id]'))
+      .filter(figura => figura.getAttribute('data-figure-id') === ocorrenciaId);
+    for (const imagem of figuras.flatMap(figura => Array.from(figura.querySelectorAll<HTMLImageElement>('img:not([data-quadro-figura])')))) {
+      if (!imagem.hasAttribute('height') && (!imagem.style.height || imagem.style.height === 'auto')) continue;
+      editor.dom.setStyle(imagem, 'height', 'auto');
+      editor.dom.setAttrib(imagem, 'height', null);
+    }
+  }
+}
+
 interface CursorCapturado {
   editor: Editor;
   marcador: ReturnType<Editor['selection']['getBookmark']>;
@@ -142,6 +159,7 @@ export function useCroquiLaudo(dependencias: Dependencias) {
         // Revalida o alvo depois das esperas; a legenda e a posição são preservadas.
         const ocorrencias = alvos();
         if (!ocorrencias.length) return { ok: false, motivo: MOTIVO_ALVO };
+        liberarAltura(ocorrencias);
         for (const ocorrencia of ocorrencias) {
           const nova: ImagemLaudo = {
             id, ocorrenciaId: ocorrencia.ocorrenciaId, url: '', thumbnailUrl: '', legenda: '', numero_figura: 0, sequencia: 0, created_at: '',

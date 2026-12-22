@@ -1,17 +1,23 @@
+import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { cn } from '@/lib/utils';
 import { ELEMENTOS_CROQUI } from '@shared/croqui/catalogo';
 import { LIMITE_TEXTO_CROQUI } from '@shared/croqui/documento';
-import type { ElementoCroqui, ObjetoCroqui } from '@shared/types/croqui.types';
-import { CampoNumero } from './campos';
+import type { ElementoCroqui, ObjetoCroqui, PosicaoVeiculoCroqui } from '@shared/types/croqui.types';
+import { CampoNumero, CampoSelecao } from './campos';
 import { CORES_VEICULO } from './objetos';
+import { ehVeiculo, POSICOES, posicoesExistentes, trocarVista, VISTAS } from './veiculos';
 
-export function CamposElemento({ elemento, onAlterarObjeto }: {
-  elemento: ElementoCroqui; onAlterarObjeto: (objeto: ObjetoCroqui, chave?: string) => void;
+export function CamposElemento({ elemento, objetos, onAlterarObjeto, onCriarPosicao }: {
+  elemento: ElementoCroqui; objetos: ObjetoCroqui[]; onAlterarObjeto: (objeto: ObjetoCroqui, chave?: string) => void;
+  onCriarPosicao: (elemento: ElementoCroqui, posicao: PosicaoVeiculoCroqui) => void;
 }) {
   const definicao = ELEMENTOS_CROQUI[elemento.tipo];
   const alterar = (campos: Partial<ElementoCroqui>, campo?: string) => onAlterarObjeto({ ...elemento, ...campos }, campo && `${campo}:${elemento.id}`);
+  const veiculo = ehVeiculo(elemento);
+  const tombado = veiculo && elemento.vista !== undefined && elemento.vista !== 'cima';
+  const existentes = posicoesExistentes(objetos, elemento);
   return <>
     <Label className="grid gap-1.5">
       Identificação
@@ -27,6 +33,7 @@ export function CamposElemento({ elemento, onAlterarObjeto }: {
         ))}
       </div>
     </div>}
+    {veiculo && <CampoSelecao rotulo="Vista" valor={elemento.vista ?? 'cima'} opcoes={VISTAS} onAlterar={vista => onAlterarObjeto(trocarVista(elemento, vista))} />}
     {definicao.valor !== undefined && <Label className="grid gap-1.5">
       Velocidade (km/h)
       <Input inputMode="numeric" value={elemento.valor ?? ''} maxLength={3} onChange={evento => alterar({ valor: evento.target.value.replace(/\D/g, '') }, 'valor')} />
@@ -37,7 +44,19 @@ export function CamposElemento({ elemento, onAlterarObjeto }: {
         { comprimento: mm * 10, largura: mm * 10 * elemento.largura / elemento.comprimento }, 'tamanho')} />
     ) : <>
       <CampoNumero rotulo="Comprimento na figura (mm)" valor={elemento.comprimento / 10} minimo={3} maximo={200} onAlterar={mm => alterar({ comprimento: mm * 10 }, 'comprimento')} />
-      <CampoNumero rotulo="Largura na figura (mm)" valor={elemento.largura / 10} minimo={1} maximo={60} onAlterar={mm => alterar({ largura: mm * 10 }, 'largura')} />
+      <CampoNumero rotulo={tombado ? 'Altura na figura (mm)' : 'Largura na figura (mm)'} valor={elemento.largura / 10} minimo={1} maximo={tombado ? 80 : 60}
+        onAlterar={mm => alterar({ largura: mm * 10 }, 'largura')} />
     </>}
+    {veiculo && <div className="grid gap-1.5 border-t pt-3">
+      <span className="text-sm font-medium">Outras posições deste veículo</span>
+      <div className="flex flex-wrap gap-2">
+        {(Object.keys(POSICOES) as PosicaoVeiculoCroqui[]).map(posicao => (
+          <Button key={posicao} type="button" variant="outline" size="sm" disabled={existentes.has(posicao)} onClick={() => onCriarPosicao(elemento, posicao)}>
+            {POSICOES[posicao]}
+          </Button>
+        ))}
+      </div>
+      <p className="text-xs text-muted-foreground">Cada botão cria uma cópia ligada: código e cor valem para todas, e a legenda cita o veículo uma vez.</p>
+    </div>}
   </>;
 }

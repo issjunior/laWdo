@@ -11,6 +11,7 @@ export const LIMITE_FAIXAS_POR_LADO = 6;
 export const LIMITE_SECOES_CROQUI = 50;
 export const LIMITE_PONTOS_AREA = 200;
 export const LIMITE_LARGURA_LATERAL = 400;
+export const LIMITE_LARGURA_VEGETACAO = 1_000;
 export const LIMITE_FRAGMENTOS = 300;
 export const LIMITE_PONTOS_TRACADO = 200;
 /** Tamanho máximo, em caracteres base64, de uma imagem incorporada. */
@@ -24,6 +25,8 @@ export const PERFIL_VIA_PADRAO: PerfilViaCroqui = {
   canteiro: 0,
   meioFioEsquerda: false,
   meioFioDireita: false,
+  vegetacaoEsquerda: 0,
+  vegetacaoDireita: 0,
   pintura: { eixo: 'seccionada', divisorias: 'seccionada', bordas: true },
 };
 
@@ -58,6 +61,10 @@ const ponto = z.object({ x: coordenada, y: coordenada });
 const faixas = z.number().int().min(0).max(LIMITE_FAIXAS_POR_LADO);
 
 const lateral = z.number().min(0).max(LIMITE_LARGURA_LATERAL);
+const vegetacao = z.number().min(0).max(LIMITE_LARGURA_VEGETACAO);
+/** Campos presentes em todos os objetos. */
+const base = { id, bloqueado: z.boolean().optional() };
+const cor = z.string().regex(/^#[0-9a-f]{6}$/i);
 
 const perfil = {
   superficie: z.enum(['asfalto', 'terra']).default(PERFIL_VIA_PADRAO.superficie),
@@ -66,6 +73,8 @@ const perfil = {
   canteiro: lateral.default(0),
   meioFioEsquerda: z.boolean().default(false),
   meioFioDireita: z.boolean().default(false),
+  vegetacaoEsquerda: vegetacao.default(0),
+  vegetacaoDireita: vegetacao.default(0),
   pintura: z.object({
     eixo: z.enum(['seccionada', 'continua', 'dupla', 'nenhuma']),
     divisorias: z.enum(['seccionada', 'continua', 'nenhuma']),
@@ -78,7 +87,7 @@ const temFaixa = (item: { faixasEsquerda: number; faixasDireita: number }) => it
 const posicaoEixo = z.number().min(0).max(1);
 
 const via = z.object({
-  id,
+  ...base,
   tipo: z.literal('via'),
   eixo: z.object({ inicio: ponto, meio: ponto, fim: ponto }),
   secoes: z.array(z.object({ posicao: posicaoEixo, fim: posicaoEixo.default(0), ...configuracaoFaixas }).refine(temFaixa))
@@ -91,7 +100,7 @@ const via = z.object({
 });
 
 const cruzamento = z.object({
-  id,
+  ...base,
   tipo: z.literal('cruzamento'),
   x: coordenada,
   y: coordenada,
@@ -104,7 +113,7 @@ const cruzamento = z.object({
 });
 
 const area = z.object({
-  id,
+  ...base,
   tipo: z.literal('area'),
   superficie: z.enum(['asfalto', 'terra', 'calcada', 'vegetacao']),
   pontos: z.array(ponto).min(3).max(LIMITE_PONTOS_AREA),
@@ -119,7 +128,7 @@ const vinculo = z.object({
 }).nullable();
 
 const pintura = z.object({
-  id,
+  ...base,
   tipo: z.literal('pintura'),
   forma: z.enum(['faixa-pedestres', 'retencao', 'seta']),
   direcao: z.enum(['frente', 'esquerda', 'direita', 'frente-esquerda', 'frente-direita']),
@@ -132,7 +141,7 @@ const pintura = z.object({
 });
 
 const linha = z.object({
-  id,
+  ...base,
   tipo: z.literal('linha'),
   estilo: z.enum(['continua', 'seccionada', 'dupla']),
   cor: z.enum(['branca', 'amarela']),
@@ -142,24 +151,27 @@ const linha = z.object({
 });
 
 const elemento = z.object({
-  id,
+  ...base,
   tipo: z.enum(TIPOS_ELEMENTO),
   x: coordenada,
   y: coordenada,
   rotacao: z.number().min(-360).max(360),
   comprimento: dimensao,
   largura: dimensao,
-  cor: z.string().regex(/^#[0-9a-f]{6}$/i),
+  cor,
   rotulo: texto,
   valor: z.string().max(8).optional(),
+  vista: z.enum(['cima', 'tombado-direita', 'tombado-esquerda']).optional(),
+  posicao: z.enum(['anterior', 'impacto', 'repouso']).optional(),
+  grupo: id.optional(),
 });
 
 const eixo = z.object({ inicio: ponto, meio: ponto, fim: ponto });
 
-const frenagem = z.object({ id, tipo: z.literal('frenagem'), eixo, largura: dimensao, rotulo: texto });
+const frenagem = z.object({ ...base, tipo: z.literal('frenagem'), eixo, largura: dimensao, rotulo: texto });
 
 const sulcagem = z.object({
-  id,
+  ...base,
   tipo: z.literal('sulcagem'),
   pontos: z.array(ponto).min(2).max(LIMITE_PONTOS_TRACADO),
   espessura: dimensao,
@@ -167,7 +179,7 @@ const sulcagem = z.object({
 });
 
 const detritos = z.object({
-  id,
+  ...base,
   tipo: z.literal('detritos'),
   fragmentos: z.array(z.object({ x: coordenada, y: coordenada, tamanho: dimensao, rotacao: z.number().min(-360).max(360) }))
     .min(1).max(LIMITE_FRAGMENTOS),
@@ -181,20 +193,29 @@ const extremidade = z.discriminatedUnion('tipo', [
 
 const deslocamentoTexto = ponto.optional();
 
-const cota = z.object({ id, tipo: z.literal('cota'), inicio: extremidade, fim: extremidade, texto, deslocamentoTexto });
-const seta = z.object({ id, tipo: z.literal('seta'), inicio: extremidade, fim: extremidade, texto, deslocamentoTexto });
-const balao = z.object({ id, tipo: z.literal('balao'), alvo: extremidade, x: coordenada, y: coordenada, texto });
+const ponta = z.enum(['nenhuma', 'seta', 'bola', 'traco']);
+const estilo = z.object({
+  traco: z.enum(['cheio', 'tracejado', 'pontilhado', 'traco-ponto']).optional(),
+  inicio: ponta.optional(),
+  fim: ponta.optional(),
+  espessura: z.number().min(1).max(30).optional(),
+  cor: cor.optional(),
+}).optional();
+
+const cota = z.object({ ...base, tipo: z.literal('cota'), inicio: extremidade, fim: extremidade, texto, deslocamentoTexto, estilo });
+const seta = z.object({ ...base, tipo: z.literal('seta'), inicio: extremidade, fim: extremidade, texto, deslocamentoTexto, estilo });
+const balao = z.object({ ...base, tipo: z.literal('balao'), alvo: extremidade, x: coordenada, y: coordenada, texto });
 const circulo = z.object({
-  id, tipo: z.literal('circulo'), centro: extremidade, raio: dimensao, tracejado: z.boolean(), texto, deslocamentoTexto,
+  ...base, tipo: z.literal('circulo'), centro: extremidade, raio: dimensao, tracejado: z.boolean(), texto, deslocamentoTexto,
 });
 const textoLivre = z.object({
-  id, tipo: z.literal('texto'), x: coordenada, y: coordenada, rotacao: z.number().min(-360).max(360), tamanho: z.number().min(10).max(200), texto,
+  ...base, tipo: z.literal('texto'), x: coordenada, y: coordenada, rotacao: z.number().min(-360).max(360), tamanho: z.number().min(10).max(200), texto,
 });
 const trajetoria = z.object({
-  id,
+  ...base,
   tipo: z.literal('trajetoria'),
   pontos: z.array(ponto).min(2).max(LIMITE_PONTOS_TRACADO),
-  cor: z.string().regex(/^#[0-9a-f]{6}$/i),
+  cor,
   rotulo: texto,
 });
 

@@ -1,8 +1,10 @@
 import type { ReactNode } from 'react';
 import type { ElementoCroqui, TipoElementoCroqui } from '@shared/types/croqui.types';
-import { FONTE_CROQUI } from './formas';
+import { FONTE_CROQUI } from './texto';
+import { DESENHOS_LATERAIS } from './formasLaterais';
+import { animal, bicicleta, buraco, cone, lombada, manchaOleo, manchaSangue, motocicleta, patinete } from './formasObjetos';
 import { RECUOS_RODAS } from './geometria';
-import { Circle, Ellipse, Line, Rect, Text } from './konva';
+import { Circle, Ellipse, Group, Line, Rect, Text } from './konva';
 
 const ESCURO = '#111827';
 const VIDRO = '#1e293b';
@@ -52,19 +54,16 @@ const caminhonete: Desenho = elemento => {
   </>;
 };
 
-const motocicleta: Desenho = ({ comprimento: c, largura: l, cor }) => <>
-  {[1, -1].map(lado => <Rect key={lado} x={lado * 0.38 * c - c * 0.13} y={-l * 0.09} width={c * 0.26} height={l * 0.18} fill={ESCURO} cornerRadius={l * 0.09} />)}
-  <Ellipse radiusX={c * 0.27} radiusY={l * 0.24} fill={cor} stroke={ESCURO} strokeWidth={3} />
-  <Ellipse x={-c * 0.12} radiusX={c * 0.14} radiusY={l * 0.14} fill={VIDRO} />
-  <Line points={[c * 0.22, -l / 2, c * 0.26, 0, c * 0.22, l / 2]} stroke={ESCURO} strokeWidth={6} lineCap="round" />
-</>;
-
-const bicicleta: Desenho = ({ comprimento: c, largura: l, cor }) => <>
-  {[1, -1].map(lado => <Rect key={lado} x={lado * 0.36 * c - c * 0.17} y={-l * 0.06} width={c * 0.34} height={l * 0.12} fill={ESCURO} cornerRadius={l * 0.06} />)}
-  <Line points={[-c * 0.36, 0, c * 0.3, 0]} stroke={cor} strokeWidth={7} />
-  <Ellipse x={-c * 0.1} radiusX={c * 0.09} radiusY={l * 0.13} fill={cor} stroke={ESCURO} strokeWidth={2} />
-  <Line points={[c * 0.22, -l / 2, c * 0.26, 0, c * 0.22, l / 2]} stroke={ESCURO} strokeWidth={5} lineCap="round" />
-</>;
+const van: Desenho = elemento => {
+  const { comprimento: c, largura: l } = elemento;
+  return <>
+    {rodas(elemento)}
+    {carroceria(elemento, -c / 2, c, l * 0.18)}
+    {vidro([c * 0.28, -l * 0.42, c * 0.4, -l * 0.38, c * 0.4, l * 0.38, c * 0.28, l * 0.42])}
+    {[-0.3, -0.1, 0.1].map(posicao => <Line key={posicao} points={[posicao * c, -l * 0.34, posicao * c, l * 0.34]} stroke={ESCURO} strokeWidth={3} />)}
+    {faroes(elemento)}
+  </>;
+};
 
 const onibus: Desenho = elemento => {
   const { comprimento: c, largura: l } = elemento;
@@ -212,8 +211,11 @@ const placaProibido: Desenho = elemento => {
 };
 
 const DESENHOS: Record<TipoElementoCroqui, Desenho> = {
-  automovel, caminhonete, motocicleta, bicicleta, onibus, caminhao, carreta, pedestre, vitima,
+  automovel, caminhonete, van, motocicleta, bicicleta, patinete, onibus, caminhao, carreta, pedestre, vitima, animal,
   'ponto-impacto': pontoImpacto,
+  'mancha-oleo': manchaOleo,
+  'mancha-sangue': manchaSangue,
+  cone, buraco, lombada,
   norte, semaforo, poste, arvore, muro,
   'meio-fio': meioFio,
   defensa,
@@ -225,9 +227,13 @@ const DESENHOS: Record<TipoElementoCroqui, Desenho> = {
 
 /** Desenhado em coordenadas locais, com a frente voltada para +x. */
 export function FormaElemento({ elemento }: { elemento: ElementoCroqui }) {
+  const lateral = elemento.vista && elemento.vista !== 'cima' ? DESENHOS_LATERAIS[elemento.tipo] : undefined;
   // Área invisível: permite selecionar e arrastar figuras de traços finos.
   return <>
     <Rect x={-elemento.comprimento / 2} y={-elemento.largura / 2} width={elemento.comprimento} height={elemento.largura} fill="transparent" />
-    {DESENHOS[elemento.tipo](elemento)}
+    {lateral
+      // Tombado sobre a direita, as rodas apontam para a esquerda do sentido do veículo.
+      ? <Group scaleY={elemento.vista === 'tombado-direita' ? -1 : 1}>{lateral(elemento)}</Group>
+      : DESENHOS[elemento.tipo](elemento)}
   </>;
 }

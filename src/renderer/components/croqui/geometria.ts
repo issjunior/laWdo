@@ -8,8 +8,10 @@ import type {
 export const RECUOS_RODAS: Partial<Record<TipoElementoCroqui, { dianteira: number; traseira: number }>> = {
   automovel: { dianteira: 0.32, traseira: 0.32 },
   caminhonete: { dianteira: 0.32, traseira: 0.32 },
+  van: { dianteira: 0.33, traseira: 0.3 },
   motocicleta: { dianteira: 0.38, traseira: 0.38 },
   bicicleta: { dianteira: 0.36, traseira: 0.36 },
+  patinete: { dianteira: 0.4, traseira: 0.4 },
   onibus: { dianteira: 0.34, traseira: 0.28 },
   caminhao: { dianteira: 0.38, traseira: 0.3 },
   carreta: { dianteira: 0.43, traseira: 0.36 },
@@ -27,7 +29,18 @@ function localDaAncora(elemento: ElementoCroqui, ancora: string): { comprimento:
   if (!recuos || !ancora.startsWith('roda-')) return { comprimento: 0, largura: 0 };
   const comprimento = ancora.includes('dianteira') ? recuos.dianteira : -recuos.traseira;
   const largura = ancora.endsWith('esquerda') ? -0.5 : ancora.endsWith('direita') ? 0.5 : 0;
-  return { comprimento, largura };
+  return { comprimento, largura: larguraTombado(elemento, ancora) ?? largura };
+}
+
+/**
+ * Na vista lateral as rodas ficam todas do mesmo lado; as que tocam o chão, um pouco mais para fora,
+ * para continuarem distinguíveis das que estão no ar.
+ */
+function larguraTombado(elemento: ElementoCroqui, ancora: string): number | null {
+  if (!elemento.vista || elemento.vista === 'cima') return null;
+  const lado = elemento.vista === 'tombado-direita' ? -1 : 1;
+  if (!ancora.endsWith('esquerda') && !ancora.endsWith('direita')) return lado * 0.3;
+  return lado * (ancora.endsWith(lado < 0 ? 'direita' : 'esquerda') ? 0.36 : 0.24);
 }
 
 /** Ponto do vínculo `ancora` em um objeto que o aceita. */

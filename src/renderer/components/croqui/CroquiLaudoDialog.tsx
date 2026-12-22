@@ -254,7 +254,7 @@ export function CroquiLaudoDialog({ laudoId, onFechar, situarFigura, aplicarFigu
     const editor = editorRef.current;
     if (!ativo || !editor || !resumoAtivo) return;
     const revisao = ativo.revisao;
-    const bytes = await editor.exportar(comFundo);
+    const bytes = await editor.exportar(comFundo, { recortar: true });
     const resultado = await aplicarFigura({
       bytes,
       nome: gravadoRef.current.nome,

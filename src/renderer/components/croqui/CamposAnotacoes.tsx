@@ -2,11 +2,14 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { LIMITE_TEXTO_CROQUI } from '@shared/croqui/documento';
-import type { AnotacaoCroqui, ExtremidadeCota, ObjetoCroqui, TextoCroqui, TrajetoriaCroqui } from '@shared/types/croqui.types';
+import type {
+  AnotacaoCroqui, CotaCroqui, EstiloLinhaCroqui, ExtremidadeCota, ObjetoCroqui, SetaCroqui, TextoCroqui, TrajetoriaCroqui,
+} from '@shared/types/croqui.types';
 import { NOMES_ANCORAS } from '@shared/croqui/catalogo';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
-import { CampoMarcacao, CampoNumero } from './campos';
+import { CampoMarcacao, CampoNumero, CampoSelecao } from './campos';
+import { CORES_LINHA, estiloResolvido, PONTAS, TRACOS } from './estilo';
 import { textoDoBalao } from './formasAnotacoes';
 import { nomeDoObjeto } from './nomes';
 import { CORES_VEICULO } from './objetos';
@@ -19,6 +22,20 @@ const ROTULOS = {
   balao: { texto: 'Texto do balão', exemplo: 'Identificador do objeto' },
   circulo: { texto: 'Texto', exemplo: 'Ex.: área de colisão' },
 };
+
+/** Aparência comum às medições e às linhas. */
+function CamposTraco({ anotacao, onAlterarObjeto }: { anotacao: CotaCroqui | SetaCroqui; onAlterarObjeto: AlterarObjeto }) {
+  const estilo = estiloResolvido(anotacao.tipo, anotacao.estilo);
+  const alterar = (campos: EstiloLinhaCroqui, chave?: string) => onAlterarObjeto({ ...anotacao, estilo: { ...anotacao.estilo, ...campos } }, chave);
+  return <>
+    <CampoSelecao rotulo="Traço" valor={estilo.traco} opcoes={TRACOS} onAlterar={traco => alterar({ traco })} />
+    <CampoSelecao rotulo="Ponta no início" valor={estilo.inicio} opcoes={PONTAS} onAlterar={inicio => alterar({ inicio })} />
+    <CampoSelecao rotulo="Ponta no fim" valor={estilo.fim} opcoes={PONTAS} onAlterar={fim => alterar({ fim })} />
+    <CampoNumero rotulo="Espessura na figura (mm)" valor={estilo.espessura / 10} minimo={0.2} maximo={3}
+      onAlterar={mm => alterar({ espessura: mm * 10 }, `espessura:${anotacao.id}`)} />
+    <CampoSelecao rotulo="Cor" valor={estilo.cor} opcoes={CORES_LINHA} onAlterar={cor => alterar({ cor })} />
+  </>;
+}
 
 export function CamposAnotacao({ anotacao, objetos, onAlterarObjeto }: {
   anotacao: AnotacaoCroqui; objetos: ObjetoCroqui[]; onAlterarObjeto: AlterarObjeto;
@@ -45,6 +62,7 @@ export function CamposAnotacao({ anotacao, objetos, onAlterarObjeto }: {
     <dl className="grid gap-1 text-sm">
       {pontas.map(([nome, ponta]) => <div key={nome}><dt className="text-xs text-muted-foreground">{nome}</dt><dd>{descrever(ponta)}</dd></div>)}
     </dl>
+    {(anotacao.tipo === 'cota' || anotacao.tipo === 'seta') && <CamposTraco anotacao={anotacao} onAlterarObjeto={onAlterarObjeto} />}
     {anotacao.tipo === 'circulo' && <>
       <CampoNumero rotulo="Raio na figura (mm)" valor={anotacao.raio / 10} minimo={1} maximo={150} onAlterar={mm => onAlterarObjeto({ ...anotacao, raio: mm * 10 }, `raio:${anotacao.id}`)} />
       <CampoMarcacao rotulo="Linha tracejada" marcado={anotacao.tracejado} onAlterar={tracejado => onAlterarObjeto({ ...anotacao, tracejado })} />

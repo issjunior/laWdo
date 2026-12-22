@@ -128,6 +128,30 @@ export function estadoDaVia(via: ViaCroqui, t: number): Estado {
 /** Abaixo desta fração a faixa em formação ou extinção ainda não recebe divisória. */
 const FRACAO_MINIMA_DIVISORIA = 0.25;
 
+/** Sobreposição sob a pista, para não sobrar fresta entre a mata e a borda. */
+export const SOBRA_VEGETACAO = 2;
+
+/** Faixas de mata além das bordas, cada uma como um polígono próprio. */
+export function vegetacaoDaVia(via: ViaCroqui): number[][] {
+  if (!via.vegetacaoEsquerda && !via.vegetacaoDireita) return [];
+  const posicoes = new Set(Array.from({ length: AMOSTRAS_EIXO + 1 }, (_, indice) => indice / AMOSTRAS_EIXO));
+  for (const secao of via.secoes) {
+    posicoes.add(secao.posicao);
+    posicoes.add(secao.fim);
+  }
+  const amostras = [...posicoes].sort((a, b) => a - b).map(t => ({ ...pontoDoEixo(via.eixo, t), estado: estadoDaVia(via, t) }));
+  return [
+    { lado: 1, largura: via.vegetacaoDireita, acostamento: via.acostamentoDireita },
+    { lado: -1, largura: via.vegetacaoEsquerda, acostamento: via.acostamentoEsquerda },
+  ].filter(item => item.largura > 0).map(({ lado, largura, acostamento }) => {
+    const linha = (afastamento: number, trecho: typeof amostras) => trecho.flatMap(a => {
+      const d = lado * (a.estado.meioCanteiro + (lado > 0 ? a.estado.larguraDireita : a.estado.larguraEsquerda) + acostamento + afastamento);
+      return [a.x + a.nx * d, a.y + a.ny * d];
+    });
+    return [...linha(-SOBRA_VEGETACAO, amostras), ...linha(largura, [...amostras].reverse())];
+  });
+}
+
 export function desenharVia(via: ViaCroqui): DesenhoPista {
   const posicoes = new Set(Array.from({ length: AMOSTRAS_EIXO + 1 }, (_, indice) => indice / AMOSTRAS_EIXO));
   for (const secao of via.secoes) {

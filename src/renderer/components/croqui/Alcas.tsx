@@ -156,6 +156,7 @@ export function AlcasPontos({ original, atual, interacao }: {
       return (
         <Circle
           key={`meio-${i}`}
+          name="alca"
           {...meio}
           radius={5 * interacao.unidadePx}
           fill="#2563eb"

@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { FileDown, FilePlus2, FolderOpen, ImageDown, LibraryBig, Save, SaveAll } from 'lucide-react';
+import { FileDown, FilePlus2, FolderOpen, ImageDown, LibraryBig, Save } from 'lucide-react';
 import { useRegistrarAlteracoesPendentes, useSolicitarSaida } from '@/contexts/AlteracoesPendentesContext';
 import { interpretarCroqui } from '@shared/croqui/documento';
 import type { DocumentoCroqui, RespostaArquivoCroqui } from '@shared/types/croqui.types';
@@ -107,7 +107,8 @@ export function FerramentaCroqui() {
     setExportando(true);
     try {
       await operarArquivo(async () => {
-        const imagem = await editor.exportar(comFundo);
+        // A figura solta é recortada no desenho; o PDF mantém a folha inteira.
+        const imagem = await editor.exportar(comFundo, { recortar: formato === 'png' });
         return formato === 'png'
           ? window.ipcAPI.croqui.exportarPng(imagem, enquadramento)
           : window.ipcAPI.croqui.exportarPdf(imagem, enquadramento);
@@ -147,8 +148,7 @@ export function FerramentaCroqui() {
             <div className="flex flex-wrap gap-2">
               <BotaoBarra texto rotulo="Novo" icone={FilePlus2} disabled={ocupado} onClick={() => solicitarSaida(() => carregar(criarDocumento(), null))} />
               <BotaoBarra texto rotulo="Abrir" icone={FolderOpen} disabled={ocupado} onClick={() => solicitarSaida(() => { void abrir(); })} />
-              <BotaoBarra texto rotulo="Salvar" icone={Save} disabled={ocupado} onClick={() => { void salvar(); }} />
-              <BotaoBarra texto rotulo="Salvar como" icone={SaveAll} disabled={ocupado} onClick={() => { void salvar(true); }} />
+              <BotaoBarra texto rotulo="Salvar" dica="Salvar (Ctrl+S; Ctrl+Shift+S grava uma cópia)" icone={Save} disabled={ocupado} onClick={() => { void salvar(); }} />
               <BotaoBarra texto rotulo="Exportar PNG" icone={ImageDown} disabled={ocupado} onClick={() => pedirExportacao('png')} />
               <BotaoBarra texto rotulo="PDF A4" icone={FileDown} disabled={ocupado} onClick={() => pedirExportacao('pdf')} />
               <BotaoBarra texto rotulo="Modelos" icone={LibraryBig} disabled={ocupado} onClick={() => setModelos({

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import type { KonvaEventObject, Node as NoKonva } from 'konva/lib/Node';
 import type { FundoCroqui, RecursoCroqui } from '@shared/types/croqui.types';
-import { FONTE_CROQUI } from './formas';
+import { FONTE_CROQUI } from './texto';
 import { urlDoRecurso } from './fundo';
 import { Group, Image, Rect, Text } from './konva';
 import { normalizarAngulo } from './vinculos';
@@ -89,14 +89,20 @@ export function CamadaFundo({ fundo, recurso, editavel, onCarregar, onSelecionar
   );
 }
 
+/** Quadro da atribuição, em unidades da folha; `null` quando não há crédito. */
+export function caixaDoCredito(credito: string, larguraFolha: number) {
+  if (!credito.trim()) return null;
+  return { largura: Math.min(larguraFolha, credito.length * CORPO_CREDITO * 0.55 + 16), altura: CORPO_CREDITO + 12 };
+}
+
 /** Atribuição impressa no canto inferior direito enquanto o fundo aparece. */
 export function CreditoFundo({ credito, largura, altura }: { credito: string; largura: number; altura: number }) {
-  if (!credito.trim()) return null;
-  const caixa = Math.min(largura, credito.length * CORPO_CREDITO * 0.55 + 16);
+  const caixa = caixaDoCredito(credito, largura);
+  if (!caixa) return null;
   return (
-    <Group x={largura - caixa} y={altura - CORPO_CREDITO - 12}>
-      <Rect width={caixa} height={CORPO_CREDITO + 12} fill="#ffffff" opacity={0.85} />
-      <Text width={caixa} y={6} align="center" text={credito} fontSize={CORPO_CREDITO} fontFamily={FONTE_CROQUI} fill="#111827" wrap="none" ellipsis />
+    <Group x={largura - caixa.largura} y={altura - caixa.altura}>
+      <Rect width={caixa.largura} height={caixa.altura} fill="#ffffff" opacity={0.85} />
+      <Text width={caixa.largura} y={6} align="center" text={credito} fontSize={CORPO_CREDITO} fontFamily={FONTE_CROQUI} fill="#111827" wrap="none" ellipsis />
     </Group>
   );
 }

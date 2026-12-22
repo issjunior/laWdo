@@ -41,13 +41,15 @@ function exigirEnquadramento(valor: unknown): OrientacaoCroqui {
   return valor;
 }
 
-function exigirPng(valor: unknown, enquadramento: OrientacaoCroqui): Buffer {
+/** Com recorte, a figura pode ser menor que a folha, nunca maior. */
+function exigirPng(valor: unknown, enquadramento: OrientacaoCroqui, permitirRecorte: boolean): Buffer {
   if (!(valor instanceof Uint8Array) || valor.byteLength < 33 || valor.byteLength > LIMITE_IMAGEM_BYTES) {
     throw new ErroCroqui('A figura gerada é inválida ou grande demais.');
   }
   const imagem = Buffer.from(valor.buffer, valor.byteOffset, valor.byteLength);
   const folha = FOLHAS_CROQUI[enquadramento];
-  if (!imagem.subarray(0, 8).equals(ASSINATURA_PNG) || imagem.readUInt32BE(16) !== folha.larguraPx || imagem.readUInt32BE(20) !== folha.alturaPx) {
+  const cabe = (medida: number, limite: number) => permitirRecorte ? medida > 0 && medida <= limite : medida === limite;
+  if (!imagem.subarray(0, 8).equals(ASSINATURA_PNG) || !cabe(imagem.readUInt32BE(16), folha.larguraPx) || !cabe(imagem.readUInt32BE(20), folha.alturaPx)) {
     throw new ErroCroqui('A figura gerada não corresponde ao enquadramento escolhido.');
   }
   return imagem;
@@ -72,9 +74,9 @@ export const croquiService = {
     await gravarComSeguranca(caminho, JSON.stringify(documento));
   },
 
-  prepararFigura(imagem: unknown, enquadramento: unknown) {
+  prepararFigura(imagem: unknown, enquadramento: unknown, permitirRecorte = false) {
     const orientacao = exigirEnquadramento(enquadramento);
-    return { orientacao, imagem: exigirPng(imagem, orientacao) };
+    return { orientacao, imagem: exigirPng(imagem, orientacao, permitirRecorte) };
   },
 
   async exportarPng(caminho: string, imagem: Buffer): Promise<void> {

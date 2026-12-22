@@ -1,7 +1,7 @@
 import type { BracoCroqui, CruzamentoCroqui, PontoCroqui } from '@shared/types/croqui.types';
 import {
   AFASTAMENTO_MEIO_FIO, COR_CANTEIRO, CORES_PISTA, linhaBorda, linhaDivisoria, linhasEixo, linhasMeioFio, RECUO_BORDA,
-  type DesenhoPista, type LinhaPista, type Preenchimento,
+  SOBRA_VEGETACAO, type DesenhoPista, type LinhaPista, type Preenchimento,
 } from './pista';
 
 export const NOMES_BRACOS = ['A', 'B', 'C', 'D'];
@@ -69,6 +69,27 @@ function calcularCantos(cruzamento: CruzamentoCroqui, aDireita: (b: BracoCroqui)
     return { a, b, pontoA: pontoDoBraco(cruzamento, bracos[a], direita[a], dA), pontoB: pontoDoBraco(cruzamento, bracos[b], esquerda[b], dB) };
   });
   return { direita, esquerda, pares };
+}
+
+/** Faixas de mata além das bordas dos braços, unidas nas esquinas. */
+export function vegetacaoDoCruzamento(cruzamento: CruzamentoCroqui): number[][] {
+  const { bracos } = cruzamento;
+  if (!bracos.some(braco => braco.vegetacaoEsquerda || braco.vegetacaoDireita)) return [];
+  const bordas = calcularCantos(cruzamento, bordaDireita, bordaEsquerda);
+  const mata = calcularCantos(cruzamento, b => bordaDireita(b) + b.vegetacaoDireita, b => bordaEsquerda(b) - b.vegetacaoEsquerda);
+  return bracos.flatMap((braco, i) => [
+    { largura: braco.vegetacaoDireita, borda: bordaDireita(braco), lado: 1, naBorda: bordas.direita[i], naMata: mata.direita[i] },
+    { largura: braco.vegetacaoEsquerda, borda: bordaEsquerda(braco), lado: -1, naBorda: bordas.esquerda[i], naMata: mata.esquerda[i] },
+  ].filter(item => item.largura > 0).map(({ largura, borda, lado, naBorda, naMata }) => {
+    const dentro = borda - lado * SOBRA_VEGETACAO;
+    const fora = borda + lado * largura;
+    return [
+      pontoDoBraco(cruzamento, braco, naBorda, dentro), pontoDoBraco(cruzamento, braco, braco.comprimento, dentro),
+      pontoDoBraco(cruzamento, braco, braco.comprimento, fora), pontoDoBraco(cruzamento, braco, naMata, fora),
+      // Com o canto da borda, as matas de braços vizinhos encostam sem filete.
+      pontoDoBraco(cruzamento, braco, naBorda, borda),
+    ].flatMap(p => [p.x, p.y]);
+  }));
 }
 
 export function desenharCruzamento(cruzamento: CruzamentoCroqui): DesenhoPista {

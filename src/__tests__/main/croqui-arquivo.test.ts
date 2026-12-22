@@ -104,6 +104,13 @@ describe('arquivo do projeto de croqui', () => {
     expect(() => croquiService.prepararFigura('data:image/png', 'paisagem')).toThrow('inválida');
     expect(() => croquiService.prepararFigura(png(1890, 1417), 'quadrado')).toThrow('Enquadramento inválido');
   });
+
+  it('aceita PNG recortado somente até o tamanho da folha', () => {
+    expect(croquiService.prepararFigura(png(640, 480), 'paisagem', true).orientacao).toBe('paisagem');
+    expect(() => croquiService.prepararFigura(png(640, 480), 'paisagem')).toThrow('enquadramento');
+    expect(() => croquiService.prepararFigura(png(1890, 1418), 'paisagem', true)).toThrow('enquadramento');
+    expect(() => croquiService.prepararFigura(png(0, 480), 'paisagem', true)).toThrow('enquadramento');
+  });
 });
 
 describe('endereço do mapa', () => {

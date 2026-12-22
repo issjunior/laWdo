@@ -104,6 +104,24 @@ describe('inserção e atualização da figura', () => {
     expect(inserirFiguraNaSelecao).not.toHaveBeenCalled();
   });
 
+  it('libera a altura fixada à mão para o novo recorte não distorcer a figura', async () => {
+    const redimensionada = figura('a').replace('<img>', '<img width="320" height="240" style="height: 240px">');
+    const { aplicar, dependencias } = montar(redimensionada);
+    const editor = dependencias.obterEditorDoCursor();
+    Object.assign(editor, {
+      dom: {
+        setStyle: (no: HTMLElement, nome: string, valor: string) => no.style.setProperty(nome, valor),
+        setAttrib: (no: HTMLElement, nome: string) => no.removeAttribute(nome),
+      },
+    });
+
+    expect(await aplicar([{ imagemId: 'a', revisao: 1 }])).toEqual({ ok: true, atualizou: true });
+    const imagem = editor.getBody().querySelector('img')!;
+    expect(imagem.hasAttribute('height')).toBe(false);
+    expect(imagem.style.height).toBe('auto');
+    expect(imagem.getAttribute('width')).toBe('320');
+  });
+
   it('não altera o laudo se a sessão mudar durante a preparação', async () => {
     const { aplicar, dependencias } = montar('');
     vi.mocked(prepararImagemParaEditor).mockImplementation(async () => {

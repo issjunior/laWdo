@@ -9,6 +9,7 @@ import { CenaCroqui, type ControleCena } from './CenaCroqui';
 
 const LADO_MINIATURA = 320;
 const nada = () => {};
+const SEM_SELECAO: readonly string[] = [];
 
 async function gerarMiniatura(figura: Uint8Array): Promise<string> {
   const imagem = await createImageBitmap(new Blob([new Uint8Array(figura)], { type: 'image/png' }));
@@ -82,7 +83,8 @@ export function SalvarModeloDialog({ documento, nomeInicial, onFechar }: Props) 
           </DialogDescription>
         </DialogHeader>
         <div className="pointer-events-none grid h-72" aria-label="Prévia do modelo">
-          <CenaCroqui ref={cenaRef} documento={previa} ferramenta="selecionar" selecionadoId={null} onSelecionar={nada} onAlterar={nada} onCriar={nada} />
+          <CenaCroqui ref={cenaRef} documento={previa} ferramenta="selecionar" selecionadosIds={SEM_SELECAO} panoramica={false} fragmentosId={null}
+            onSelecionar={nada} onAlterar={nada} onCriar={nada} onAjustarFragmentos={nada} />
         </div>
         <div className="space-y-1">
           <Label htmlFor="nome-modelo-croqui">Nome do modelo</Label>

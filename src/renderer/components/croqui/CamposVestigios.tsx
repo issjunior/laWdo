@@ -51,6 +51,6 @@ export function CamposDetritos({ detritos, onAlterarObjeto }: { detritos: Detrit
     <CampoNumero rotulo="Quantidade" valor={detritos.fragmentos.length} minimo={1} maximo={LIMITE_FRAGMENTOS} onAlterar={quantidade => onAlterarObjeto(alterarQuantidade(detritos, quantidade), chave('quantidade'))} />
     <CampoNumero rotulo="Tamanho médio (mm)" valor={tamanhoMedio(detritos) / 10} minimo={0.5} maximo={10} onAlterar={mm => onAlterarObjeto(alterarTamanho(detritos, mm * 10), chave('tamanho'))} />
     {varios && <CampoNumero rotulo="Dispersão (raio em mm)" valor={raioDispersao(detritos) / 10} minimo={1} maximo={80} onAlterar={mm => onAlterarObjeto(alterarDispersao(detritos, mm * 10), chave('dispersao'))} />}
-    <p className="text-xs text-muted-foreground">Arraste um fragmento pelo ponto branco para reposicioná-lo; duplo clique o retira.</p>
+    <p className="text-xs text-muted-foreground">Arraste a caixa para levar a área inteira; as alças giram, ampliam e esticam. Para mexer em um fragmento por vez, dê duplo clique na caixa: o ponto branco o move e o duplo clique o retira.</p>
   </>;
 }

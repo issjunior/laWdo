@@ -1,10 +1,10 @@
 /** Elementos posicionados do croqui. A lista é a fonte única de tipos, medidas iniciais, pontos de vínculo e rótulos. */
 
 export const TIPOS_ELEMENTO = [
-  'automovel', 'caminhonete', 'motocicleta', 'bicicleta', 'onibus', 'caminhao', 'carreta',
-  'pedestre', 'vitima',
-  'ponto-impacto', 'norte',
-  'semaforo', 'poste', 'arvore', 'muro', 'meio-fio', 'defensa',
+  'automovel', 'caminhonete', 'van', 'motocicleta', 'bicicleta', 'patinete', 'onibus', 'caminhao', 'carreta',
+  'pedestre', 'vitima', 'animal',
+  'ponto-impacto', 'mancha-oleo', 'mancha-sangue', 'norte',
+  'semaforo', 'poste', 'arvore', 'muro', 'meio-fio', 'defensa', 'cone', 'buraco', 'lombada',
   'placa-parada', 'placa-preferencia', 'placa-velocidade', 'placa-proibido',
 ] as const;
 
@@ -46,14 +46,19 @@ const fixo = (
 export const ELEMENTOS_CROQUI: Record<TipoElementoCroqui, DefinicaoElemento> = {
   automovel: veiculo('Automóvel', 220, 100),
   caminhonete: veiculo('Caminhonete', 260, 110),
+  van: veiculo('Van', 250, 115),
   motocicleta: veiculo('Motocicleta', 120, 46, DUAS),
   bicicleta: veiculo('Bicicleta', 110, 40, DUAS),
+  patinete: veiculo('Patinete', 80, 34, DUAS),
   onibus: veiculo('Ônibus', 560, 130),
   caminhao: veiculo('Caminhão', 420, 130),
   carreta: veiculo('Carreta', 720, 130),
   pedestre: fixo('Pedestre', 'pessoa', 56, 70, '#f97316', { prefixo: 'P', rotuloAbaixo: true }),
   vitima: fixo('Vítima em repouso', 'pessoa', 150, 90, '#b91c1c', { prefixo: 'P', rotuloAbaixo: true }),
+  animal: fixo('Animal', 'pessoa', 120, 56, '#92400e', { prefixo: 'A', rotuloAbaixo: true }),
   'ponto-impacto': fixo('Ponto de impacto', 'marcacao', 70, 70, '#dc2626', { prefixo: 'PI', rotuloAbaixo: true }),
+  'mancha-oleo': fixo('Mancha de óleo', 'marcacao', 140, 100, '#1c1917', { proporcional: false, prefixo: 'MO', rotuloAbaixo: true }),
+  'mancha-sangue': fixo('Mancha de sangue', 'marcacao', 110, 90, '#7f1d1d', { proporcional: false, prefixo: 'MS', rotuloAbaixo: true }),
   norte: fixo('Norte', 'marcacao', 90, 130, '#111827'),
   semaforo: fixo('Semáforo', 'urbano', 90, 34, '#1f2937', { rotuloAbaixo: true }),
   poste: fixo('Poste', 'urbano', 44, 44, '#6b7280', { rotuloAbaixo: true }),
@@ -61,6 +66,9 @@ export const ELEMENTOS_CROQUI: Record<TipoElementoCroqui, DefinicaoElemento> = {
   muro: fixo('Muro', 'urbano', 300, 26, '#78716c', { proporcional: false, rotuloAbaixo: true }),
   'meio-fio': fixo('Meio-fio', 'urbano', 300, 14, '#d4d4d8', { proporcional: false, rotuloAbaixo: true }),
   defensa: fixo('Defensa', 'urbano', 300, 20, '#9ca3af', { proporcional: false, rotuloAbaixo: true }),
+  cone: fixo('Cone', 'urbano', 40, 40, '#f97316', { rotuloAbaixo: true }),
+  buraco: fixo('Buraco', 'urbano', 90, 70, '#292524', { proporcional: false, rotuloAbaixo: true }),
+  lombada: fixo('Lombada', 'urbano', 50, 280, '#facc15', { proporcional: false, rotuloAbaixo: true }),
   'placa-parada': fixo('Parada obrigatória', 'sinalizacao', 76, 76, '#dc2626', { rotuloAbaixo: true }),
   'placa-preferencia': fixo('Dê a preferência', 'sinalizacao', 80, 80, '#dc2626', { rotuloAbaixo: true }),
   'placa-velocidade': fixo('Velocidade máxima', 'sinalizacao', 76, 76, '#dc2626', { rotuloAbaixo: true, valor: '60' }),

@@ -3,10 +3,10 @@ import type {
 } from '@shared/types/croqui.types';
 import { CORES_PISTA, COR_CANTEIRO, type DesenhoPista } from './pista';
 import { Line, Rect, Text } from './konva';
+import { FONTE_CROQUI } from './texto';
+import { Mata } from './Vegetacao';
 import { amostrarEixo, tracadoIrregular } from './vestigios';
 
-// Fonte do sistema: a figura não muda quando o aplicativo está sem rede.
-export const FONTE_CROQUI = 'Arial';
 const TAMANHO_TEXTO = 36;
 
 const APARENCIA_AREA: Record<SuperficieCroqui, { fill: string; stroke?: string; strokeWidth?: number }> = {
@@ -27,7 +27,11 @@ export function FormaPista({ desenho }: { desenho: DesenhoPista }) {
 }
 
 export function FormaArea({ area }: { area: AreaCroqui }) {
-  return <Line points={area.pontos.flatMap(p => [p.x, p.y])} closed {...APARENCIA_AREA[area.superficie]} />;
+  const pontos = area.pontos.flatMap(p => [p.x, p.y]);
+  return <>
+    <Line points={pontos} closed {...APARENCIA_AREA[area.superficie]} />
+    {area.superficie === 'vegetacao' && <Mata trechos={[pontos]} />}
+  </>;
 }
 
 export function FormaFrenagem({ marca }: { marca: FrenagemCroqui }) {
@@ -131,24 +135,4 @@ export function Rotulo({ x, y, texto, rotacao = 0, acima = false }: PontoCroqui 
     offsetY={acima ? TAMANHO_TEXTO + 10 : TAMANHO_TEXTO / 2} align="center" wrap="none" listening={false}
     fontFamily={FONTE_CROQUI} fontSize={TAMANHO_TEXTO} fontStyle="bold" fill="#111827"
     stroke="#ffffff" strokeWidth={8} lineJoin="round" fillAfterStrokeEnabled />;
-}
-
-function seta(ponta: PontoCroqui, direcao: number): number[] {
-  const canto = (abertura: number) => [ponta.x + 24 * Math.cos(direcao + abertura), ponta.y + 24 * Math.sin(direcao + abertura)];
-  return [ponta.x, ponta.y, ...canto(0.35), ...canto(-0.35)];
-}
-
-export function FormaCota({ inicio, fim, texto, posicaoTexto }: { inicio: PontoCroqui; fim: PontoCroqui; texto: string; posicaoTexto: PontoCroqui }) {
-  const direcao = Math.atan2(fim.y - inicio.y, fim.x - inicio.x);
-  let rotacao = direcao * 180 / Math.PI;
-  if (rotacao > 90) rotacao -= 180;
-  if (rotacao <= -90) rotacao += 180;
-  const pontos = [inicio.x, inicio.y, fim.x, fim.y];
-  return <>
-    <Line points={pontos} stroke="#ffffff" strokeWidth={9} hitStrokeWidth={40} />
-    <Line points={pontos} stroke="#111827" strokeWidth={4} listening={false} />
-    <Line points={seta(inicio, direcao)} closed fill="#111827" listening={false} />
-    <Line points={seta(fim, direcao + Math.PI)} closed fill="#111827" listening={false} />
-    <Rotulo {...posicaoTexto} rotacao={rotacao} texto={texto} acima />
-  </>;
 }

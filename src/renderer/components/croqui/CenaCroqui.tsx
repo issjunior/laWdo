@@ -1,24 +1,26 @@
-import { useCallback, useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
+import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type Ref } from 'react';
 import type { Layer as CamadaKonva } from 'konva/lib/Layer';
 import type { KonvaEventObject, Node as NoKonva } from 'konva/lib/Node';
 import type { Stage as PalcoKonva } from 'konva/lib/Stage';
 import type { Transformer as TransformadorKonva } from 'konva/lib/shapes/Transformer';
 import { ehAnotacao, FOLHAS_CROQUI, LIMITE_PONTOS_AREA, LIMITE_PONTOS_TRACADO } from '@shared/croqui/documento';
 import { ELEMENTOS_CROQUI } from '@shared/croqui/catalogo';
-import type {
-  AnotacaoCroqui, DocumentoCroqui, ElementoCroqui, ExtremidadeCota, ObjetoCroqui, PinturaCroqui, PontoCroqui, TextoCroqui,
-} from '@shared/types/croqui.types';
+import type { DocumentoCroqui, EstiloLinhaCroqui, ExtremidadeCota, ObjetoCroqui, PontoCroqui } from '@shared/types/croqui.types';
 import { AlcasAnotacao, AlcasCruzamento, AlcasDetritos, AlcasFrenagem, AlcasLinha, AlcasPontos, AlcasVia, type InteracaoAlcas } from './Alcas';
-import { desenharCruzamento } from './cruzamento';
-import { FormaArea, FormaCota, FormaDetritos, FormaFrenagem, FormaLinha, FormaPintura, FormaPista, FormaSulcagem, Rotulo } from './formas';
-import { FormaElemento } from './formasElementos';
-import { CamadaFundo, CreditoFundo, ID_FUNDO } from './CamadaFundo';
-import { FormaBalao, FormaCirculo, FormaLegenda, FormaSeta, FormaTexto, FormaTrajetoria, textoDoBalao } from './formasAnotacoes';
-import { ehElemento, extremidadeEm, listarAncoras, posicaoExtremidade, posicaoRotulo, posicaoTexto } from './geometria';
+import { caixaDoCredito, CamadaFundo, CreditoFundo, ID_FUNDO } from './CamadaFundo';
+import { ESTILO_LINHA_NOVA } from './estilo';
+import { comporFigura } from './exportacao';
+import { Rotulo } from './formas';
+import { FormaLegenda } from './formasAnotacoes';
+import { ehElemento, extremidadeEm, listarAncoras, posicaoExtremidade, posicaoRotulo } from './geometria';
 import { Circle, Group, Layer, Line, Rect, Stage, Transformer } from './konva';
-import { criarArea, criarBalao, criarCirculo, criarCota, criarSeta, criarSulcagem, criarTrajetoria, deslocarObjeto, substituirObjeto } from './objetos';
-import { desenharVia } from './pista';
-import { moverPintura, normalizarAngulo } from './vinculos';
+import { ehPosicionado, ObjetoCena, type AcoesObjeto } from './ObjetoCena';
+import { criarArea, criarBalao, criarCirculo, criarCota, criarSeta, criarSulcagem, criarTrajetoria, substituirObjeto } from './objetos';
+import { SelecaoGrupo } from './SelecaoGrupo';
+import { limitesDosObjetos } from './transformacao';
+import { useGestosCena } from './useGestosCena';
+import { Vegetacao } from './Vegetacao';
+import { identificacaoDesenhada } from './veiculos';
 
 export type FerramentaCena = 'selecionar' | 'cota' | 'seta' | 'balao' | 'circulo' | 'area' | 'sulcagem' | 'trajetoria';
 
@@ -32,26 +34,14 @@ const TRACADOS: Partial<Record<FerramentaCena, { minimo: number; maximo: number;
   trajetoria: { minimo: 2, maximo: LIMITE_PONTOS_TRACADO, fechado: false },
 };
 
-function FormaLivre({ objeto }: { objeto: ObjetoCroqui }) {
-  switch (objeto.tipo) {
-    case 'via': return <FormaPista desenho={desenharVia(objeto)} />;
-    case 'cruzamento': return <FormaPista desenho={desenharCruzamento(objeto)} />;
-    case 'area': return <FormaArea area={objeto} />;
-    case 'frenagem': return <FormaFrenagem marca={objeto} />;
-    case 'sulcagem': return <FormaSulcagem sulcagem={objeto} />;
-    case 'detritos': return <FormaDetritos detritos={objeto} />;
-    case 'linha': return <FormaLinha linha={objeto} />;
-    case 'trajetoria': return <FormaTrajetoria trajetoria={objeto} />;
-    default: return null;
-  }
-}
-
 export interface ControleCena {
-  /** Figura do enquadramento em 300 ppp, sem controles de edição; o fundo entra somente se pedido. */
-  exportar: (comFundo: boolean) => Promise<Uint8Array>;
+  /** Figura em 300 ppp, sem controles de edição; o fundo entra somente se pedido e o recorte, na área usada. */
+  exportar: (comFundo: boolean, opcoes?: { recortar?: boolean }) => Promise<Uint8Array>;
   ajustar: () => void;
   aproximar: (fator: number) => void;
   centroVisivel: () => PontoCroqui;
+  /** O ponteiro está sobre o desenho. */
+  sobPonteiro: () => boolean;
   /** Interrompe um arraste ou transformação sem registrar a alteração. */
   cancelarInteracao: () => boolean;
   /** Conclui a superfície ou o traçado em desenho; devolve `false` enquanto faltarem pontos. */
@@ -62,10 +52,17 @@ interface Props {
   ref: Ref<ControleCena>;
   documento: DocumentoCroqui;
   ferramenta: FerramentaCena;
-  selecionadoId: string | null;
-  onSelecionar: (id: string | null) => void;
+  selecionadosIds: readonly string[];
+  /** Mover vista ligado ou barra de espaço pressionada. */
+  panoramica: boolean;
+  /** Área de detritos em ajuste fragmento a fragmento. */
+  fragmentosId: string | null;
+  /** Modelo escolhido para a próxima medição. */
+  estiloMedicao?: EstiloLinhaCroqui;
+  onSelecionar: (ids: string[]) => void;
   onAlterar: (documento: DocumentoCroqui) => void;
   onCriar: (objeto: ObjetoCroqui) => void;
+  onAjustarFragmentos: (id: string) => void;
 }
 
 const ALCANCE_ANCORA_PX = 14;
@@ -73,35 +70,16 @@ const ALCANCE_ESCALA = { minima: 0.08, maxima: 4 };
 
 const limitar = (valor: number, minimo: number, maximo: number) => Math.min(maximo, Math.max(minimo, valor));
 
-/** Objetos com posição, rotação e tamanho próprios, que aceitam as alças de transformação. */
-type Posicionado = ElementoCroqui | PinturaCroqui;
-const ehPosicionado = (objeto: ObjetoCroqui): objeto is Posicionado => ehElemento(objeto) || (objeto.tipo === 'pintura' && !objeto.vinculo);
-
-function Anotacao({ anotacao, objetos }: { anotacao: AnotacaoCroqui; objetos: ObjetoCroqui[] }) {
-  if (anotacao.tipo === 'balao') {
-    return <FormaBalao ponta={posicaoExtremidade(anotacao.alvo, objetos)} x={anotacao.x} y={anotacao.y} texto={textoDoBalao(anotacao, objetos)} />;
-  }
-  if (anotacao.tipo === 'circulo') {
-    return <FormaCirculo centro={posicaoExtremidade(anotacao.centro, objetos)} raio={anotacao.raio} tracejado={anotacao.tracejado}
-      texto={anotacao.texto} posicaoTexto={posicaoTexto(anotacao, objetos)} />;
-  }
-  const Forma = anotacao.tipo === 'cota' ? FormaCota : FormaSeta;
-  return <Forma inicio={posicaoExtremidade(anotacao.inicio, objetos)} fim={posicaoExtremidade(anotacao.fim, objetos)}
-    texto={anotacao.texto} posicaoTexto={posicaoTexto(anotacao, objetos)} />;
+/** Interação em curso: o documento mostrado e, no arraste nativo, o objeto que o Konva está movendo. */
+interface Previa {
+  documento: DocumentoCroqui;
+  nativoId?: string;
 }
 
-function elementoDoNo(elemento: Posicionado, no: NoKonva): Posicionado {
-  return {
-    ...elemento,
-    x: no.x(),
-    y: no.y(),
-    rotacao: normalizarAngulo(no.rotation()),
-    comprimento: limitar(elemento.comprimento * Math.abs(no.scaleX()), 10, 2000),
-    largura: limitar(elemento.largura * Math.abs(no.scaleY()), 10, 2000),
-  };
-}
-
-export function CenaCroqui({ ref, documento, ferramenta, selecionadoId, onSelecionar, onAlterar, onCriar }: Props) {
+export function CenaCroqui({
+  ref, documento, ferramenta, selecionadosIds, panoramica, fragmentosId, estiloMedicao,
+  onSelecionar, onAlterar, onCriar, onAjustarFragmentos,
+}: Props) {
   const folha = FOLHAS_CROQUI[documento.enquadramento];
   const areaRef = useRef<HTMLDivElement>(null);
   const palcoRef = useRef<PalcoKonva>(null);
@@ -109,12 +87,14 @@ export function CenaCroqui({ ref, documento, ferramenta, selecionadoId, onSeleci
   const fundoRef = useRef<CamadaKonva>(null);
   const creditoRef = useRef<CamadaKonva>(null);
   const transformadorRef = useRef<TransformadorKonva>(null);
+  const transformadorGrupoRef = useRef<TransformadorKonva>(null);
+  const acoesRef = useRef<AcoesObjeto | null>(null);
   const emArrasteRef = useRef<NoKonva | null>(null);
   const canceladoRef = useRef(false);
   const [area, setArea] = useState({ largura: 0, altura: 0 });
   const [vista, setVista] = useState({ escala: 0.4, x: 0, y: 0 });
   // Estado durante o arraste: as cotas acompanham e só o resultado final entra no histórico.
-  const [previa, setPrevia] = useState<ObjetoCroqui | null>(null);
+  const [previa, setPrevia] = useState<Previa | null>(null);
   const [primeiroPonto, setPrimeiroPonto] = useState<ExtremidadeCota | null>(null);
   const [cursor, setCursor] = useState<PontoCroqui | null>(null);
   const [tracado, setTracado] = useState<PontoCroqui[]>([]);
@@ -122,8 +102,18 @@ export function CenaCroqui({ ref, documento, ferramenta, selecionadoId, onSeleci
   const [cargasFundo, setCargasFundo] = useState(0);
   const aoCarregarFundo = useCallback(() => setCargasFundo(valor => valor + 1), []);
 
-  const visivel = previa ? substituirObjeto(documento, previa) : documento;
-  const selecionado = visivel.objetos.find(objeto => objeto.id === selecionadoId);
+  const visivel = previa?.documento ?? documento;
+  const selecionando = ferramenta === 'selecionar';
+  const selecionados = useMemo(() => {
+    const ids = new Set(selecionadosIds);
+    return documento.objetos.filter(objeto => ids.has(objeto.id));
+  }, [documento, selecionadosIds]);
+  const livres = useMemo(() => new Set(selecionados.filter(objeto => !objeto.bloqueado).map(objeto => objeto.id)), [selecionados]);
+  /** Objeto que mostra alças próprias: somente quando é o único selecionado. */
+  const unico = selecionados.length === 1 && !selecionados[0].bloqueado ? selecionados[0] : undefined;
+  const emGrupo = selecionando && (livres.size > 1
+    || selecionados.some(objeto => objeto.tipo === 'detritos' && livres.has(objeto.id) && objeto.id !== fragmentosId));
+  const selecionado = unico && visivel.objetos.find(objeto => objeto.id === unico.id);
   const unidadePx = 1 / vista.escala;
   const tolerancia = ALCANCE_ANCORA_PX * unidadePx;
 
@@ -148,19 +138,19 @@ export function CenaCroqui({ ref, documento, ferramenta, selecionadoId, onSeleci
   useEffect(() => { setPrimeiroPonto(null); setTracado([]); setCursor(null); }, [ferramenta, documento.id]);
   useEffect(() => { setPrevia(null); }, [documento]);
 
+  const gestos = useGestosCena({ palcoRef, cenaRef, documento, selecionando, selecionadosIds, panoramica, setVista, onSelecionar });
+
   // Depende do documento registrado, não da prévia, para não reanexar a cada quadro do arraste.
   useEffect(() => {
     const transformador = transformadorRef.current;
     if (!transformador) return;
-    const alvo = documento.objetos.find(objeto => objeto.id === selecionadoId);
-    const posicionado = alvo ? ehPosicionado(alvo) : false;
-    let no = posicionado && ferramenta === 'selecionar' ? cenaRef.current?.findOne(`#${selecionadoId}`) : undefined;
+    const alvo = unico && ehPosicionado(unico) && selecionando ? cenaRef.current?.findOne(`#${unico.id}`) : undefined;
     // Sem objeto selecionado, o fundo destravado recebe as alças.
     const fundoLivre = documento.fundo && documento.fundo.visivel && !documento.fundo.bloqueado;
-    if (!selecionadoId && ferramenta === 'selecionar' && fundoLivre) no = fundoRef.current?.findOne(`#${ID_FUNDO}`);
+    const no = !selecionados.length && selecionando && fundoLivre ? fundoRef.current?.findOne(`#${ID_FUNDO}`) : alvo;
     transformador.nodes(no ? [no] : []);
     transformador.getLayer()?.batchDraw();
-  }, [documento, selecionadoId, ferramenta, cargasFundo]);
+  }, [documento, selecionados, unico, selecionando, cargasFundo]);
 
   const aproximarEm = useCallback((fator: number, alvo: PontoCroqui) => {
     setVista(atual => {
@@ -182,15 +172,17 @@ export function CenaCroqui({ ref, documento, ferramenta, selecionadoId, onSeleci
   useImperativeHandle(ref, () => ({
     concluirTracado,
     ajustar,
+    sobPonteiro: () => areaRef.current?.matches(':hover') ?? false,
     aproximar: fator => aproximarEm(fator, { x: area.largura / 2, y: area.altura / 2 }),
     centroVisivel: () => ({
       x: limitar((area.largura / 2 - vista.x) / vista.escala, 0, folha.largura),
       y: limitar((area.altura / 2 - vista.y) / vista.escala, 0, folha.altura),
     }),
     cancelarInteracao: () => {
-      const transformador = transformadorRef.current;
+      if (gestos.cancelar()) return true;
+      const transformador = [transformadorRef.current, transformadorGrupoRef.current].find(item => item?.isTransforming());
       const no = emArrasteRef.current;
-      if (transformador?.isTransforming()) {
+      if (transformador) {
         canceladoRef.current = true;
         transformador.stopTransform();
         return true;
@@ -207,13 +199,14 @@ export function CenaCroqui({ ref, documento, ferramenta, selecionadoId, onSeleci
       }
       return false;
     },
-    exportar: async comFundo => {
+    exportar: async (comFundo, opcoes) => {
       const camada = cenaRef.current;
       const palco = palcoRef.current;
       if (!camada || !palco) throw new Error('A área de desenho ainda não está pronta.');
       const fundo = comFundo && documento.fundo ? fundoRef.current?.findOne(`#${ID_FUNDO}`) : undefined;
       if (comFundo && documento.fundo && !fundo) throw new Error('A imagem de fundo ainda está carregando. Tente novamente.');
-      const camadas = fundo && fundoRef.current && creditoRef.current ? [fundoRef.current, camada, creditoRef.current] : [camada];
+      const camadas = fundo && fundoRef.current ? [fundoRef.current, camada] : [camada];
+      const credito = fundo && documento.fundo ? caixaDoCredito(documento.fundo.credito, folha.largura) : null;
       const escala = palco.scaleX();
       const posicao = palco.position();
       const fundoVisivel = fundo?.visible();
@@ -222,28 +215,28 @@ export function CenaCroqui({ ref, documento, ferramenta, selecionadoId, onSeleci
       // A visibilidade na edição não decide o que é exportado.
       fundo?.visible(true);
       creditoRef.current?.visible(true);
+      const desenhar = (item: CamadaKonva) => item.toCanvas({
+        x: 0, y: 0, width: folha.largura, height: folha.altura, pixelRatio: folha.larguraPx / folha.largura,
+      });
       let origens: HTMLCanvasElement[];
+      let telaCredito: HTMLCanvasElement | null;
       try {
-        origens = camadas.map(item => item.toCanvas({ x: 0, y: 0, width: folha.largura, height: folha.altura, pixelRatio: folha.larguraPx / folha.largura }));
+        origens = camadas.map(desenhar);
+        telaCredito = credito && creditoRef.current ? desenhar(creditoRef.current) : null;
       } finally {
         fundo?.visible(fundoVisivel ?? true);
         creditoRef.current?.visible(documento.fundo?.visivel ?? false);
         palco.scale({ x: escala, y: escala });
         palco.position(posicao);
       }
-      const destino = document.createElement('canvas');
-      destino.width = folha.larguraPx;
-      destino.height = folha.alturaPx;
-      const contexto = destino.getContext('2d');
-      if (!contexto) throw new Error('Não foi possível gerar a figura.');
-      contexto.fillStyle = '#ffffff';
-      contexto.fillRect(0, 0, destino.width, destino.height);
-      origens.forEach(origem => contexto.drawImage(origem, 0, 0));
-      const imagem = await new Promise<Blob | null>(resolver => destino.toBlob(resolver, 'image/png'));
-      if (!imagem) throw new Error('Não foi possível gerar a figura.');
-      return new Uint8Array(await imagem.arrayBuffer());
+      return comporFigura({
+        camadas: origens,
+        credito: credito && telaCredito ? { tela: telaCredito, ...credito } : null,
+        orientacao: documento.enquadramento,
+        recortar: opcoes?.recortar ?? false,
+      });
     },
-  }), [concluirTracado, ajustar, aproximarEm, area, vista, folha, primeiroPonto, tracado, documento.fundo]);
+  }), [concluirTracado, ajustar, aproximarEm, area, vista, folha, primeiroPonto, tracado, documento.fundo, documento.enquadramento, gestos]);
 
   const ponteiro = (): PontoCroqui | null => palcoRef.current?.getRelativePointerPosition() ?? null;
 
@@ -256,7 +249,7 @@ export function CenaCroqui({ ref, documento, ferramenta, selecionadoId, onSeleci
     setPrimeiroPonto(null);
     if (ferramenta === 'balao') onCriar(criarBalao(primeiroPonto, ponto));
     else if (ferramenta === 'circulo') onCriar(criarCirculo(primeiroPonto, distancia));
-    else onCriar(ferramenta === 'seta' ? criarSeta(primeiroPonto, extremidade) : criarCota(primeiroPonto, extremidade));
+    else onCriar(ferramenta === 'seta' ? criarSeta(primeiroPonto, extremidade, ESTILO_LINHA_NOVA) : criarCota(primeiroPonto, extremidade, estiloMedicao));
   };
 
   /** A superfície fecha no primeiro ponto; o traçado aberto termina ao clicar de novo no último. */
@@ -282,13 +275,7 @@ export function CenaCroqui({ ref, documento, ferramenta, selecionadoId, onSeleci
     if (regra) {
       const ponto = ponteiro();
       if (ponto) marcarPonto(ponto, regra);
-      return;
     }
-    if (evento.target === evento.target.getStage()) onSelecionar(null);
-  };
-
-  const selecionar = (evento: KonvaEventObject<MouseEvent>, id: string) => {
-    if (ferramenta === 'selecionar' && evento.evt.button === 0) onSelecionar(id);
   };
 
   const iniciarArraste = (evento: KonvaEventObject<DragEvent>) => {
@@ -306,32 +293,48 @@ export function CenaCroqui({ ref, documento, ferramenta, selecionadoId, onSeleci
     return false;
   };
 
-  const restaurarElemento = (no: NoKonva, elemento: Posicionado) => {
-    no.setAttrs({ x: elemento.x, y: elemento.y, rotation: elemento.rotacao, scaleX: 1, scaleY: 1 });
-    transformadorRef.current?.forceUpdate();
+  /** O objeto sob o ponteiro dentro da caixa do grupo, procurado na camada do desenho. */
+  const objetoSobPonteiro = () => {
+    const ponto = palcoRef.current?.getPointerPosition();
+    return ponto ? cenaRef.current?.getIntersection(ponto)?.findAncestor('.objeto', true)?.id() : undefined;
   };
 
-  const arrastar = (objeto: Exclude<ObjetoCroqui, AnotacaoCroqui>, dx: number, dy: number) => objeto.tipo === 'linha'
-    ? moverPintura(objeto, dx, dy, documento.objetos)
-    : deslocarObjeto(objeto, dx, dy);
+  const substituir = (objeto: ObjetoCroqui) => onAlterar(substituirObjeto(documento, objeto));
+  useLayoutEffect(() => {
+    acoesRef.current = {
+      documento: () => documento,
+      selecionar: (evento, id) => {
+        if (selecionando && evento.evt.button === 0) onSelecionar([id]);
+      },
+      iniciarArraste,
+      iniciarTransformacao: () => { canceladoRef.current = false; },
+      encerrar: encerrarArraste,
+      previa: objeto => setPrevia({ documento: substituirObjeto(documento, objeto), nativoId: objeto.id }),
+      alterar: substituir,
+      reanexar: () => transformadorRef.current?.forceUpdate(),
+    };
+  });
 
-  const original = documento.objetos.find(objeto => objeto.id === selecionadoId);
+  const original = unico;
   const interacao: InteracaoAlcas = {
     unidadePx,
     iniciar: iniciarArraste,
-    previa: setPrevia,
+    previa: objeto => setPrevia({ documento: substituirObjeto(documento, objeto) }),
     concluir: (restaurar, resultado) => {
-      if (encerrarArraste(restaurar)) onAlterar(substituirObjeto(documento, resultado()));
+      if (encerrarArraste(restaurar)) substituir(resultado());
     },
-    alterar: objeto => onAlterar(substituirObjeto(documento, objeto)),
+    alterar: substituir,
   };
+  // Contornos de quem está selecionado sem alças próprias: conjuntos e objetos travados.
+  const contornados = selecionados.length > 1 || selecionados.some(objeto => objeto.bloqueado) ? selecionadosIds : [];
   const mostrarAncoras = FERRAMENTAS_DE_PONTO.includes(ferramenta) || Boolean(selecionado && ehAnotacao(selecionado));
   const proporcional = Boolean(selecionado && ehElemento(selecionado) && ELEMENTOS_CROQUI[selecionado.tipo].proporcional);
+  const cursorVista = gestos.deslocando ? 'cursor-grabbing' : panoramica ? 'cursor-grab' : '';
 
   return (
     <div ref={areaRef} className="relative h-full min-h-0 w-full overflow-hidden rounded-md border bg-muted">
       <div
-        className="absolute inset-0"
+        className={`absolute inset-0 ${cursorVista}`}
         onMouseDownCapture={evento => {
           // Sem isto o navegador seleciona textos da interface e o arraste seguinte vira um arraste nativo,
           // que interrompe o desenho. Também impede que o clique roube o foco do campo da medida.
@@ -339,6 +342,7 @@ export function CenaCroqui({ ref, documento, ferramenta, selecionadoId, onSeleci
           window.getSelection()?.removeAllRanges();
           // Como o padrão foi impedido, o campo em edição é liberado aqui para os atalhos valerem no desenho.
           if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+          gestos.aoPressionar(evento);
         }}
       >
         <Stage
@@ -349,16 +353,12 @@ export function CenaCroqui({ ref, documento, ferramenta, selecionadoId, onSeleci
           y={vista.y}
           scaleX={vista.escala}
           scaleY={vista.escala}
-          draggable={ferramenta === 'selecionar'}
           onMouseDown={aoPressionar}
           onMouseMove={() => { if (primeiroPonto || tracado.length) setCursor(ponteiro()); }}
           onWheel={evento => {
             evento.evt.preventDefault();
             const alvo = palcoRef.current?.getPointerPosition();
             if (alvo) aproximarEm(evento.evt.deltaY < 0 ? 1.1 : 1 / 1.1, alvo);
-          }}
-          onDragEnd={evento => {
-            if (evento.target === palcoRef.current) setVista(atual => ({ ...atual, x: evento.target.x(), y: evento.target.y() }));
           }}
         >
           <Layer listening={false}>
@@ -370,9 +370,9 @@ export function CenaCroqui({ ref, documento, ferramenta, selecionadoId, onSeleci
               <CamadaFundo
                 fundo={documento.fundo}
                 recurso={documento.recursos?.find(item => item.id === documento.fundo?.recursoId)}
-                editavel={ferramenta === 'selecionar' && documento.fundo.visivel && !documento.fundo.bloqueado}
+                editavel={selecionando && documento.fundo.visivel && !documento.fundo.bloqueado}
                 onCarregar={aoCarregarFundo}
-                onSelecionar={() => onSelecionar(null)}
+                onSelecionar={() => onSelecionar([])}
                 onIniciar={() => { canceladoRef.current = false; }}
                 onArrastar={iniciarArraste}
                 encerrar={encerrarArraste}
@@ -383,123 +383,28 @@ export function CenaCroqui({ ref, documento, ferramenta, selecionadoId, onSeleci
           </Layer>
 
           <Layer ref={cenaRef}>
-            {documento.objetos.map(objeto => {
-              if (ehAnotacao(objeto)) {
-                const atual = visivel.objetos.find(item => item.id === objeto.id) as AnotacaoCroqui;
-                return (
-                  <Group key={objeto.id} onMouseDown={evento => { selecionar(evento, objeto.id); evento.cancelBubble = ferramenta === 'selecionar'; }}>
-                    <Anotacao anotacao={atual} objetos={visivel.objetos} />
-                  </Group>
-                );
-              }
-              if (objeto.tipo === 'texto') {
-                return (
-                  <Group
-                    key={objeto.id}
-                    x={objeto.x}
-                    y={objeto.y}
-                    rotation={objeto.rotacao}
-                    draggable={ferramenta === 'selecionar'}
-                    onMouseDown={evento => selecionar(evento, objeto.id)}
-                    onDragStart={iniciarArraste}
-                    onDragEnd={evento => {
-                      const no = evento.target;
-                      const movido: TextoCroqui = { ...objeto, x: no.x(), y: no.y() };
-                      if (!encerrarArraste(() => no.position({ x: objeto.x, y: objeto.y }))) return;
-                      if (movido.x !== objeto.x || movido.y !== objeto.y) onAlterar(substituirObjeto(documento, movido));
-                    }}
-                  >
-                    <FormaTexto objeto={objeto} />
-                  </Group>
-                );
-              }
-              if (objeto.tipo === 'pintura' && objeto.vinculo) {
-                // Presa à via: o arraste a leva ao longo da pista, sem girar nem redimensionar.
-                const forma = (previa?.id === objeto.id ? previa : objeto) as PinturaCroqui;
-                const arrastada = (no: NoKonva) => moverPintura(objeto, no.x() - objeto.x, no.y() - objeto.y, documento.objetos);
-                return (
-                  <Group
-                    key={`${objeto.id}-presa`}
-                    x={objeto.x}
-                    y={objeto.y}
-                    rotation={objeto.rotacao}
-                    draggable={ferramenta === 'selecionar'}
-                    onMouseDown={evento => selecionar(evento, objeto.id)}
-                    onDragStart={iniciarArraste}
-                    onDragMove={evento => setPrevia(arrastada(evento.target))}
-                    onDragEnd={evento => {
-                      const no = evento.target;
-                      const resultado = arrastada(no);
-                      const moveu = no.x() !== objeto.x || no.y() !== objeto.y;
-                      no.position({ x: objeto.x, y: objeto.y });
-                      if (encerrarArraste(() => undefined) && moveu) onAlterar(substituirObjeto(documento, resultado));
-                    }}
-                  >
-                    <FormaPintura pintura={forma} />
-                  </Group>
-                );
-              }
-              if (!ehPosicionado(objeto)) {
-                // Ao arrastar o objeto inteiro o Konva move o grupo; só as alças redesenham a forma.
-                const forma = previa?.id === objeto.id && emArrasteRef.current?.name() === 'alca' ? previa : objeto;
-                return (
-                  <Group
-                    key={objeto.id}
-                    draggable={ferramenta === 'selecionar'}
-                    onMouseDown={evento => selecionar(evento, objeto.id)}
-                    onDragStart={iniciarArraste}
-                    onDragMove={evento => setPrevia(arrastar(objeto, evento.target.x(), evento.target.y()))}
-                    onDragEnd={evento => {
-                      const no = evento.target;
-                      const { x, y } = no.position();
-                      no.position({ x: 0, y: 0 });
-                      if (encerrarArraste(() => undefined) && (x || y)) onAlterar(substituirObjeto(documento, arrastar(objeto, x, y)));
-                    }}
-                  >
-                    <FormaLivre objeto={forma} />
-                  </Group>
-                );
-              }
-              return (
-                <Group
-                  key={objeto.id}
-                  id={objeto.id}
-                  x={objeto.x}
-                  y={objeto.y}
-                  rotation={objeto.rotacao}
-                  draggable={ferramenta === 'selecionar'}
-                  onMouseDown={evento => selecionar(evento, objeto.id)}
-                  onDragStart={iniciarArraste}
-                  onDragMove={evento => setPrevia(elementoDoNo(objeto, evento.target))}
-                  onDragEnd={evento => {
-                    const no = evento.target;
-                    if (!encerrarArraste(() => restaurarElemento(no, objeto))) return;
-                    if (no.x() !== objeto.x || no.y() !== objeto.y) onAlterar(substituirObjeto(documento, elementoDoNo(objeto, no)));
-                  }}
-                  onTransformStart={() => { canceladoRef.current = false; }}
-                  onTransform={evento => setPrevia(elementoDoNo(objeto, evento.target))}
-                  onTransformEnd={evento => {
-                    const no = evento.target;
-                    if (!encerrarArraste(() => restaurarElemento(no, objeto))) return;
-                    const alterado = elementoDoNo(objeto, no);
-                    no.scale({ x: 1, y: 1 });
-                    onAlterar(substituirObjeto(documento, alterado));
-                  }}
-                >
-                  {objeto.tipo === 'pintura' ? <FormaPintura pintura={objeto} /> : <FormaElemento elemento={objeto} />}
-                </Group>
-              );
-            })}
+            <Vegetacao objetos={visivel.objetos} />
+            {visivel.objetos.map(objeto => (
+              <ObjetoCena
+                key={objeto.id}
+                // Quem o Konva está arrastando é desenhado como registrado, para não se mover duas vezes.
+                objeto={previa?.nativoId === objeto.id ? documento.objetos.find(item => item.id === objeto.id) ?? objeto : objeto}
+                objetos={ehAnotacao(objeto) ? visivel.objetos : undefined}
+                selecionando={selecionando}
+                acoes={acoesRef}
+              />
+            ))}
             {visivel.objetos.map(objeto => {
               const posicao = 'rotulo' in objeto && objeto.rotulo ? posicaoRotulo(objeto, visivel.objetos) : null;
-              return posicao && 'rotulo' in objeto ? <Rotulo key={objeto.id} {...posicao} texto={objeto.rotulo} /> : null;
+              return posicao ? <Rotulo key={objeto.id} {...posicao} texto={identificacaoDesenhada(objeto)} /> : null;
             })}
             {documento.legenda?.visivel && (
               <Group
+                name="legenda"
                 x={documento.legenda.x}
                 y={documento.legenda.y}
-                draggable={ferramenta === 'selecionar'}
-                onMouseDown={evento => { if (ferramenta === 'selecionar' && evento.evt.button === 0) onSelecionar(null); }}
+                draggable={selecionando}
+                onMouseDown={evento => { if (selecionando && evento.evt.button === 0) onSelecionar([]); }}
                 onDragStart={iniciarArraste}
                 onDragEnd={evento => {
                   const no = evento.target;
@@ -541,23 +446,60 @@ export function CenaCroqui({ ref, documento, ferramenta, selecionadoId, onSeleci
               })}
             </>}
 
-            {ferramenta === 'selecionar' && selecionado?.tipo === 'via' && original?.tipo === 'via' && <AlcasVia original={original} atual={selecionado} interacao={interacao} />}
-            {ferramenta === 'selecionar' && selecionado?.tipo === 'cruzamento' && original?.tipo === 'cruzamento' && <AlcasCruzamento original={original} atual={selecionado} interacao={interacao} />}
-            {ferramenta === 'selecionar' && selecionado?.tipo === 'area' && original?.tipo === 'area' && <AlcasPontos original={original} atual={selecionado} interacao={interacao} />}
-            {ferramenta === 'selecionar' && selecionado?.tipo === 'sulcagem' && original?.tipo === 'sulcagem' && <AlcasPontos original={original} atual={selecionado} interacao={interacao} />}
-            {ferramenta === 'selecionar' && selecionado?.tipo === 'trajetoria' && original?.tipo === 'trajetoria' && <AlcasPontos original={original} atual={selecionado} interacao={interacao} />}
-            {ferramenta === 'selecionar' && selecionado?.tipo === 'frenagem' && original?.tipo === 'frenagem' && <AlcasFrenagem original={original} atual={selecionado} interacao={interacao} />}
-            {ferramenta === 'selecionar' && selecionado?.tipo === 'detritos' && original?.tipo === 'detritos' && <AlcasDetritos original={original} atual={selecionado} interacao={interacao} />}
-            {ferramenta === 'selecionar' && selecionado?.tipo === 'linha' && original?.tipo === 'linha' && <AlcasLinha original={original} atual={selecionado} objetos={documento.objetos} interacao={interacao} />}
-            {ferramenta === 'selecionar' && selecionado && original && ehAnotacao(selecionado) && ehAnotacao(original) && (
+            {contornados.map(id => {
+              const objeto = visivel.objetos.find(item => item.id === id);
+              const caixa = objeto && limitesDosObjetos([objeto], visivel);
+              return caixa ? (
+                <Rect key={id} x={caixa.x} y={caixa.y} width={caixa.largura} height={caixa.altura} listening={false}
+                  stroke={objeto.bloqueado ? '#71717a' : '#60a5fa'} strokeWidth={unidadePx}
+                  dash={[4 * unidadePx, 3 * unidadePx]} dashEnabled={objeto.bloqueado === true} />
+              ) : null;
+            })}
+
+            {gestos.retangulo && (
+              <Rect x={gestos.retangulo.x} y={gestos.retangulo.y} width={gestos.retangulo.largura} height={gestos.retangulo.altura}
+                fill="rgba(37, 99, 235, 0.12)" stroke="#2563eb" strokeWidth={unidadePx} listening={false} />
+            )}
+
+            {selecionando && selecionado?.tipo === 'via' && original?.tipo === 'via' && <AlcasVia original={original} atual={selecionado} interacao={interacao} />}
+            {selecionando && selecionado?.tipo === 'cruzamento' && original?.tipo === 'cruzamento' && <AlcasCruzamento original={original} atual={selecionado} interacao={interacao} />}
+            {selecionando && selecionado?.tipo === 'area' && original?.tipo === 'area' && <AlcasPontos original={original} atual={selecionado} interacao={interacao} />}
+            {selecionando && selecionado?.tipo === 'sulcagem' && original?.tipo === 'sulcagem' && <AlcasPontos original={original} atual={selecionado} interacao={interacao} />}
+            {selecionando && selecionado?.tipo === 'trajetoria' && original?.tipo === 'trajetoria' && <AlcasPontos original={original} atual={selecionado} interacao={interacao} />}
+            {selecionando && selecionado?.tipo === 'frenagem' && original?.tipo === 'frenagem' && <AlcasFrenagem original={original} atual={selecionado} interacao={interacao} />}
+            {selecionando && !emGrupo && selecionado?.tipo === 'detritos' && original?.tipo === 'detritos' && <AlcasDetritos original={original} atual={selecionado} interacao={interacao} />}
+            {selecionando && selecionado?.tipo === 'linha' && original?.tipo === 'linha' && <AlcasLinha original={original} atual={selecionado} objetos={documento.objetos} interacao={interacao} />}
+            {selecionando && selecionado && original && ehAnotacao(selecionado) && ehAnotacao(original) && (
               <AlcasAnotacao original={original} atual={selecionado} objetos={visivel.objetos} tolerancia={tolerancia} interacao={interacao} />
+            )}
+
+            {emGrupo && (
+              <SelecaoGrupo
+                documento={documento}
+                ids={livres}
+                escala={vista.escala}
+                transformadorRef={transformadorGrupoRef}
+                onPrevia={resultado => setPrevia(resultado && { documento: resultado })}
+                onAlterar={onAlterar}
+                iniciarArraste={iniciarArraste}
+                iniciarTransformacao={() => { canceladoRef.current = false; }}
+                encerrar={encerrarArraste}
+                onClique={evento => {
+                  if (evento.evt.button !== 0 || evento.evt.shiftKey) return;
+                  const id = objetoSobPonteiro();
+                  if (id) onSelecionar([id]);
+                }}
+                onDuploClique={() => {
+                  if (selecionados.length === 1 && selecionados[0].tipo === 'detritos') onAjustarFragmentos(selecionados[0].id);
+                }}
+              />
             )}
 
             <Transformer
               ref={transformadorRef}
               flipEnabled={false}
-              keepRatio={proporcional || !selecionado}
-              enabledAnchors={proporcional || !selecionado ? ['top-left', 'top-right', 'bottom-left', 'bottom-right'] : undefined}
+              keepRatio={proporcional || !selecionados.length}
+              enabledAnchors={proporcional || !selecionados.length ? ['top-left', 'top-right', 'bottom-left', 'bottom-right'] : undefined}
               rotationSnaps={[0, 45, 90, 135, 180, 225, 270, 315]}
               rotationSnapTolerance={4}
               anchorStroke="#2563eb"

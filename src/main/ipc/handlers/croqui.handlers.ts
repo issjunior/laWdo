@@ -84,7 +84,7 @@ export function registerCroquiHandlers(): void {
   }));
 
   ipcMain.handle('croqui:exportarPng', (evento, dados: unknown, enquadramento: unknown) => executar(evento, 'exportar', async janela => {
-    const { imagem } = croquiService.prepararFigura(dados, enquadramento);
+    const { imagem } = croquiService.prepararFigura(dados, enquadramento, true);
     const caminho = await escolherDestino(janela, 'Exportar figura', 'croqui.png', [{ name: 'Imagem PNG', extensions: ['png'] }]);
     if (!caminho) return { success: false, canceled: true };
     await croquiService.exportarPng(caminho, imagem);

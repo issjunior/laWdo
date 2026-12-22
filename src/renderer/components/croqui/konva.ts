@@ -6,5 +6,6 @@ import 'konva/lib/shapes/Line';
 import 'konva/lib/shapes/Rect';
 import 'konva/lib/shapes/Text';
 import 'konva/lib/shapes/Transformer';
+import 'konva/lib/Shape';
 
-export { Circle, Ellipse, Group, Image, Layer, Line, Rect, Stage, Text, Transformer } from 'react-konva/lib/ReactKonvaCore';
+export { Circle, Ellipse, Group, Image, Layer, Line, Rect, Shape, Stage, Text, Transformer } from 'react-konva/lib/ReactKonvaCore';

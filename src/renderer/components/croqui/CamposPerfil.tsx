@@ -1,4 +1,4 @@
-import { LIMITE_LARGURA_LATERAL, PERFIL_VIA_PADRAO } from '@shared/croqui/documento';
+import { LIMITE_LARGURA_LATERAL, LIMITE_LARGURA_VEGETACAO, PERFIL_VIA_PADRAO } from '@shared/croqui/documento';
 import type { PerfilViaCroqui } from '@shared/types/croqui.types';
 import { CampoMarcacao, CampoNumero, CampoSelecao } from './campos';
 
@@ -15,8 +15,8 @@ interface Props {
 
 export function CamposPerfil({ perfil, nomesLados, onAlterar }: Props) {
   const lados = [
-    { nome: nomesLados.esquerda, acostamento: 'acostamentoEsquerda', meioFio: 'meioFioEsquerda' },
-    { nome: nomesLados.direita, acostamento: 'acostamentoDireita', meioFio: 'meioFioDireita' },
+    { nome: nomesLados.esquerda, acostamento: 'acostamentoEsquerda', meioFio: 'meioFioEsquerda', vegetacao: 'vegetacaoEsquerda' },
+    { nome: nomesLados.direita, acostamento: 'acostamentoDireita', meioFio: 'meioFioDireita', vegetacao: 'vegetacaoDireita' },
   ] as const;
   const { pintura } = perfil;
   return <>
@@ -29,6 +29,7 @@ export function CamposPerfil({ perfil, nomesLados, onAlterar }: Props) {
       <div key={lado.acostamento} className="grid gap-1.5">
         <CampoNumero rotulo={`Acostamento ${lado.nome} (mm)`} valor={perfil[lado.acostamento] / 10} minimo={0} maximo={LIMITE_LARGURA_LATERAL / 10} onAlterar={mm => onAlterar({ [lado.acostamento]: mm * 10 }, lado.acostamento)} />
         <CampoMarcacao rotulo={`Meio-fio ${lado.nome}`} marcado={perfil[lado.meioFio]} onAlterar={marcado => onAlterar({ [lado.meioFio]: marcado })} />
+        <CampoNumero rotulo={`Mata ${lado.nome} (mm)`} valor={perfil[lado.vegetacao] / 10} minimo={0} maximo={LIMITE_LARGURA_VEGETACAO / 10} onAlterar={mm => onAlterar({ [lado.vegetacao]: mm * 10 }, lado.vegetacao)} />
       </div>
     ))}
     <CampoNumero rotulo="Canteiro central (mm)" valor={perfil.canteiro / 10} minimo={0} maximo={LIMITE_LARGURA_LATERAL / 10} onAlterar={mm => onAlterar({ canteiro: mm * 10 }, 'canteiro')} />

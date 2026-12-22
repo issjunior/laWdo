@@ -34,6 +34,21 @@ describe('leitura do projeto de croqui', () => {
     expect(leitura.ok && leitura.documento.objetos[0]).toMatchObject({ ...PERFIL_VIA_PADRAO, secoes: [{ fim: 0 }] });
   });
 
+  it('abre projeto sem os campos opcionais novos com a mesma geometria', () => {
+    const braco = { faixasEsquerda: 1, faixasDireita: 1, larguraFaixa: 140, comprimento: 600 };
+    const cruzamento = { id: 'x1', tipo: 'cruzamento', x: 800, y: 600, bracos: [180, 0, 90].map(angulo => ({ angulo, ...braco })) };
+    const objetos = [via, cruzamento, automovel, cota];
+    const leitura = interpretarCroqui(documento({ objetos }));
+
+    expect(leitura.ok && leitura.documento.objetos).toMatchObject(objetos);
+    if (!leitura.ok) return;
+    const [viaLida, cruzamentoLido, automovelLido, cotaLida] = leitura.documento.objetos;
+    expect(viaLida).toMatchObject({ vegetacaoEsquerda: 0, vegetacaoDireita: 0 });
+    expect(cruzamentoLido).toMatchObject({ bracos: [{ vegetacaoEsquerda: 0 }, { vegetacaoDireita: 0 }, {}] });
+    for (const campo of ['vista', 'posicao', 'grupo', 'bloqueado']) expect(automovelLido).not.toHaveProperty(campo);
+    expect(cotaLida).not.toHaveProperty('estilo');
+  });
+
   it('descarta propriedades desconhecidas', () => {
     const leitura = interpretarCroqui(documento({ script: 'x', objetos: [{ ...automovel, url: 'https://exemplo.test' }] }));
     expect(leitura.ok && JSON.stringify(leitura.documento)).not.toMatch(/script|exemplo\.test/);

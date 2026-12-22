@@ -1,25 +1,59 @@
 import type {
-  BalaoCroqui, DocumentoCroqui, ObjetoCroqui, PontoCroqui, TextoCroqui, TrajetoriaCroqui,
+  BalaoCroqui, DocumentoCroqui, EstiloLinhaCroqui, ObjetoCroqui, PontaCroqui, PontoCroqui, TextoCroqui, TrajetoriaCroqui,
 } from '@shared/types/croqui.types';
-import { FONTE_CROQUI, Rotulo } from './formas';
-import { entradasLegenda } from './legenda';
+import { estiloResolvido, tracejado } from './estilo';
+import { Rotulo } from './formas';
+import { LINHA_LEGENDA, MARGEM_LEGENDA, quadroDaLegenda } from './legenda';
 import { Circle, Line, Rect, Text } from './konva';
+import { FONTE_CROQUI, larguraTexto } from './texto';
 
 const TINTA = '#111827';
 
-function pontaDeSeta(ponta: PontoCroqui, direcao: number): number[] {
-  const canto = (abertura: number) => [ponta.x - 28 * Math.cos(direcao + abertura), ponta.y - 28 * Math.sin(direcao + abertura)];
-  return [ponta.x, ponta.y, ...canto(0.4), ...canto(-0.4)];
+function pontaDeSeta(ponta: PontoCroqui, direcao: number, tamanho = 28, abertura = 0.4): number[] {
+  const canto = (desvio: number) => [ponta.x - tamanho * Math.cos(direcao + desvio), ponta.y - tamanho * Math.sin(direcao + desvio)];
+  return [ponta.x, ponta.y, ...canto(abertura), ...canto(-abertura)];
 }
 
-export function FormaSeta({ inicio, fim, texto, posicaoTexto }: { inicio: PontoCroqui; fim: PontoCroqui; texto: string; posicaoTexto: PontoCroqui }) {
+/** Ponta de uma linha; `direcao` aponta para fora do traço. */
+function Ponta({ forma, ponto, direcao, estilo, halo, abertura }: {
+  forma: PontaCroqui; ponto: PontoCroqui; direcao: number; estilo: Required<EstiloLinhaCroqui>; halo: string; abertura: number;
+}) {
+  const { cor, espessura } = estilo;
+  if (forma === 'seta') {
+    return <Line points={pontaDeSeta(ponto, direcao, Math.max(12, 24 + (espessura - 4) * 4), abertura)} closed fill={cor} stroke={halo} strokeWidth={2} />;
+  }
+  if (forma === 'bola') return <Circle x={ponto.x} y={ponto.y} radius={espessura * 1.5 + 2} fill={cor} stroke={halo} strokeWidth={2} />;
+  if (forma === 'nenhuma') return null;
+  const meio = 10 + espessura * 2;
+  const [dx, dy] = [-Math.sin(direcao) * meio, Math.cos(direcao) * meio];
+  const pontos = [ponto.x - dx, ponto.y - dy, ponto.x + dx, ponto.y + dy];
+  return <>
+    <Line points={pontos} stroke={halo} strokeWidth={espessura + 4} />
+    <Line points={pontos} stroke={cor} strokeWidth={espessura} listening={false} />
+  </>;
+}
+
+/** Medições e linhas: mesmo desenho, com o texto acompanhando a inclinação só nas medições. */
+export function FormaMedida({ tipo, inicio, fim, estilo, texto, posicaoTexto }: {
+  tipo: 'cota' | 'seta'; inicio: PontoCroqui; fim: PontoCroqui; estilo?: EstiloLinhaCroqui; texto: string; posicaoTexto: PontoCroqui;
+}) {
+  const aparencia = estiloResolvido(tipo, estilo);
+  const { cor, espessura, traco } = aparencia;
+  // Sobre o branco, o contorno escuro é que mantém a linha visível.
+  const halo = cor === '#f8fafc' ? '#3f3f46' : '#ffffff';
   const pontos = [inicio.x, inicio.y, fim.x, fim.y];
   const direcao = Math.atan2(fim.y - inicio.y, fim.x - inicio.x);
+  let rotacao = tipo === 'cota' ? direcao * 180 / Math.PI : 0;
+  if (rotacao > 90) rotacao -= 180;
+  if (rotacao <= -90) rotacao += 180;
+  const comum = { estilo: aparencia, halo, abertura: tipo === 'cota' ? 0.35 : 0.4 };
   return <>
-    <Line points={pontos} stroke="#ffffff" strokeWidth={10} hitStrokeWidth={40} />
-    <Line points={pontos} stroke={TINTA} strokeWidth={5} listening={false} />
-    <Line points={pontaDeSeta(fim, direcao)} closed fill={TINTA} stroke="#ffffff" strokeWidth={2} />
-    <Rotulo {...posicaoTexto} texto={texto} />
+    <Line points={pontos} stroke={halo} strokeWidth={espessura + 5} hitStrokeWidth={40} />
+    <Line points={pontos} stroke={cor} strokeWidth={espessura} dash={tracejado(traco, espessura)} dashEnabled={traco !== 'cheio'}
+      lineCap={traco === 'cheio' ? 'butt' : 'round'} listening={false} />
+    <Ponta {...comum} forma={aparencia.inicio} ponto={inicio} direcao={direcao + Math.PI} />
+    <Ponta {...comum} forma={aparencia.fim} ponto={fim} direcao={direcao} />
+    <Rotulo {...posicaoTexto} rotacao={rotacao} texto={texto} acima={tipo === 'cota'} />
   </>;
 }
 
@@ -30,14 +64,6 @@ export function textoDoBalao(balao: BalaoCroqui, objetos: ObjetoCroqui[]): strin
   if (alvo.tipo !== 'ancora') return '?';
   const objeto = objetos.find(item => item.id === alvo.objetoId);
   return objeto && 'rotulo' in objeto && objeto.rotulo ? objeto.rotulo : '?';
-}
-
-let medidor: CanvasRenderingContext2D | null = null;
-export function larguraTexto(texto: string, tamanho: number, negrito = false): number {
-  medidor ??= document.createElement('canvas').getContext('2d');
-  if (!medidor) return texto.length * tamanho * 0.6;
-  medidor.font = `${negrito ? 'bold ' : ''}${tamanho}px ${FONTE_CROQUI}`;
-  return medidor.measureText(texto).width;
 }
 
 export function FormaBalao({ ponta, x, y, texto }: { ponta: PontoCroqui; x: number; y: number; texto: string }) {
@@ -82,18 +108,11 @@ export function FormaTrajetoria({ trajetoria }: { trajetoria: TrajetoriaCroqui }
   </>;
 }
 
-const LINHA_LEGENDA = 44;
-const MARGEM_LEGENDA = 20;
-
 /** Quadro da legenda interna, desenhado em torno do canto superior esquerdo. */
 export function FormaLegenda({ documento }: { documento: DocumentoCroqui }) {
-  const entradas = entradasLegenda(documento).filter(entrada => !entrada.oculto);
-  if (!entradas.length) return null;
-  const coluna = Math.max(...entradas.map(entrada => larguraTexto(entrada.codigo, 30, true))) + 24;
-  const largura = MARGEM_LEGENDA * 2 + Math.max(
-    larguraTexto('Legenda', 30, true), ...entradas.map(entrada => coluna + larguraTexto(entrada.descricao, 30)),
-  ) + 8;
-  const altura = MARGEM_LEGENDA * 2 + (entradas.length + 1) * LINHA_LEGENDA - 10;
+  const quadro = quadroDaLegenda(documento);
+  if (!quadro) return null;
+  const { entradas, coluna, largura, altura } = quadro;
   const texto = { fontFamily: FONTE_CROQUI, fontSize: 30, fill: TINTA, wrap: 'none', listening: false } as const;
   return <>
     <Rect width={largura} height={altura} fill="#ffffff" stroke={TINTA} strokeWidth={3} />
