@@ -47,7 +47,7 @@ Vias e braços de cruzamento aceitam mata à esquerda e à direita (`vegetacaoEs
 
 ## Edição
 
-**Seleção.** Arrastar sobre espaço vazio (ou sobre objeto travado) seleciona o que fica inteiro dentro da área; com Shift a área começa em qualquer lugar e o clique acrescenta ou retira. A caixa de cada objeto é calculada pela geometria, não pelo desenho na tela. O deslocamento da vista usa o botão do meio, a barra de espaço com arraste ou **Mover vista**.
+**Seleção.** Arrastar sobre espaço vazio (ou sobre objeto travado) seleciona o que fica inteiro dentro da área; com Shift a área começa em qualquer lugar e o clique acrescenta ou retira. A caixa de cada objeto é calculada pela geometria, não pelo desenho na tela.
 
 **Grupo.** Com dois ou mais objetos, ou uma área de detritos, uma caixa única move, gira e redimensiona o conjunto (`transformarObjetos`). Pontas presas acompanham o objeto. A pintura vinculada segue a via quando as duas estão na seleção, com o afastamento do eixo na mesma escala; sem a via, desliza pela própria pista. A escala é limitada ao que o contrato aceita. Nos detritos, os cantos ampliam o conjunto e as laterais espalham a área sem deformar os fragmentos; duplo clique ou **Ajustar fragmentos** move um fragmento por vez.
 
@@ -60,6 +60,12 @@ O histórico guarda até 100 operações, registra cada gesto ou ação de grupo
 ## Folha
 
 Trocar o enquadramento centraliza o que estava visível (objetos, fundo e legenda) e reduz se não couber. **Ajustar desenho à folha** amplia ou reduz o desenho até ocupar a folha; a legenda não muda de tamanho. O botão **Ajustar à folha** da barra altera só a vista.
+
+A folha não é arrastada: fica centralizada enquanto couber na área e, ampliada, não se afasta das bordas (`prenderFolha`, em `CenaCroqui.tsx`). A roda do mouse aproxima em torno do ponteiro e **Aproximar** e **Afastar**, em torno do centro, entre 8% e 400%; para ver outra região ampliada, o perito afasta e aproxima sobre ela. Redimensionar a área ou trocar o enquadramento reajusta a vista, e o botão do meio não faz nada.
+
+## Painel sem seleção
+
+Traz o enquadramento em dois cartões (`OpcaoCartao`), **Ajustar desenho à folha**, a legenda com a chave que a exibe e, havendo imagem de fundo, os campos dela. Os gestos do editor e as orientações de legenda e fundo ficam em dicas (`AjudaTooltip`).
 
 ## Imagem de fundo
 
@@ -104,6 +110,6 @@ Canais `croqui:*`, `croqui-laudo:*` e `croqui-modelo:*` exigem sessão autentica
 
 Testes: `src/__tests__/shared/croqui-documento.test.ts`, `src/__tests__/renderer/croqui/` (geometria, edição, conjunto, recorte e integração com o laudo, com editor simulado), `src/__tests__/main/croqui-arquivo.test.ts` e `croqui-laudo.integration.test.ts`.
 
-Exigem conferência manual no Electron: desenho e interação no canvas, copiar e colar com a área de transferência do sistema, impressão em A4, diálogos e captura de tela no executável empacotado.
+Exigem conferência manual no Electron: desenho e interação no canvas, zoom com a folha fixa, copiar e colar com a área de transferência do sistema, impressão em A4, diálogos e captura de tela no executável empacotado.
 
 Em curva cujo raio é menor que a meia largura da pista, as linhas internas de borda se cruzam e aparecem sobre o pavimento.

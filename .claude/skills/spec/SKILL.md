@@ -59,10 +59,10 @@ Se nada precisar mudar, diga em uma linha.
 
 ### Documentos de raiz
 
-`README.md`, `PRD.md`, `AGENTS.md` e `SECURITY.md` ficam fora da auditoria e do registro, mas a skill avalia se a mudança tornou falsa alguma afirmação deles. Inclua a seção "Documentos de raiz (recomendação)" somente quando houver algo relevante:
+`README.md`, `PRD.md`, `AGENTS.md`, `SECURITY.md` e `.github/regras_seguranca.md` ficam fora da auditoria e do registro, mas a skill avalia se a mudança tornou falsa alguma afirmação deles. Inclua a seção "Documentos de raiz (recomendação)" somente quando houver algo relevante:
 
 - `README.md` e `PRD.md`: funcionalidade ou integração visível ao usuário que surgiu ou saiu, mudança de stack ou de formato de exportação, ou item tratado como evolução futura que passou a existir. Refatorações, correções e ajustes internos não contam. No PRD, a seção de evolução futura é decisão do usuário.
-- `AGENTS.md` e `SECURITY.md`: comando, módulo central, documento vinculado ou subdiretório de spec citado que mudou ou deixou de existir. Por serem regras, apenas aponte a divergência e sugira o texto; nunca reescreva regra por iniciativa própria.
+- `AGENTS.md` e `.github/regras_seguranca.md`: comando, módulo central, documento vinculado ou subdiretório de spec citado que mudou ou deixou de existir. Por serem regras, apenas aponte a divergência e sugira o texto; nunca reescreva regra por iniciativa própria.
 
 Esses documentos não passam pelo registrador: com aprovação explícita do usuário, edite-os diretamente. **Pare e espere a aprovação do usuário** antes de escrever (`AGENTS.md`: a IA sugere, o usuário decide). Se o pedido do usuário já autorizou explicitamente a atualização, prossiga.
 

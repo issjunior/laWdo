@@ -124,9 +124,9 @@ Ela nao deve escrever markdown temporario fora de `spec/`, nem pular a verificac
 
 ## Documentos de raiz
 
-`README.md`, `PRD.md`, `AGENTS.md` e `SECURITY.md` ficam fora da auditoria por globs e do registro, que continua recusando caminhos fora de `spec/`. A skill avalia se a mudanca tornou falsa alguma afirmacao deles e, somente quando houver algo relevante, acrescenta ao relatorio a secao opcional "Documentos de raiz (recomendação)":
+`README.md`, `PRD.md`, `AGENTS.md`, `SECURITY.md` e `.github/regras_seguranca.md` ficam fora da auditoria por globs e do registro, que continua recusando caminhos fora de `spec/`. A skill avalia se a mudanca tornou falsa alguma afirmacao deles e, somente quando houver algo relevante, acrescenta ao relatorio a secao opcional "Documentos de raiz (recomendação)":
 
 - `README.md` e `PRD.md`: funcionalidade ou integracao visivel ao usuario que surgiu ou saiu, mudanca de stack ou de formato de exportacao, ou item tratado como evolucao futura que passou a existir. Refatoracoes, correcoes e ajustes internos nao contam; a secao de evolucao futura do PRD e decisao do usuario.
-- `AGENTS.md` e `SECURITY.md`: comando, modulo central, documento vinculado ou subdiretorio de spec citado que mudou ou deixou de existir. Por serem regras, a skill aponta a divergencia e sugere o texto, sem reescreve-las por iniciativa propria.
+- `AGENTS.md` e `.github/regras_seguranca.md`: comando, modulo central, documento vinculado ou subdiretorio de spec citado que mudou ou deixou de existir. Por serem regras, a skill aponta a divergencia e sugere o texto, sem reescreve-las por iniciativa propria.
 
 Com aprovacao explicita do usuario, esses documentos sao editados diretamente, fora do registrador.
