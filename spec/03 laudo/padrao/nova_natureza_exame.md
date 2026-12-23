@@ -1,6 +1,6 @@
 # Nova natureza de exame
 
-Procedimento único para criar ou estender uma natureza de exame, do GDL ao PDF. Define **o que fazer e em que ordem**; o funcionamento de cada parte está nas specs indicadas. Regras gerais em [AGENTS.md](../../../AGENTS.md) e [SECURITY.md](../../../SECURITY.md).
+Procedimento único para criar ou estender uma natureza de exame, do GDL ao PDF. Define **o que fazer e em que ordem**; o funcionamento de cada parte está nas specs indicadas. Regras gerais em [AGENTS.md](../../../AGENTS.md) e [regras de segurança](../../../.github/regras_seguranca.md).
 
 ## Princípios
 

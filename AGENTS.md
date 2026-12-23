@@ -10,7 +10,7 @@ Este arquivo traz as regras gerais. Leia o documento vinculado **antes** de exec
 
 | Quando | Documento |
 |---|---|
-| main, preload, IPC, rede, credenciais, banco ou GDL | [SECURITY.md](SECURITY.md) |
+| main, preload, IPC, rede, credenciais, banco ou GDL | [regras de segurança](.github/regras_seguranca.md) |
 | validar, testar, commitar, abrir PR, tratar dependências ou usar graphify | [Fluxo de desenvolvimento](spec/17%20processo%20desenvolvimento/fluxo_desenvolvimento.md) |
 | criar ou alterar uma natureza de exame | [Nova natureza de exame](spec/03%20laudo/padrao/nova_natureza_exame.md) |
 | alterar a área de edição de Laudos | [Padrão de elaboração](spec/03%20laudo/padrao/padrao_elaboracao.md) |
@@ -76,7 +76,7 @@ Ao perceber uma oportunidade evidente fora do escopo (segurança, desempenho, du
 
 - Evite `any`; declare o tipo ou use `unknown` com narrowing. Não troque `any` por cast artificial.
 - Em `catch`: `error instanceof Error ? error.message : 'Erro inesperado'`.
-- Dados externos (IPC, JSON, storage, API, SQL) são validados antes do uso — ver [SECURITY.md](SECURITY.md#fronteiras-inseguras).
+- Dados externos (IPC, JSON, storage, API, SQL) são validados antes do uso — ver [regras de segurança](.github/regras_seguranca.md#fronteiras-inseguras).
 - Não corrija `react-hooks/exhaustive-deps` mecanicamente: avalie stale closures, loops e recarregamentos. Estabilize funções usadas em hooks.
 - Ícones Lucide dinâmicos: `Record<string, LucideIcon>` com fallback explícito.
 - Código novo não aumenta a contagem de warnings.
@@ -100,7 +100,7 @@ src/
 └── shared/       # Tipos, contratos e metadados puros compartilhados
 ```
 
-Fluxo IPC: `Renderer → window.ipcAPI(canal, payload) → Preload → Handler → Service → Database`. Regras de IPC e Electron em [SECURITY.md](SECURITY.md#electron-e-ipc).
+Fluxo IPC: `Renderer → window.ipcAPI(canal, payload) → Preload → Handler → Service → Database`. Regras de IPC e Electron em [regras de segurança](.github/regras_seguranca.md#electron-e-ipc).
 
 - **Services CRUD** estendem `BaseService<T>` (`src/main/services/base.service.ts`).
 - **Renderer**: React 19 + React Router (`HashRouter` obrigatório, pois o Electron carrega via `file://`) + Tailwind + shadcn/ui (New York, base Zinc, Lucide). Páginas com `React.lazy`. Dark mode por classe.
@@ -139,7 +139,7 @@ Naturezas atuais e futuras seguem o mesmo padrão de formulário, comportamento,
 
 ## Segurança
 
-Detalhes em [SECURITY.md](SECURITY.md). Invariantes que valem sempre:
+Detalhes em [regras de segurança](.github/regras_seguranca.md). Invariantes que valem sempre:
 
 - Nunca desabilitar `contextIsolation`, `sandbox` ou habilitar `nodeIntegration`.
 - O GDL é **somente leitura**; a única exceção é a listagem de “Minhas REPs” ativada pelo usuário. Nenhuma outra mutação é permitida.
