@@ -31,7 +31,7 @@ const DB_DIR = app.getPath('userData');
 const DB_PATH = path.join(DB_DIR, 'laudopericial.db');
 
 // Versão atual do schema
-export const CURRENT_SCHEMA_VERSION = 53;
+export const CURRENT_SCHEMA_VERSION = 55;
 
 interface ResultadoIntegridadeSchema {
   tabelasVerificadas: string[];
@@ -45,7 +45,7 @@ interface IndiceSQLite {
 
 const TABELAS_OBRIGATORIAS = [
   'schema_version', 'users', 'solicitantes', 'tipos_exame', 'reps', 'laudos',
-  'imagens_laudo', 'categorias_placeholders', 'placeholders', 'logs_auditoria',
+  'imagens_laudo', 'croquis_laudo', 'croqui_figuras', 'croqui_modelos', 'categorias_placeholders', 'placeholders', 'logs_auditoria',
   'templates', 'secoes_template', 'configuracoes', 'wizards', 'etapas_wizard',
   'opcoes_etapa', 'pecas', 'regras_wizard', 'respostas_wizard', 'categorias_pecas',
 ] as const;
@@ -138,6 +138,8 @@ const criarEstruturasComplementares = async (): Promise<void> => {
     FOREIGN KEY (etapa_id) REFERENCES etapas_wizard(id),
     FOREIGN KEY (opcao_id) REFERENCES opcoes_etapa(id) ON DELETE SET NULL
   )`);
+  await criarTabelasCroquiLaudo();
+  await criarTabelaModelosCroqui();
 };
 
 const normalizarErroSchema = (error: unknown): Error => {
@@ -547,6 +549,8 @@ const INDICES_OBRIGATORIOS = [
   'CREATE INDEX IF NOT EXISTS idx_logs_auditoria_entidade ON logs_auditoria(entidade, entidade_id)',
   'CREATE INDEX IF NOT EXISTS idx_imagens_laudo_laudo ON imagens_laudo(laudo_id, sequencia)',
   'CREATE INDEX IF NOT EXISTS idx_imagens_laudo_caminho ON imagens_laudo(caminho_relativo)',
+  'CREATE INDEX IF NOT EXISTS idx_croquis_laudo_laudo ON croquis_laudo(laudo_id)',
+  'CREATE INDEX IF NOT EXISTS idx_croqui_figuras_croqui ON croqui_figuras(croqui_id)',
   'CREATE INDEX IF NOT EXISTS idx_categorias_placeholders_parent ON categorias_placeholders(parent_id)',
   'CREATE INDEX IF NOT EXISTS idx_secoes_template_parent ON secoes_template(parent_id)',
   'CREATE INDEX IF NOT EXISTS idx_secoes_template_template ON secoes_template(template_id)',
@@ -745,6 +749,49 @@ function detectarMimeImagemLegada(bytes: Buffer): { mimeType: string; extensao: 
   if (bytes.length >= 2 && bytes.subarray(0, 2).toString('ascii') === 'BM') return { mimeType: 'image/bmp', extensao: 'bmp' };
   if (bytes.length >= 12 && bytes.subarray(0, 4).toString('ascii') === 'RIFF' && bytes.subarray(8, 12).toString('ascii') === 'WEBP') return { mimeType: 'image/webp', extensao: 'webp' };
   return null;
+}
+
+/** Biblioteca pessoal de modelos, sem vínculo com laudos para não depender da limpeza de imagens. */
+async function criarTabelaModelosCroqui(): Promise<void> {
+  await executeNonQuery(`
+    CREATE TABLE IF NOT EXISTS croqui_modelos (
+      id TEXT PRIMARY KEY,
+      usuario_id TEXT NOT NULL,
+      nome TEXT NOT NULL,
+      documento_json TEXT NOT NULL,
+      miniatura TEXT NOT NULL,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE (usuario_id, nome),
+      FOREIGN KEY (usuario_id) REFERENCES users(id) ON DELETE CASCADE
+    )
+  `);
+}
+
+async function criarTabelasCroquiLaudo(): Promise<void> {
+  await executeNonQuery(`
+    CREATE TABLE IF NOT EXISTS croquis_laudo (
+      id TEXT PRIMARY KEY,
+      laudo_id TEXT NOT NULL,
+      nome TEXT NOT NULL,
+      documento_json TEXT NOT NULL,
+      revisao INTEGER NOT NULL DEFAULT 1,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY (laudo_id) REFERENCES laudos(id) ON DELETE CASCADE
+    )
+  `);
+  // Sem vínculo com imagens_laudo: a imagem pode estar apenas no editor ou já ter sido descartada.
+  await executeNonQuery(`
+    CREATE TABLE IF NOT EXISTS croqui_figuras (
+      imagem_id TEXT PRIMARY KEY,
+      croqui_id TEXT NOT NULL,
+      revisao INTEGER NOT NULL,
+      FOREIGN KEY (croqui_id) REFERENCES croquis_laudo(id) ON DELETE CASCADE
+    )
+  `);
+  await executeNonQuery('CREATE INDEX IF NOT EXISTS idx_croquis_laudo_laudo ON croquis_laudo(laudo_id)');
+  await executeNonQuery('CREATE INDEX IF NOT EXISTS idx_croqui_figuras_croqui ON croqui_figuras(croqui_id)');
 }
 
 async function criarTabelaImagensLaudoAtual(): Promise<void> {
@@ -2569,6 +2616,16 @@ const applyMigrations = async (fromVersion: number): Promise<void> => {
   if (fromVersion < 53) {
     await withTransaction(normalizarPersistenciaPlaceholders);
     log.info('Migration v53: placeholders do sistema passam a viver somente no código.');
+  }
+
+  if (fromVersion < 54) {
+    await criarTabelasCroquiLaudo();
+    log.info('Migration v54: croquis editáveis vinculados ao laudo.');
+  }
+
+  if (fromVersion < 55) {
+    await criarTabelaModelosCroqui();
+    log.info('Migration v55: biblioteca de modelos de croqui.');
   }
 
   log.debug(`Aplicadas migrations da versão ${fromVersion}`);

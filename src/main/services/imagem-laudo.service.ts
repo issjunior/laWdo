@@ -176,6 +176,26 @@ function extrairIdsDeImagemDoConteudo(conteudo: string): Set<string> {
   return ids
 }
 
+/**
+ * Versões antigas de um croqui não voltam ao painel. Com o croqui fora do texto, fica visível só a mais recente,
+ * para que possa ser reinserida.
+ */
+async function figurasDeCroquiSubstituidas(laudoId: string, idsPresentes: Set<string>): Promise<Set<string>> {
+  const figuras = await executeQuery<{ croqui_id: string; imagem_id: string }>(
+    `SELECT f.croqui_id, f.imagem_id FROM croqui_figuras f JOIN croquis_laudo c ON c.id = f.croqui_id
+     WHERE c.laudo_id = ? ORDER BY f.croqui_id, f.revisao DESC, f.rowid DESC`,
+    [laudoId],
+  )
+  const noTexto = new Set(figuras.filter(figura => idsPresentes.has(figura.imagem_id)).map(figura => figura.croqui_id))
+  const representados = new Set<string>()
+  const substituidas = new Set<string>()
+  for (const figura of figuras) {
+    if (!noTexto.has(figura.croqui_id) && !representados.has(figura.croqui_id)) representados.add(figura.croqui_id)
+    else if (!idsPresentes.has(figura.imagem_id)) substituidas.add(figura.imagem_id)
+  }
+  return substituidas
+}
+
 export async function reconciliarImagensLaudo(
   laudoIdEntrada: string,
   conteudoLaudo: string,
@@ -190,12 +210,13 @@ export async function reconciliarImagensLaudo(
   const idsOriginais = new Set(registros.map(registro => registro.imagem_origem_id).filter((id): id is string => Boolean(id)))
   const idsConhecidos = new Set(registros.map(registro => registro.id))
   const caminhos = registros.map(registro => caminhoAbsoluto(registro.caminho_relativo))
+  const substituidas = await figurasDeCroquiSubstituidas(laudoId, new Set([...idsInseridos, ...idsOriginais]))
   let recuperadasParaPainel = 0
   let arquivadasComoInseridas = 0
   let arquivosAusentes = 0
   await withTransaction(async () => {
     for (const registro of registros) {
-      const deveFicarNoPainel = !idsInseridos.has(registro.id) && !idsOriginais.has(registro.id)
+      const deveFicarNoPainel = !idsInseridos.has(registro.id) && !idsOriginais.has(registro.id) && !substituidas.has(registro.id)
       const disponivelEsperado = deveFicarNoPainel ? 1 : 0
       if (registro.disponivel_painel !== disponivelEsperado) {
         await executeNonQuery('UPDATE imagens_laudo SET disponivel_painel = ? WHERE id = ? AND laudo_id = ?', [disponivelEsperado, registro.id, laudoId])

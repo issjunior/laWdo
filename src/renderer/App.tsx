@@ -17,6 +17,7 @@ const ModelosIAPage = lazy(() => import('@/pages/ModelosIAPage').then(m => ({ de
 const ImagensPage = lazy(() => import('@/pages/ImagensPage').then(m => ({ default: m.ImagensPage })));
 const BackupPage = lazy(() => import('@/pages/BackupPage').then(m => ({ default: m.BackupPage })));
 const ProjeteisPage = lazy(() => import('@/pages/ProjeteisPage').then(m => ({ default: m.ProjeteisPage })));
+const CroquiPage = lazy(() => import('@/pages/CroquiPage').then(m => ({ default: m.CroquiPage })));
 const LogsPage = lazy(() => import('@/pages/LogsPage').then(m => ({ default: m.LogsPage })));
 const GdlConfigPage = lazy(() => import('@/pages/GdlConfigPage').then(m => ({ default: m.GdlConfigPage })));
 const MargensPage = lazy(() => import('@/pages/MargensPage').then(m => ({ default: m.MargensPage })));
@@ -131,6 +132,7 @@ const App = () => {
         <Route path="/imagens" element={<ImagensPage />} />
         <Route path="/backup" element={<BackupPage currentUser={currentUser} />} />
         <Route path="/projeteis" element={<ProjeteisPage />} />
+        <Route path="/croqui" element={<CroquiPage />} />
         <Route path="/logs" element={<LogsPage />} />
         <Route path="/gdl-config" element={<GdlConfigPage />} />
         <Route path="/margens" element={<MargensPage />} />

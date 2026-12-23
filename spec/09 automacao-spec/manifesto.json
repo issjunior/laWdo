@@ -225,7 +225,16 @@
         "src/main/ipc/handlers/projetil.handlers.ts",
         "src/renderer/pages/ProjeteisPage.tsx",
         "src/renderer/components/projeteis/**",
-        "src/__tests__/**/*projetil*"
+        "src/__tests__/**/*projetil*",
+        "src/shared/croqui/**",
+        "src/shared/types/croqui.types.ts",
+        "src/renderer/components/croqui/**",
+        "src/renderer/pages/CroquiPage.tsx",
+        "src/renderer/hooks/useCroquiLaudo.ts",
+        "src/main/services/croqui*.ts",
+        "src/main/ipc/handlers/croqui*.ts",
+        "src/__tests__/**/croqui*",
+        "src/__tests__/renderer/croqui/**"
       ]
     },
     {
@@ -234,6 +243,7 @@
       "globsCodigo": [
         "AGENTS.md",
         "SECURITY.md",
+        ".github/regras_seguranca.md",
         "package.json",
         ".github/dependabot.yml",
         "scripts/saude/**"
@@ -1227,6 +1237,7 @@
       "globsCodigo": [
         "AGENTS.md",
         "SECURITY.md",
+        ".github/regras_seguranca.md",
         "package.json",
         ".github/dependabot.yml",
         "scripts/saude/**"
@@ -1275,6 +1286,23 @@
         "src/main/services/placeholder.service.ts",
         "src/main/ipc/handlers/placeholder.handlers.ts",
         "src/__tests__/**/placeholders-*"
+      ]
+    },
+    {
+      "arquivo": "spec/16 ferramentas/croqui_transito.md",
+      "tipo": "estado_atual",
+      "autoAtualizavel": true,
+      "descricao": "Croqui de acidentes: editor, arquivos, croquis do laudo, modelos, fundo e cópias de segurança.",
+      "globsCodigo": [
+        "src/shared/croqui/**",
+        "src/shared/types/croqui.types.ts",
+        "src/renderer/components/croqui/**",
+        "src/renderer/pages/CroquiPage.tsx",
+        "src/renderer/hooks/useCroquiLaudo.ts",
+        "src/main/services/croqui*.ts",
+        "src/main/ipc/handlers/croqui*.ts",
+        "src/__tests__/**/croqui*",
+        "src/__tests__/renderer/croqui/**"
       ]
     }
   ]

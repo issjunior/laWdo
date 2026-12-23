@@ -36,6 +36,9 @@ import { registerCapturaLogsHandlers } from './handlers/captura-logs.handlers.js
 import { registerProjetilHandlers } from './handlers/projetil.handlers.js';
 import { registrarCorretorHandlers } from './handlers/corretor.handlers.js';
 import { registerNotebookLmHandlers } from './handlers/notebooklm.handlers.js';
+import { registerCroquiHandlers } from './handlers/croqui.handlers.js';
+import { registerCroquiLaudoHandlers } from './handlers/croqui-laudo.handlers.js';
+import { registerCroquiModeloHandlers } from './handlers/croqui-modelo.handlers.js';
 import { getSchemaVersion } from '../database/index.js';
 import { userService } from '../services/user.service.js';
 import {
@@ -95,6 +98,9 @@ export const registerIpcHandlers = (options: {
   registrarGoogleDriveHandlers();
   registerIAHandlers(options);
   registerNotebookLmHandlers();
+  registerCroquiHandlers();
+  registerCroquiLaudoHandlers();
+  registerCroquiModeloHandlers();
   registerBackupHandlers();
   registerLogSystemHandlers();
   registerDesempenhoHandlers();

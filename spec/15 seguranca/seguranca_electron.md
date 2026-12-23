@@ -48,6 +48,12 @@ Ao adicionar um canal, atualizar em conjunto handler, allowlist, `IpcAPI`, valid
 
 O fechamento normal usa wrappers específicos e valida que proteção, confirmação e cancelamento venham do `webContents` principal; confirmar exige solicitação pendente. Logout passa pelo controle de alterações do editor/wizard, tenta revogar a autorização do Google Drive e então limpa a sessão mesmo quando a revogação remota falha. Os limites estão em `spec/04 layout/janelas_desktop.md` e `spec/03 laudo/laudo_ciclo_vida.md`.
 
+### Croqui
+
+Os canais `croqui:*`, `croqui-laudo:*` e `croqui-modelo:*` exigem sessão autenticada e validam o documento no main por `interpretarCroqui`. Caminhos de arquivo são escolhidos em diálogos do main e nunca chegam do renderer. O endereço do mapa é montado no main a partir do provedor (lista fechada) e das coordenadas, sempre HTTPS, e aberto no navegador externo.
+
+A captura de tela usa `desktopCapturer` no main, por ação explícita na ferramenta, e devolve as imagens ao editor para recorte, sem gravá-las; ela não concede permissão nova ao renderer, e as regras de permissão da sessão não mudam. O PDF é gerado de um HTML com CSP `default-src 'none'` e apenas a imagem embutida. Detalhes em [Croqui de acidentes de trânsito](../16%20ferramentas/croqui_transito.md).
+
 ## Autenticação
 
 O login é normalizado com `trim`; a senha não é sanitizada nem aparada. Espaços e caracteres especiais fazem parte do segredo e são encaminhados exatamente ao comparador de hash. A fronteira valida tipo, presença e limites de tamanho antes da autenticação.

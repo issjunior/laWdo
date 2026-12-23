@@ -119,6 +119,9 @@ interface IpcCapturaLogsRenderer {
 interface IpcAPIRendererLegada {
   corretor: import('../shared/types/corretor.types.js').ApiCorretor;
   projetil: import('../shared/types/projetil.types.js').ProjetilIpcRenderer;
+  croqui: import('../shared/types/croqui.types.js').ApiCroqui;
+  croquiLaudo: import('../shared/types/croqui.types.js').ApiCroquiLaudo;
+  croquiModelo: import('../shared/types/croqui.types.js').ApiCroquiModelo;
   ping: () => Promise<string>;
   getAppInfo: () => Promise<AppInfoLegado>;
   copiarEmailContato: () => Promise<{ success: boolean }>;

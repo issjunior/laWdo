@@ -5,7 +5,7 @@ import { getLogger } from '../utils/logger.js';
 import { app } from 'electron';
 import { createHash, randomUUID } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { copyFile, mkdir, readFile, realpath, rm, stat } from 'node:fs/promises';
+import { copyFile, mkdir, readdir, readFile, realpath, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { DomUtils, parseDocument } from 'htmlparser2';
 import { z } from 'zod';
@@ -15,12 +15,15 @@ import { capturarEstruturaLaudo } from './laudo-estrutura.service.js';
 import { capturarApresentacaoLaudo } from './apresentacao-laudo.service.js';
 import { laudoService } from './laudo.service.js';
 import { conversaIaService, descartarConversaSemFalhar, interpretarConversa } from './conversa-ia.service.js';
+import { croquiLaudoService, esquemaCroquiPacote, exigirDocumentoDoLaudo, type CroquiPacote } from './croqui-laudo.service.js';
 import type { MensagemConversaIa } from '../../shared/types/conversa-ia.types.js';
 import { criarArquivoLaudo, extrairArquivoLaudo, type EntradaArquivoLaudo, type ManifestoArquivoLaudo } from './laudo-bkp-arquivo.service.js';
 import { criarArquivoBackup, extrairArquivoBackup } from './backup-arquivo.service.js';
 import { getSchemaVersion } from '../database/index.js';
 
 const ENTRADA_CONVERSA = 'conversa-ia.json';
+/** Uma entrada por croqui: a imagem de fundo incorporada pode torná-los grandes. */
+const ENTRADA_CROQUI = /^croquis\/[a-zA-Z0-9_-]+\.json$/;
 const LIMITE_JSON = 64 * 1024 * 1024;
 const extensoes: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/gif': 'gif', 'image/bmp': 'bmp', 'image/webp': 'webp' };
 
@@ -124,6 +127,10 @@ async function montarEntradasLaudo(laudoId: string, opcoes: OpcoesPacoteLaudo): 
       laudo: { ...laudoSemApresentacao, ...(opcoes.incluirApresentacao ? { apresentacao_json } : {}), respostas }, estrutura, placeholders, imagens: selecionadas.map(item => item.imagem) });
   });
   validarPacoteConteudo(pacote);
+  // Os rascunhos editáveis acompanham o laudo enquanto ele está em elaboração.
+  for (const croqui of await croquiLaudoService.exportarParaPacote(laudoId)) {
+    entradas.push({ nome: `croquis/${croqui.id}.json`, conteudo: Buffer.from(JSON.stringify(croqui), 'utf8') });
+  }
   // A conversa só acompanha o caso quando pedida e com o laudo em elaboração.
   if (opcoes.incluirConversa && pacote.laudo.status === 'Em andamento') {
     const conversa = await conversaIaService.lerParaCopia(laudoId);
@@ -158,13 +165,30 @@ async function validarExtracao(manifesto: Pick<ManifestoArquivoLaudo, 'arquivos'
   const pacote = esquemaPacoteLaudo.parse(JSON.parse(await readFile(path.join(diretorio, 'laudo.json'), 'utf8')));
   const esperados = new Set(['laudo.json', ...pacote.imagens.map(imagem => imagem.arquivo)]);
   if (manifesto.arquivos.some(item => item.nome === ENTRADA_CONVERSA)) esperados.add(ENTRADA_CONVERSA);
+  const croquis = manifesto.arquivos.filter(item => ENTRADA_CROQUI.test(item.nome));
+  for (const item of croquis) esperados.add(item.nome);
   if (esperados.size !== manifesto.arquivos.length || manifesto.arquivos.some(item => !esperados.has(item.nome))) throw new Error('Conteúdo do contêiner não corresponde ao laudo.');
   for (const imagem of pacote.imagens) {
     const entrada = manifesto.arquivos.find(item => item.nome === imagem.arquivo);
     if (!entrada || entrada.sha256 !== imagem.sha256 || entrada.tamanho !== imagem.tamanho) throw new Error('Metadados da imagem não correspondem ao arquivo.');
   }
   validarPacoteConteudo(pacote);
+  await lerCroquisDoPacote(diretorio, croquis.map(item => item.nome));
   return pacote;
+}
+
+/** Sem a lista do manifesto, lê o que foi extraído; pacotes antigos não têm a pasta. */
+async function lerCroquisDoPacote(diretorio: string, nomes?: string[]): Promise<CroquiPacote[]> {
+  const entradas = nomes ?? (await readdir(path.join(diretorio, 'croquis')).catch((erro: unknown) => {
+    if (erro && typeof erro === 'object' && 'code' in erro && erro.code === 'ENOENT') return [];
+    throw erro;
+  })).map(nome => `croquis/${nome}`).filter(nome => ENTRADA_CROQUI.test(nome));
+  const croquis: CroquiPacote[] = [];
+  for (const nome of entradas.sort()) {
+    const croqui = esquemaCroquiPacote.parse(JSON.parse(await readFile(path.join(diretorio, nome), 'utf8')));
+    croquis.push({ ...croqui, documento: exigirDocumentoDoLaudo(croqui.documento) });
+  }
+  return croquis;
 }
 
 export async function lerPacoteLaudo(arquivo: string, diretorio: string): Promise<PacoteLaudo> {
@@ -219,11 +243,14 @@ export async function analisarConflitosBkp(pacote: PacoteLaudo, diretorio?: stri
   if (laudos.length > 1) bloqueio = 'A REP de destino possui vários laudos. A substituição está bloqueada.';
   const estado = rep ? await executeQuery('SELECT * FROM reps WHERE id = ?', [rep.id]) : [];
   const estadoLaudos = rep ? await executeQuery('SELECT * FROM laudos WHERE rep_id = ? ORDER BY id', [rep.id]) : [];
+  const estadoCroquis = rep ? await executeQuery(
+    'SELECT c.id, c.revisao FROM croquis_laudo c JOIN laudos l ON l.id = c.laudo_id WHERE l.rep_id = ? ORDER BY c.id', [rep.id],
+  ) : [];
   const conversa = diretorio ? await lerConversaDoPacote(diretorio) : null;
   const conversaLocal = laudos.length ? await conversaIaService.existe(laudos[0].id) : false;
   return { previa: { ...(conversaLocal ? { conversaLocal } : {}), ...(conversa ? { conversaNoArquivo: conversa.mensagens ? 'valida' as const : 'ilegivel' as const } : {}), numeroRep: pacote.rep.numero, tipoExame: `${pacote.tipoExame.codigo} — ${pacote.tipoExame.nome}`, status: pacote.laudo.status,
     figuras: referenciasImagens(pacote.laudo.conteudo).size, substituiRep: Boolean(rep), substituiLaudo: Boolean(laudos.length), bloqueio },
-    identidade: createHash('sha256').update(JSON.stringify([estado, estadoLaudos])).digest('hex'), repId: rep?.id, laudoId: laudos[0]?.id };
+    identidade: createHash('sha256').update(JSON.stringify([estado, estadoLaudos, estadoCroquis])).digest('hex'), repId: rep?.id, laudoId: laudos[0]?.id };
 }
 
 function remapearTexto(texto: string, ids: Map<string, string>, chaves: Map<string, string>): string {
@@ -248,6 +275,7 @@ export async function importarBkpLaudo(pacote: PacoteLaudo, diretorio: string, u
   const caminhos = new Map<string, string>();
   let concluida = false;
   const arquivosAnteriores: string[] = [];
+  const croquis = await lerCroquisDoPacote(diretorio);
   try {
     await mkdir(pasta, { recursive: true });
     for (const imagem of pacote.imagens) {
@@ -350,6 +378,9 @@ export async function importarBkpLaudo(pacote: PacoteLaudo, diretorio: string, u
         await executeNonQuery('INSERT INTO imagens_laudo (id, laudo_id, nome_arquivo, caminho_relativo, mime_type, tamanho, sha256, legenda, origem, sequencia, imagem_origem_id, ajustes_json, disponivel_painel, temporaria_sessao, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)',
           [idNovo(imagem.id), id, imagem.nome_arquivo, caminhos.get(imagem.id), imagem.mime_type, imagem.tamanho, imagem.sha256, imagem.legenda, imagem.origem, imagem.sequencia, imagem.imagem_origem_id ? idNovo(imagem.imagem_origem_id) : null, imagem.ajustes_json, imagem.disponivel_painel, imagem.created_at]);
       }
+      // Laudo concluído não tem cenas editáveis. Em elaboração, pacotes sem croquis (inclusive os antigos) preservam os locais.
+      if (pacote.laudo.status !== 'Em andamento') await croquiLaudoService.descartarDoLaudo(id);
+      else if (croquis.length) await croquiLaudoService.importarDoPacote(id, croquis, ids);
       await executeNonQuery("INSERT INTO logs_auditoria (usuario_id, acao, tipo_acao, modulo, entidade, entidade_id, nivel, mensagem) VALUES (?, ?, 'importacao', 'laudo', 'laudos', ?, 'info', ?)",
         [usuarioId, conflitos.laudoId ? 'Substituição por BKP' : 'Importação de BKP', id, `Laudo da REP ${pacote.rep.numero} importado de BKP`]);
       return id;

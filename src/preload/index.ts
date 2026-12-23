@@ -8,6 +8,7 @@ import type { SalvarTemplateCompletoInput, CriarSecaoTemplateInput, AtualizarSec
 import { contextBridge, ipcRenderer } from 'electron';
 import type { SugestoesCorretor } from '../shared/types/corretor.types.js';
 import type { ApiCorretor } from './types.js';
+import type { ApiCroqui, ApiCroquiLaudo, ApiCroquiModelo } from '../shared/types/croqui.types.js';
 import type { ProjetilPersonalizadoEntrada, ProjetilReferencia } from '../shared/types/projetil.types.js';
 import type { FalhaPdf } from '../shared/types/pdf.types.js';
 import type { FalhaImagemImpressao } from '../shared/types/imagem-laudo.types.js';
@@ -170,6 +171,9 @@ type ExportacaoLaudoParams = {
 // Tipos para a API exposta
 export interface IpcAPI {
   corretor: ApiCorretor;
+  croqui: ApiCroqui;
+  croquiLaudo: ApiCroquiLaudo;
+  croquiModelo: ApiCroquiModelo;
   projetil: {
     listarPersonalizados: () => Promise<{ success: boolean; data?: ProjetilReferencia[]; error?: string }>;
     salvarPersonalizado: (dados: ProjetilPersonalizadoEntrada, id?: string) => Promise<{ success: boolean; data?: ProjetilReferencia; error?: string }>;
@@ -584,6 +588,9 @@ const ALLOWED_CHANNELS = new Set([
   'projetil:salvarPersonalizado',
   'projetil:excluirPersonalizado',
   'projetil:importarCsv',
+  'croqui:abrir', 'croqui:salvar', 'croqui:exportarPng', 'croqui:exportarPdf', 'croqui:abrirMapa', 'croqui:capturarTela',
+  'croqui-laudo:listar', 'croqui-laudo:obter', 'croqui-laudo:criar', 'croqui-laudo:salvar', 'croqui-laudo:excluir', 'croqui-laudo:registrarFigura',
+  'croqui-modelo:listar', 'croqui-modelo:obter', 'croqui-modelo:salvar', 'croqui-modelo:excluir', 'croqui-modelo:exportarArquivo', 'croqui-modelo:abrirArquivo',
   // Utilitários
   'ping',
   'get-app-info',
@@ -1039,7 +1046,7 @@ function registrarIpcDesempenho(canal: string, duracaoMs: number, desfecho: Desf
   const sucesso = desfecho === 'sucesso' ? true : desfecho === 'indeterminado' ? null : false;
   const falhou = desfecho === 'indeterminado' ? null : desfecho === 'falha' || desfecho === 'rejeicao_transporte';
   const esperado = desfecho === 'cancelado' || desfecho === 'indisponivel';
-  const interacaoUsuario = ['backup:criar', 'backup:selecionar', 'captura-logs:exportar', 'desempenho:exportar-csv', 'template:importarArquivo', 'laudo:exportarBkp', 'laudo:selecionarBkp', 'template:exportarPacote', 'template:selecionarPacote'].includes(canal);
+  const interacaoUsuario = ['backup:criar', 'backup:selecionar', 'captura-logs:exportar', 'desempenho:exportar-csv', 'template:importarArquivo', 'laudo:exportarBkp', 'laudo:selecionarBkp', 'template:exportarPacote', 'template:selecionarPacote', 'croqui:abrir', 'croqui:salvar', 'croqui:exportarPng', 'croqui:exportarPdf', 'croqui-modelo:exportarArquivo', 'croqui-modelo:abrirArquivo'].includes(canal);
   const evento: EventoDesempenhoEntrada = { origem: 'ipc', categoria: 'canal', evento: esperado ? desfecho : desfecho === 'sucesso' ? 'concluido' : desfecho === 'indeterminado' ? 'indeterminado' : 'falhou', canal, duracaoMs, metadados: { sucesso, falhou, cancelado: desfecho === 'cancelado', indisponivel: desfecho === 'indisponivel', interacaoUsuario, bytesEntrada, bytesSaida: tamanhoAproximado(resposta) } };
   if (esperado || interacaoUsuario || falhou || duracaoMs >= 2_000) { ipcRenderer.send('desempenho:registrar', evento); return; }
   if (perfilDesempenhoAtual === 'detalhado') {
@@ -1366,6 +1373,30 @@ contextBridge.exposeInMainWorld('ipcAPI', {
     salvarPersonalizado: (dados: ProjetilPersonalizadoEntrada, id?: string) => invocarComDiagnostico('projetil:salvarPersonalizado', dados, id),
     excluirPersonalizado: (id: string) => invocarComDiagnostico('projetil:excluirPersonalizado', id),
     importarCsv: (texto: string) => invocarComDiagnostico('projetil:importarCsv', texto),
+  },
+  croquiLaudo: {
+    listar: laudoId => invocarComDiagnostico('croqui-laudo:listar', laudoId),
+    obter: (laudoId, croquiId) => invocarComDiagnostico('croqui-laudo:obter', laudoId, croquiId),
+    criar: (laudoId, nome, documento) => invocarComDiagnostico('croqui-laudo:criar', laudoId, nome, documento),
+    salvar: (laudoId, croquiId, revisao, nome, documento) => invocarComDiagnostico('croqui-laudo:salvar', laudoId, croquiId, revisao, nome, documento),
+    excluir: (laudoId, croquiId) => invocarComDiagnostico('croqui-laudo:excluir', laudoId, croquiId),
+    registrarFigura: (laudoId, croquiId, imagemId, revisao) => invocarComDiagnostico('croqui-laudo:registrarFigura', laudoId, croquiId, imagemId, revisao),
+  },
+  croquiModelo: {
+    listar: () => invocarComDiagnostico('croqui-modelo:listar'),
+    obter: modeloId => invocarComDiagnostico('croqui-modelo:obter', modeloId),
+    salvar: (nome, documento, miniatura) => invocarComDiagnostico('croqui-modelo:salvar', nome, documento, miniatura),
+    excluir: modeloId => invocarComDiagnostico('croqui-modelo:excluir', modeloId),
+    exportarArquivo: modeloId => invocarComDiagnostico('croqui-modelo:exportarArquivo', modeloId),
+    abrirArquivo: () => invocarComDiagnostico('croqui-modelo:abrirArquivo'),
+  },
+  croqui: {
+    abrir: () => invocarComDiagnostico('croqui:abrir'),
+    salvar: (documento, salvarComo) => invocarComDiagnostico('croqui:salvar', documento, salvarComo),
+    exportarPng: (imagem, enquadramento) => invocarComDiagnostico('croqui:exportarPng', imagem, enquadramento),
+    exportarPdf: (imagem, enquadramento) => invocarComDiagnostico('croqui:exportarPdf', imagem, enquadramento),
+    abrirMapa: (provedor, latitude, longitude) => invocarComDiagnostico('croqui:abrirMapa', provedor, latitude, longitude),
+    capturarTela: () => invocarComDiagnostico('croqui:capturarTela'),
   },
   // Utilitários
   ping: () => invokeSeguro<string>('ping'),

@@ -11,6 +11,10 @@ O HTML do laudo é a fonte das figuras inseridas. O Painel de Ilustrações comb
 | imagem nova ainda não inserida | estágio em memória do main, com miniatura | painel integrado e destacado |
 | imagem arquivada | `disponivel_painel = 0` | fora do painel; backup depende do uso no HTML salvo ou de vínculo de origem |
 
+## Figuras geradas pelo croqui
+
+A figura de um croqui entra como imagem comum do laudo (estágio, legenda, edição local e conclusão). `croqui_figuras` associa cada imagem à revisão do rascunho que a gerou. `figurasDeCroquiSubstituidas`, em `imagem-laudo.service.ts`, impede que versões anteriores de um croqui voltem ao painel: com o croqui fora do texto, só a mais recente fica visível. O fluxo completo está em [Croqui de acidentes de trânsito](../16%20ferramentas/croqui_transito.md).
+
 ## Edição local por ocorrência
 
 O painel e **Substituir figura** abrem `EditorFiguraDialog` para a imagem escolhida. A prévia mostra a imagem orientada inteira; arrastar cria o retângulo de corte, e suas alças permitem mover e redimensionar. A área externa fica escurecida. O corte é limitado à imagem e convertido de percentuais da prévia para pixels da resolução original. Giros de 90°, rotação livre e espelhamento são aplicados em canvas; a rotação livre preenche as áreas vazias com branco e redefine o corte para a imagem inteira. **Selecionar imagem inteira** desfaz só o corte; **Restaurar imagem** limpa os ajustes e usa a base local, sem novo download do GDL.

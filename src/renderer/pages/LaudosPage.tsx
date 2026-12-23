@@ -13,6 +13,9 @@ import { useConsultaRepsColeta } from '@/hooks/useConsultaRepsColeta';
 import { obterPreferenciasAmbienteGdlEstritas } from '@/lib/gdl-ambiente';
 import type { RepsMesmoCasoGdl } from '@shared/gdl/reps-mesmo-caso';
 import { useAtalhoSalvarLaudo } from '@/hooks/useAtalhoSalvarLaudo';
+import { avaliarPendenciasCroqui, useCroquiLaudo } from '@/hooks/useCroquiLaudo';
+import type { CroquiPendente } from '@/components/croqui/PendenciasCroqui';
+import { permiteCroqui } from '@shared/croqui/catalogo';
 import { useBuscaTextoLaudo } from '@/hooks/useBuscaTextoLaudo';
 import { BarraBuscaLaudo } from '@/components/laudo/editor/BarraBuscaLaudo';
 import { filtrarLaudosPorAba, obterAbaInicialLaudos, type AbaLaudos } from '@/lib/filtros-listas-laudos-reps';
@@ -195,6 +198,7 @@ function formatarData(iso: string | undefined): string {
 type TinymceWindow = Window & {
   tinymce?: {
     get: (id?: string) => TinyMceEditorInstance | null;
+    activeEditor?: TinyMceEditorInstance | null;
   };
 };
 
@@ -236,6 +240,8 @@ const isLaudoConteudo = (valor: unknown): valor is LaudoConteudo => (
   && (valor.apresentacao_json === undefined || valor.apresentacao_json === null || isString(valor.apresentacao_json))
 );
 
+const PendenciasCroqui = React.lazy(() => import('@/components/croqui/PendenciasCroqui').then(modulo => ({ default: modulo.PendenciasCroqui })));
+const CroquiLaudoDialog = React.lazy(() => import('@/components/croqui/CroquiLaudoDialog').then(modulo => ({ default: modulo.CroquiLaudoDialog })));
 const FerramentaProjeteis = React.lazy(() => import('@/components/projeteis/FerramentaProjeteis').then(modulo => ({ default: modulo.FerramentaProjeteis })));
 
 async function buscarConteudoLaudo(id: string): Promise<LaudoConteudo> {
@@ -253,6 +259,7 @@ interface AtualizacaoStatusPendente {
   laudo: LaudoItem;
   novoStatus: string;
   pendencias: PendenciasConclusaoLaudo;
+  croquis: CroquiPendente[];
 }
 
 type SecaoEditor = SecaoEstruturalLaudo;
@@ -1349,6 +1356,35 @@ export const LaudosPage: React.FC = () => {
     registrarAlteracao('usuario');
     return true;
   };
+
+  const botaoCroquiRef = useRef<HTMLElement | null>(null);
+  const croqui = useCroquiLaudo({
+    laudoId: editando?.id,
+    editorUnico: editorMode === 'single',
+    sessaoEditor,
+    sessaoAtual,
+    obterFontes: () => editorModeAtualRef.current === 'single'
+      ? [{ editor: obterEditorTinyMce('laudo-single-editor'), html: singleHtmlAtualRef.current }]
+      : secoesAtuaisRef.current.map((secao, indice) => ({ editor: obterEditorTinyMce(`secao-${indice}`), html: secao.conteudo })),
+    obterEditorDoCursor: () => {
+      if (editorMode === 'single') return obterEditorTinyMce('laudo-single-editor');
+      const ativo = (window as TinymceWindow).tinymce?.activeEditor;
+      return ativo?.id.startsWith('secao-') ? obterEditorTinyMce(ativo.id) : null;
+    },
+    executarOperacaoFigura,
+    substituirFigura: (imagemAnteriorId, nova, previa) => substituirFiguraNoDocumento(imagemAnteriorId, nova, previa, undefined, true),
+    concluirInsercao: (editor, imagemId) => {
+      consumirFigurasDevolvidas([imagemId]);
+      const html = editor.getContent();
+      if (editorModeAtualRef.current === 'single') {
+        setSingleEditorHtml(html);
+        setSecoes(parseSingleHtmlToSecoes(html, secoesAtuaisRef.current));
+      } else atualizarConteudoSecao(Number(editor.id.replace('secao-', '')), html);
+      setRevisaoFiguras(revisao => revisao + 1);
+      registrarAlteracao('usuario');
+      queueMicrotask(sincronizarNumeracaoFigurasEditores);
+    },
+  });
 
   panelCallbacksRef.current = {
     onExcluirArquivo: async imageId => {
@@ -2835,6 +2871,7 @@ export const LaudosPage: React.FC = () => {
     }
     aberturaLaudoRef.current += 1;
     setConsultaProjeteis(null);
+    croqui.fechar();
     setEditando(null);
     cacheComparacaoRef.current = null;
     setSecoes([]);
@@ -3017,13 +3054,13 @@ export const LaudosPage: React.FC = () => {
   };
 
   const salvarPeloAtalho = () => {
-    if (!editando || inicializando || salvando || carregandoPreview || exportando || projeteisAberto) return;
+    if (!editando || inicializando || salvando || carregandoPreview || exportando || projeteisAberto || croqui.aberto) return;
     void handleSalvar();
   };
 
   useAtalhoSalvarLaudo({
     ativo: Boolean(editando),
-    bloqueado: inicializando || salvando || carregandoPreview || exportando || projeteisAberto,
+    bloqueado: inicializando || salvando || carregandoPreview || exportando || projeteisAberto || croqui.aberto,
     onSalvar: salvarPeloAtalho,
   });
 
@@ -3141,8 +3178,9 @@ export const LaudosPage: React.FC = () => {
       try {
         const conteudo = await buscarConteudoLaudo(laudo.id);
         const pendencias = identificarPendenciasConclusaoLaudo(conteudo.conteudo);
-        if (possuiPendenciasConclusaoLaudo(pendencias)) {
-          setAtualizacaoStatusPendente({ laudo, novoStatus, pendencias });
+        const croquis = await avaliarPendenciasCroqui(laudo.id, conteudo.conteudo);
+        if (possuiPendenciasConclusaoLaudo(pendencias) || croquis.length) {
+          setAtualizacaoStatusPendente({ laudo, novoStatus, pendencias, croquis });
           return;
         }
       } catch (erro) {
@@ -3566,6 +3604,10 @@ export const LaudosPage: React.FC = () => {
               }}
               onReindexarSecoes={handleReindexarSecoes}
               onAbrirNotebookLm={handleAbrirNotebookLm}
+              onAbrirCroqui={permiteCroqui(normalizarCodigoExame(editando.tipo_exame_codigo ?? '')) && editando.status === 'Em andamento' && !inicializando ? () => {
+                botaoCroquiRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+                croqui.abrir();
+              } : undefined}
               onAbrirProjeteis={permiteConsultarProjeteis ? () => {
                 botaoProjeteisRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
                 restaurarFocoProjeteisRef.current = null;
@@ -3839,6 +3881,10 @@ export const LaudosPage: React.FC = () => {
           },
           preenchimento: consultaProjeteis.preenchimento,
         }} /></React.Suspense>}
+        {croqui.aberto && <React.Suspense fallback={<div className="fixed inset-0 z-50 flex items-center justify-center bg-background/70 text-sm text-muted-foreground" role="status">Carregando croqui...</div>}>
+          <CroquiLaudoDialog key={editando.id} laudoId={editando.id} situarFigura={croqui.situarFigura} aplicarFigura={croqui.aplicarFigura}
+            onFechar={() => { croqui.fechar(); queueMicrotask(() => botaoCroquiRef.current?.focus()); }} />
+        </React.Suspense>}
         <AtalhosLaudoDialog aberto={atalhosLaudoAberto} onAbertoChange={setAtalhosLaudoAberto} />
         <CorretorOrtograficoDialog aberto={corretorAberto} onAbertoChange={definirCorretorAberto} />
         <IndicePlaceholdersDialog
@@ -4053,7 +4099,7 @@ export const LaudosPage: React.FC = () => {
       <AlertDialog open={atualizacaoStatusPendente !== null} onOpenChange={aberto => {
         if (!aberto) setAtualizacaoStatusPendente(null);
       }}>
-        <AlertDialogContent className="max-w-2xl gap-5">
+        <AlertDialogContent className="max-h-[90vh] max-w-2xl gap-5 overflow-y-auto">
           <AlertDialogHeader className="space-y-1">
             <AlertDialogTitle className="flex items-center gap-2 text-xl">
               <CircleAlert className="h-5 w-5 text-amber-600 dark:text-amber-400" />
@@ -4061,38 +4107,48 @@ export const LaudosPage: React.FC = () => {
             </AlertDialogTitle>
             <AlertDialogDescription asChild>
               <div className="space-y-3">
-                <Alert className="border-amber-200 bg-amber-50 py-3 text-amber-950 dark:border-amber-900/70 dark:bg-amber-950/30 dark:text-amber-100">
-                  <AlertDescription className="text-center">
-                    Revise as pendências abaixo antes de {atualizacaoStatusPendente?.novoStatus === 'Entregue' ? 'entregá-lo' : 'concluí-lo'}.
-                  </AlertDescription>
-                </Alert>
-                <div className="overflow-hidden rounded-md border">
-                  <Table className="text-sm">
-                    <TableHeader className="bg-muted/50">
-                      <TableRow>
-                        <TableHead className="h-10 px-3">Seção</TableHead>
-                        <TableHead className="h-10 whitespace-nowrap px-3 text-center">Padrão XXX</TableHead>
-                        <TableHead className="h-10 whitespace-nowrap px-3 text-center">Figura-modelo</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {atualizacaoStatusPendente?.pendencias.secoes.map((secao, indice) => (
-                        <TableRow key={`${secao.titulo}-${indice}`}>
-                          <TableCell className="p-3 font-medium">{secao.titulo}</TableCell>
-                          <TableCell className="whitespace-nowrap p-3 text-center">{secao.camposReservados || '—'}</TableCell>
-                          <TableCell className="whitespace-nowrap p-3 text-center">{secao.figurasDummy || '—'}</TableCell>
+                {atualizacaoStatusPendente && possuiPendenciasConclusaoLaudo(atualizacaoStatusPendente.pendencias) && <>
+                  <Alert className="border-amber-200 bg-amber-50 py-3 text-amber-950 dark:border-amber-900/70 dark:bg-amber-950/30 dark:text-amber-100">
+                    <AlertDescription className="text-center">
+                      Revise as pendências abaixo antes de {atualizacaoStatusPendente?.novoStatus === 'Entregue' ? 'entregá-lo' : 'concluí-lo'}.
+                    </AlertDescription>
+                  </Alert>
+                  <div className="overflow-hidden rounded-md border">
+                    <Table className="text-sm">
+                      <TableHeader className="bg-muted/50">
+                        <TableRow>
+                          <TableHead className="h-10 px-3">Seção</TableHead>
+                          <TableHead className="h-10 whitespace-nowrap px-3 text-center">Padrão XXX</TableHead>
+                          <TableHead className="h-10 whitespace-nowrap px-3 text-center">Figura-modelo</TableHead>
                         </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                </div>
+                      </TableHeader>
+                      <TableBody>
+                        {atualizacaoStatusPendente?.pendencias.secoes.map((secao, indice) => (
+                          <TableRow key={`${secao.titulo}-${indice}`}>
+                            <TableCell className="p-3 font-medium">{secao.titulo}</TableCell>
+                            <TableCell className="whitespace-nowrap p-3 text-center">{secao.camposReservados || '—'}</TableCell>
+                            <TableCell className="whitespace-nowrap p-3 text-center">{secao.figurasDummy || '—'}</TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </div>
+                </>}
+                {atualizacaoStatusPendente && atualizacaoStatusPendente.croquis.length > 0 && (
+                  <React.Suspense fallback={<p role="status">Carregando croquis...</p>}>
+                    <PendenciasCroqui laudoId={atualizacaoStatusPendente.laudo.id} pendentes={atualizacaoStatusPendente.croquis} />
+                  </React.Suspense>
+                )}
               </div>
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            {atualizacaoStatusPendente?.croquis.length
+              ? <AlertDialogCancel onClick={() => { void handleEditar(atualizacaoStatusPendente.laudo); }}>Voltar à edição</AlertDialogCancel>
+              : <AlertDialogCancel>Cancelar</AlertDialogCancel>}
             <AlertDialogAction onClick={confirmarAtualizacaoStatus}>
-              {atualizacaoStatusPendente?.novoStatus === 'Entregue' ? 'Entregar mesmo assim' : 'Concluir mesmo assim'}
+              {atualizacaoStatusPendente?.novoStatus === 'Entregue' ? 'Entregar' : 'Concluir'}
+              {atualizacaoStatusPendente?.croquis.length ? ' e descartar pendências' : ' mesmo assim'}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
