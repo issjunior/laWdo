@@ -1,5 +1,5 @@
-/** Gestos que começam fora dos objetos: seleção por área, Shift e deslocamento da vista. */
-import { useEffect, useRef, useState, type Dispatch, type MouseEvent as EventoReact, type RefObject, type SetStateAction } from 'react';
+/** Gestos que começam fora dos objetos: seleção por área e Shift. */
+import { useEffect, useRef, useState, type MouseEvent as EventoReact, type RefObject } from 'react';
 import type { Layer as CamadaKonva } from 'konva/lib/Layer';
 import type { Node as NoKonva } from 'konva/lib/Node';
 import type { Stage as PalcoKonva } from 'konva/lib/Stage';
@@ -22,15 +22,11 @@ interface Opcoes {
   documento: DocumentoCroqui;
   selecionando: boolean;
   selecionadosIds: readonly string[];
-  /** Mover vista ligado ou barra de espaço pressionada. */
-  panoramica: boolean;
-  setVista: Dispatch<SetStateAction<{ escala: number; x: number; y: number }>>;
   onSelecionar: (ids: string[]) => void;
 }
 
-export function useGestosCena({ palcoRef, cenaRef, documento, selecionando, selecionadosIds, panoramica, setVista, onSelecionar }: Opcoes) {
+export function useGestosCena({ palcoRef, cenaRef, documento, selecionando, selecionadosIds, onSelecionar }: Opcoes) {
   const [retangulo, setRetangulo] = useState<Retangulo | null>(null);
-  const [deslocando, setDeslocando] = useState(false);
   const encerrarRef = useRef<(() => void) | null>(null);
 
   useEffect(() => () => encerrarRef.current?.(), []);
@@ -44,7 +40,6 @@ export function useGestosCena({ palcoRef, cenaRef, documento, selecionando, sele
       window.removeEventListener('blur', encerrar);
       encerrarRef.current = null;
       setRetangulo(null);
-      setDeslocando(false);
     };
     const aoSoltar = (evento: MouseEvent) => {
       encerrar();
@@ -64,16 +59,9 @@ export function useGestosCena({ palcoRef, cenaRef, documento, selecionando, sele
     const naTela = (origem: { clientX: number; clientY: number }) => ({ x: origem.clientX - limite.left, y: origem.clientY - limite.top });
     const inicio = naTela(evento);
 
-    if (evento.button === 1 || (evento.button === 0 && panoramica)) {
+    // O Konva também arrasta com o botão do meio; aqui ele não faz nada.
+    if (evento.button === 1) {
       evento.stopPropagation();
-      setDeslocando(true);
-      let anterior = inicio;
-      acompanhar(movimento => {
-        const atual = naTela(movimento);
-        const [dx, dy] = [atual.x - anterior.x, atual.y - anterior.y];
-        anterior = atual;
-        setVista(vista => ({ ...vista, x: vista.x + dx, y: vista.y + dy }));
-      }, () => undefined);
       return;
     }
     if (!selecionando || evento.button !== 0) return;
@@ -121,5 +109,5 @@ export function useGestosCena({ palcoRef, cenaRef, documento, selecionando, sele
     return true;
   };
 
-  return { aoPressionar, cancelar, retangulo, deslocando };
+  return { aoPressionar, cancelar, retangulo };
 }

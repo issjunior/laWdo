@@ -53,8 +53,6 @@ interface Props {
   documento: DocumentoCroqui;
   ferramenta: FerramentaCena;
   selecionadosIds: readonly string[];
-  /** Mover vista ligado ou barra de espaço pressionada. */
-  panoramica: boolean;
   /** Área de detritos em ajuste fragmento a fragmento. */
   fragmentosId: string | null;
   /** Modelo escolhido para a próxima medição. */
@@ -67,8 +65,14 @@ interface Props {
 
 const ALCANCE_ANCORA_PX = 14;
 const ALCANCE_ESCALA = { minima: 0.08, maxima: 4 };
+const MARGEM_FOLHA_PX = 16;
 
 const limitar = (valor: number, minimo: number, maximo: number) => Math.min(maximo, Math.max(minimo, valor));
+
+/** A folha não se desloca: fica centralizada enquanto couber e, ampliada, não se afasta das bordas da área. */
+const prenderFolha = (posicao: number, areaPx: number, folhaPx: number) => folhaPx + 2 * MARGEM_FOLHA_PX <= areaPx
+  ? (areaPx - folhaPx) / 2
+  : limitar(posicao, areaPx - folhaPx - MARGEM_FOLHA_PX, MARGEM_FOLHA_PX);
 
 /** Interação em curso: o documento mostrado e, no arraste nativo, o objeto que o Konva está movendo. */
 interface Previa {
@@ -77,7 +81,7 @@ interface Previa {
 }
 
 export function CenaCroqui({
-  ref, documento, ferramenta, selecionadosIds, panoramica, fragmentosId, estiloMedicao,
+  ref, documento, ferramenta, selecionadosIds, fragmentosId, estiloMedicao,
   onSelecionar, onAlterar, onCriar, onAjustarFragmentos,
 }: Props) {
   const folha = FOLHAS_CROQUI[documento.enquadramento];
@@ -129,7 +133,9 @@ export function CenaCroqui({
 
   const ajustar = useCallback(() => {
     if (!area.largura || !area.altura) return;
-    const escala = Math.max(ALCANCE_ESCALA.minima, Math.min((area.largura - 32) / folha.largura, (area.altura - 32) / folha.altura));
+    const escala = Math.max(ALCANCE_ESCALA.minima, Math.min(
+      (area.largura - 2 * MARGEM_FOLHA_PX) / folha.largura, (area.altura - 2 * MARGEM_FOLHA_PX) / folha.altura,
+    ));
     setVista({ escala, x: (area.largura - folha.largura * escala) / 2, y: (area.altura - folha.altura * escala) / 2 });
   }, [area.largura, area.altura, folha.largura, folha.altura]);
 
@@ -138,7 +144,7 @@ export function CenaCroqui({
   useEffect(() => { setPrimeiroPonto(null); setTracado([]); setCursor(null); }, [ferramenta, documento.id]);
   useEffect(() => { setPrevia(null); }, [documento]);
 
-  const gestos = useGestosCena({ palcoRef, cenaRef, documento, selecionando, selecionadosIds, panoramica, setVista, onSelecionar });
+  const gestos = useGestosCena({ palcoRef, cenaRef, documento, selecionando, selecionadosIds, onSelecionar });
 
   // Depende do documento registrado, não da prévia, para não reanexar a cada quadro do arraste.
   useEffect(() => {
@@ -156,9 +162,13 @@ export function CenaCroqui({
     setVista(atual => {
       const escala = limitar(atual.escala * fator, ALCANCE_ESCALA.minima, ALCANCE_ESCALA.maxima);
       const razao = escala / atual.escala;
-      return { escala, x: alvo.x - (alvo.x - atual.x) * razao, y: alvo.y - (alvo.y - atual.y) * razao };
+      return {
+        escala,
+        x: prenderFolha(alvo.x - (alvo.x - atual.x) * razao, area.largura, folha.largura * escala),
+        y: prenderFolha(alvo.y - (alvo.y - atual.y) * razao, area.altura, folha.altura * escala),
+      };
     });
-  }, []);
+  }, [area.largura, area.altura, folha.largura, folha.altura]);
 
   const concluirTracado = useCallback(() => {
     const regra = TRACADOS[ferramenta];
@@ -329,12 +339,11 @@ export function CenaCroqui({
   const contornados = selecionados.length > 1 || selecionados.some(objeto => objeto.bloqueado) ? selecionadosIds : [];
   const mostrarAncoras = FERRAMENTAS_DE_PONTO.includes(ferramenta) || Boolean(selecionado && ehAnotacao(selecionado));
   const proporcional = Boolean(selecionado && ehElemento(selecionado) && ELEMENTOS_CROQUI[selecionado.tipo].proporcional);
-  const cursorVista = gestos.deslocando ? 'cursor-grabbing' : panoramica ? 'cursor-grab' : '';
 
   return (
     <div ref={areaRef} className="relative h-full min-h-0 w-full overflow-hidden rounded-md border bg-muted">
       <div
-        className={`absolute inset-0 ${cursorVista}`}
+        className="absolute inset-0"
         onMouseDownCapture={evento => {
           // Sem isto o navegador seleciona textos da interface e o arraste seguinte vira um arraste nativo,
           // que interrompe o desenho. Também impede que o clique roube o foco do campo da medida.

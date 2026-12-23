@@ -1,10 +1,11 @@
 import { ArrowDown, ArrowUp } from 'lucide-react';
+import { AjudaTooltip } from '@/components/ui/ajuda-tooltip';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
+import { Switch } from '@/components/ui/switch';
 import { LIMITE_TEXTO_CROQUI } from '@shared/croqui/documento';
 import type { DocumentoCroqui, ObjetoCroqui } from '@shared/types/croqui.types';
-import { CampoMarcacao } from './campos';
 import { entradasLegenda, itensDaLegenda, LEGENDA_PADRAO, type EntradaLegenda } from './legenda';
 
 export function CamposLegenda({ documento, onAlterarDocumento, onAlterarObjeto }: {
@@ -24,8 +25,14 @@ export function CamposLegenda({ documento, onAlterarDocumento, onAlterarObjeto }
 
   return (
     <section className="grid gap-3 border-t pt-3">
-      <h3 className="text-sm font-semibold">Legenda do croqui</h3>
-      <CampoMarcacao rotulo="Mostrar legenda" marcado={legenda.visivel} onAlterar={visivel => onAlterarDocumento({ ...documento, legenda: { ...legenda, visivel } })} />
+      <div className="flex items-center gap-2">
+        <h3 className="text-sm font-semibold">Legenda</h3>
+        <AjudaTooltip rotulo="Ajuda sobre a legenda">
+          <p>Lista os veículos, pessoas e vestígios identificados. Arraste o quadro na folha para posicioná-lo.</p>
+        </AjudaTooltip>
+        <Switch className="ml-auto" aria-label="Mostrar legenda" checked={legenda.visivel}
+          onCheckedChange={visivel => onAlterarDocumento({ ...documento, legenda: { ...legenda, visivel } })} />
+      </div>
       {legenda.visivel && <>
         {!entradas.length && <p className="text-xs text-muted-foreground">Identifique veículos, pessoas ou vestígios para preencher a legenda.</p>}
         {entradas.map((entrada, indice) => {
@@ -48,7 +55,6 @@ export function CamposLegenda({ documento, onAlterarDocumento, onAlterarObjeto }
             </div>
           );
         })}
-        {entradas.length > 0 && <p className="text-xs text-muted-foreground">Arraste o quadro na folha para posicioná-lo.</p>}
       </>}
     </section>
   );

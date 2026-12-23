@@ -1,7 +1,8 @@
 import { BringToFront, Copy, Lock, LockOpen, Maximize2, SendToBack, Trash2 } from 'lucide-react';
+import { AjudaTooltip } from '@/components/ui/ajuda-tooltip';
 import { Button } from '@/components/ui/button';
-import { Label } from '@/components/ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { OpcaoCartao } from '@/components/ui/opcao-cartao';
+import { RadioGroup } from '@/components/ui/radio-group';
 import { ehAnotacao } from '@shared/croqui/documento';
 import type {
   AreaCroqui, DocumentoCroqui, ElementoCroqui, FrenagemCroqui, ObjetoCroqui, OrientacaoCroqui, PosicaoVeiculoCroqui,
@@ -40,6 +41,18 @@ interface Props {
 
 const SUPERFICIES_AREA = { asfalto: 'Asfalto', terra: 'Terra', calcada: 'Calçada', vegetacao: 'Vegetação' };
 
+const FOLHAS: { valor: OrientacaoCroqui; titulo: string; medida: string; formato: string }[] = [
+  { valor: 'paisagem', titulo: 'Paisagem', medida: '16 × 12 cm', formato: 'h-6 w-8' },
+  { valor: 'retrato', titulo: 'Retrato', medida: '16 × 22 cm', formato: 'h-8 w-6' },
+];
+
+const GESTOS = [
+  ['Roda do mouse', 'Zoom no ponteiro'],
+  ['Arrastar no vazio', 'Selecionar vários'],
+  ['Shift + arrastar', 'Selecionar de qualquer ponto'],
+  ['Shift + clique', 'Acrescentar ou retirar'],
+];
+
 function CamposArea({ area, onAlterarObjeto }: { area: AreaCroqui; onAlterarObjeto: AlterarObjeto }) {
   return <>
     <CampoSelecao rotulo="Superfície" valor={area.superficie} opcoes={SUPERFICIES_AREA} onAlterar={superficie => onAlterarObjeto({ ...area, superficie })} />
@@ -58,23 +71,32 @@ export function PainelCroqui({
   return (
     <aside aria-label="Propriedades do croqui" className="flex min-h-0 w-full flex-col gap-4 overflow-y-auto rounded-md border bg-card p-4">
       {!selecionados.length ? <>
-        <h2 className="text-base font-semibold">Figura</h2>
-        <div className="grid gap-1.5">
-          <Label htmlFor="croqui-enquadramento">Enquadramento</Label>
-          <Select value={documento.enquadramento} onValueChange={valor => alterarEnquadramento(valor === 'retrato' ? 'retrato' : 'paisagem')}>
-            <SelectTrigger id="croqui-enquadramento"><SelectValue /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="paisagem">16 × 12 cm (paisagem)</SelectItem>
-              <SelectItem value="retrato">16 × 22 cm (retrato)</SelectItem>
-            </SelectContent>
-          </Select>
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-base font-semibold">Figura</h2>
+          <AjudaTooltip rotulo="Ajuda sobre a figura">
+            <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
+              {GESTOS.map(([gesto, efeito]) => (
+                <div key={gesto} className="contents"><dt className="font-medium">{gesto}</dt><dd className="text-muted-foreground">{efeito}</dd></div>
+              ))}
+            </dl>
+            <p className="border-t pt-1">Só o que está dentro da folha é exportado.</p>
+          </AjudaTooltip>
         </div>
-        <Button type="button" variant="outline" size="sm" disabled={!documento.objetos.length && !documento.fundo}
+        <RadioGroup aria-label="Enquadramento" className="grid-cols-2" value={documento.enquadramento}
+          onValueChange={valor => alterarEnquadramento(valor === 'retrato' ? 'retrato' : 'paisagem')}>
+          {FOLHAS.map(folha => (
+            <OpcaoCartao key={folha.valor} value={folha.valor} titulo={folha.titulo} className="gap-2 rounded-xl">
+              <span className="flex h-8 items-center">
+                <span aria-hidden="true" className={`${folha.formato} rounded-sm border-2 border-muted-foreground/50 group-data-[state=checked]:border-primary`} />
+              </span>
+              <span className="text-xs text-muted-foreground">{folha.medida}</span>
+            </OpcaoCartao>
+          ))}
+        </RadioGroup>
+        <Button type="button" variant="secondary" size="sm" disabled={!documento.objetos.length && !documento.fundo}
           onClick={() => { const ajustado = ajustarDesenho(documento); if (ajustado !== documento) onAlterarDocumento(ajustado); }}>
           <Maximize2 />Ajustar desenho à folha
         </Button>
-        <p className="text-xs text-muted-foreground">Só o que está dentro da folha aparece na exportação. Use a roda do mouse para aproximar; o botão do meio, a barra de espaço ou Mover vista deslocam a folha.</p>
-        <p className="text-xs text-muted-foreground">Arraste sobre um espaço vazio para selecionar vários objetos; com Shift, a seleção começa em qualquer lugar e o clique acrescenta ou retira.</p>
         <CamposLegenda documento={documento} onAlterarDocumento={onAlterarDocumento} onAlterarObjeto={onAlterarObjeto} />
         {documento.fundo && <CamposFundo documento={documento} fundo={documento.fundo} onAlterarDocumento={onAlterarDocumento} />}
       </> : <>

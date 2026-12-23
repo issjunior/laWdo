@@ -1,5 +1,5 @@
 import { useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from 'react';
-import { Hand, Maximize, Redo2, Undo2, ZoomIn, ZoomOut } from 'lucide-react';
+import { Maximize, Redo2, Undo2, ZoomIn, ZoomOut } from 'lucide-react';
 import { toast } from 'sonner';
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
@@ -51,8 +51,6 @@ export function EditorCroqui({ ref, documentoInicial, onMudanca, onSalvar, cabec
   const [fragmentosId, setFragmentosId] = useState<string | null>(null);
   const [ferramenta, setFerramenta] = useState<FerramentaCena>('selecionar');
   const [estiloMedicao, setEstiloMedicao] = useState<EstiloLinhaCroqui | undefined>(undefined);
-  const [moverVista, setMoverVista] = useState(false);
-  const [espaco, setEspaco] = useState(false);
   const [exclusaoPendente, setExclusaoPendente] = useState<string[] | null>(null);
   const cenaRef = useRef<ControleCena>(null);
   const raizRef = useRef<HTMLDivElement>(null);
@@ -134,10 +132,7 @@ export function EditorCroqui({ ref, documentoInicial, onMudanca, onSalvar, cabec
   };
 
   const trocarFerramenta = (nova: FerramentaCena, estilo?: EstiloLinhaCroqui) => {
-    if (nova !== 'selecionar') {
-      selecionar([]);
-      setMoverVista(false);
-    }
+    if (nova !== 'selecionar') selecionar([]);
     setEstiloMedicao(estilo);
     setFerramenta(nova);
   };
@@ -211,10 +206,8 @@ export function EditorCroqui({ ref, documentoInicial, onMudanca, onSalvar, cabec
     const tecla = evento.key.toLowerCase();
     const comando = evento.ctrlKey || evento.metaKey;
     const emCampo = Boolean(alvo.closest('input, textarea, select, [contenteditable="true"], [role="combobox"]'));
-    // Botões, menus e listas usam o espaço e as setas para a própria navegação, exceto com o ponteiro no desenho.
+    // Botões, menus e listas usam as setas para a própria navegação, exceto com o ponteiro no desenho.
     const emControle = Boolean(alvo.closest('button, [role="menu"], [role="listbox"], [role="tablist"]')) && !cenaRef.current?.sobPonteiro();
-    // Um botão que ficou com o foco seria acionado ao soltar o espaço.
-    const liberarBotao = () => { if (alvo.closest('button')) alvo.blur(); };
     const direcao = DIRECOES[evento.key];
     let acao: (() => void) | undefined;
     if (comando && tecla === 's') acao = () => { onSalvar(evento.shiftKey); };
@@ -224,7 +217,6 @@ export function EditorCroqui({ ref, documentoInicial, onMudanca, onSalvar, cabec
         if (emCampo) alvo.blur();
         else if (!cenaRef.current?.cancelarInteracao()) {
           if (ferramenta !== 'selecionar') setFerramenta('selecionar');
-          else if (moverVista) setMoverVista(false);
           else if (fragmentosId) setFragmentosId(null);
           else selecionar([]);
         }
@@ -235,11 +227,9 @@ export function EditorCroqui({ ref, documentoInicial, onMudanca, onSalvar, cabec
       else if (comando && tecla === 'd') acao = duplicar;
       else if (comando && tecla === 'a') acao = trocarFerramentaESelecionarTudo;
       else if (evento.key === 'Delete') acao = excluir;
-      else if (evento.code === 'Space' && !emControle) acao = () => { liberarBotao(); setEspaco(true); };
       else if (direcao && !comando && !emControle && ferramenta === 'selecionar' && selecionados.length) {
         const passo = evento.shiftKey ? PASSO_SETAS_LONGO : PASSO_SETAS;
         acao = () => {
-          liberarBotao();
           const ids = idsSelecionados(true);
           if (!ids.size) return;
           alterar(
@@ -258,15 +248,9 @@ export function EditorCroqui({ ref, documentoInicial, onMudanca, onSalvar, cabec
   aoTeclarRef.current = aoTeclar;
   useEffect(() => {
     const ouvir = (evento: KeyboardEvent) => aoTeclarRef.current(evento);
-    const soltar = (evento: KeyboardEvent) => { if (evento.code === 'Space') setEspaco(false); };
-    const perderFoco = () => setEspaco(false);
     window.addEventListener('keydown', ouvir);
-    window.addEventListener('keyup', soltar);
-    window.addEventListener('blur', perderFoco);
     return () => {
       window.removeEventListener('keydown', ouvir);
-      window.removeEventListener('keyup', soltar);
-      window.removeEventListener('blur', perderFoco);
     };
   }, []);
 
@@ -286,10 +270,8 @@ export function EditorCroqui({ ref, documentoInicial, onMudanca, onSalvar, cabec
           <BotaoBarra rotulo="Aproximar" icone={ZoomIn} onClick={() => cenaRef.current?.aproximar(1.2)} />
           <BotaoBarra rotulo="Afastar" icone={ZoomOut} onClick={() => cenaRef.current?.aproximar(1 / 1.2)} />
           <BotaoBarra rotulo="Ajustar à folha" icone={Maximize} onClick={() => cenaRef.current?.ajustar()} />
-          <BotaoBarra rotulo="Mover vista" dica="Mover vista (ou segure a barra de espaço)" icone={Hand} ativo={moverVista} onClick={() => setMoverVista(valor => !valor)} />
         </div>
         {(ferramenta === 'cota' || ferramenta === 'seta') && <span className="text-sm text-muted-foreground">Clique no primeiro ponto e depois no segundo. Os pontos laranja prendem a anotação ao objeto.</span>}
-        {moverVista && <span className="text-sm text-muted-foreground">Arraste para deslocar a folha. Esc volta a selecionar.</span>}
         {ferramenta === 'balao' && <span className="text-sm text-muted-foreground">Clique no que o balão aponta e depois onde ele ficará.</span>}
         {ferramenta === 'circulo' && <span className="text-sm text-muted-foreground">Clique no centro e depois na borda da circunferência.</span>}
         {ferramenta === 'trajetoria' && <span className="text-sm text-muted-foreground">Clique ao longo do percurso. Termine clicando de novo no último ponto ou com Enter; Esc cancela.</span>}
@@ -303,7 +285,6 @@ export function EditorCroqui({ ref, documentoInicial, onMudanca, onSalvar, cabec
           documento={documento}
           ferramenta={ferramenta}
           selecionadosIds={selecionadosIds}
-          panoramica={moverVista || espaco}
           fragmentosId={fragmentosId}
           estiloMedicao={estiloMedicao}
           onSelecionar={selecionar}

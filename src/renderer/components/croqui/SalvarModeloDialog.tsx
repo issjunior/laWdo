@@ -83,7 +83,7 @@ export function SalvarModeloDialog({ documento, nomeInicial, onFechar }: Props) 
           </DialogDescription>
         </DialogHeader>
         <div className="pointer-events-none grid h-72" aria-label="Prévia do modelo">
-          <CenaCroqui ref={cenaRef} documento={previa} ferramenta="selecionar" selecionadosIds={SEM_SELECAO} panoramica={false} fragmentosId={null}
+          <CenaCroqui ref={cenaRef} documento={previa} ferramenta="selecionar" selecionadosIds={SEM_SELECAO} fragmentosId={null}
             onSelecionar={nada} onAlterar={nada} onCriar={nada} onAjustarFragmentos={nada} />
         </div>
         <div className="space-y-1">
