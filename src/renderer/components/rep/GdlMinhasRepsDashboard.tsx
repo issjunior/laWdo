@@ -143,8 +143,9 @@ export function GdlMinhasRepsDashboard() {
   }, []);
 
   const credenciaisAusentes = resumo.problemaCredenciais === 'ausentes';
+  const credenciaisIlegiveis = resumo.problemaCredenciais === 'ilegiveis';
   const credenciaisInvalidas = resumo.problemaCredenciais === 'rejeitadas';
-  const orientarCredenciais = credenciaisAusentes || credenciaisInvalidas;
+  const orientarCredenciais = credenciaisAusentes || credenciaisIlegiveis || credenciaisInvalidas;
   const orientarAcessoGdl = !erro && listagemHabilitada === true && (resumo.aparencia === 'atencao' || resumo.aparencia === 'indisponivel');
   const snapshotExibido = listagemHabilitada === true && !orientarCredenciais ? snapshot : null;
   const repsExibidas = useMemo<RepDaTabela[]>(() => snapshotExibido?.reps.map(rep => {
@@ -295,14 +296,16 @@ export function GdlMinhasRepsDashboard() {
           {carregando && <GdlConsultaEmAndamento />}
         </div>
         <div className="ml-auto flex flex-wrap items-center gap-2">
-          <Button variant="outline" size="sm" disabled={carregando || listagemHabilitada !== true || credenciaisAusentes} onClick={() => void atualizar(listagemHabilitada === true)}><RefreshCw className="mr-2 h-4 w-4" />Atualizar</Button>
+          <Button variant="outline" size="sm" disabled={carregando || listagemHabilitada !== true || credenciaisAusentes || credenciaisIlegiveis} onClick={() => void atualizar(listagemHabilitada === true)}><RefreshCw className="mr-2 h-4 w-4" />Atualizar</Button>
         </div>
       </div>
-      {listagemHabilitada !== false && (orientarCredenciais || orientarAcessoGdl) && <Alert className="shrink-0">
+      {listagemHabilitada !== false && (orientarCredenciais || orientarAcessoGdl) && <Alert variant="atencao" className="shrink-0">
         <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
           <p className="min-w-0 flex-[1_1_20rem]">
             {credenciaisAusentes
               ? 'Para acessar suas REPs do GDL, abra a página API GDL, cadastre seu login, sua senha e seu CPF e salve as configurações. A listagem será ativada automaticamente.'
+              : credenciaisIlegiveis
+              ? resumo.orientacao
               : credenciaisInvalidas
               ? 'O GDL não aceitou as credenciais cadastradas. Abra a página API GDL, confira seu login e sua senha e salve as configurações. Depois, atualize a lista de REPs.'
               : 'Não foi possível acessar a lista de REPs do GDL. Na página API GDL, confira suas credenciais e execute o Teste de Rede. Depois, tente atualizar a lista novamente.'}
@@ -310,7 +313,7 @@ export function GdlMinhasRepsDashboard() {
           <Button variant="outline" size="sm" onClick={() => navegar('/gdl-config')}>Abrir API GDL</Button>
         </AlertDescription>
       </Alert>}
-      {listagemHabilitada === false && <Alert className="shrink-0">
+      {listagemHabilitada === false && <Alert variant="atencao" className="shrink-0">
         <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
           <p role="alert" className="min-w-0 flex-[1_1_20rem]">A listagem de REPs do GDL está desativada. Para visualizar suas REPs, abra a página API GDL e ative a opção Listagem de REPs. Se ainda não cadastrou suas credenciais, informe login, senha e CPF e salve as configurações.</p>
           <Button variant="outline" size="sm" onClick={() => navegar('/gdl-config', { state: { focarListagemGdl: true } })}>Abrir API GDL</Button>

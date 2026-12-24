@@ -13,9 +13,19 @@ const mocks = vi.hoisted(() => ({
   configurarVerificacaoCertificado: vi.fn(),
   registrarAviso: vi.fn(),
   criarImagem: vi.fn(),
+  servidorSimulado: '',
+  hostsAcessados: [] as string[],
 }))
 
 vi.mock('electron', () => {
+  // Os hosts oficiais respondem pelo servidor local; nenhum teste alcança a rede institucional.
+  const buscar = (endereco: string, opcoes?: RequestInit) => {
+    const url = new URL(endereco)
+    const oficial = ['www.gdl.sesp.parana', 'iishml01.pr.gov.br'].includes(url.host)
+    mocks.hostsAcessados.push(url.host)
+    if (!oficial && url.hostname !== '127.0.0.1') throw new Error(`Destino inesperado no teste: ${url.host}`)
+    return globalThis.fetch(oficial ? `${mocks.servidorSimulado}${url.pathname}${url.search}` : endereco, opcoes)
+  }
   const imagem = {
     isEmpty: () => false,
     getSize: () => ({ width: 640, height: 480 }),
@@ -30,18 +40,31 @@ vi.mock('electron', () => {
       createFromBuffer: (bytes: Buffer) => { mocks.criarImagem(bytes); return imagem },
     },
     session: {
-      fromPartition: () => ({
-        fetch: async (...args: Parameters<typeof globalThis.fetch>) => {
-          const resposta = await globalThis.fetch(...args)
+      fromPartition: () => {
+        // Como no Chromium, o ouvinte decide antes de cada envio, inclusive nos redirecionamentos.
+        type Ouvinte = (detalhes: { url: string }, responder: (resposta: { cancel: boolean }) => void) => void
+        let antesDeEnviar: Ouvinte | undefined
+        const autorizar = (url: string) => antesDeEnviar?.({ url }, ({ cancel }) => { if (cancel) throw new Error('net::ERR_BLOCKED_BY_CLIENT') })
+        return {
+        fetch: async (endereco: string, opcoes?: RequestInit) => {
+          autorizar(endereco)
+          let resposta = await buscar(endereco, antesDeEnviar ? { ...opcoes, redirect: 'manual' } : opcoes)
+          const destino = antesDeEnviar && resposta.status === 302 ? resposta.headers.get('location') : null
+          if (destino) {
+            const seguinte = new URL(destino, endereco).href
+            autorizar(seguinte)
+            resposta = await buscar(seguinte, opcoes)
+          }
           Object.defineProperty(resposta, 'url', { value: '' })
           return resposta
         },
         setCertificateVerifyProc: mocks.configurarVerificacaoCertificado,
         clearStorageData: vi.fn().mockResolvedValue(undefined),
-        webRequest: { onBeforeRequest: vi.fn() },
-      }),
+        webRequest: { onBeforeRequest: vi.fn(), onBeforeSendHeaders: (ouvinte: Ouvinte) => { antesDeEnviar = ouvinte } },
+        }
+      },
       defaultSession: {
-        fetch: (...args: Parameters<typeof globalThis.fetch>) => globalThis.fetch(...args),
+        fetch: async (endereco: string, opcoes?: RequestInit) => buscar(endereco, opcoes),
         setCertificateVerifyProc: mocks.configurarVerificacaoCertificado,
       },
     },
@@ -106,6 +129,7 @@ let sequenciaTeste = 0
 let redirecionarPaginaParaLogin = false
 const statusRepPorBusca = new Map<string, number>()
 let statusFotos = 200
+let destinoFotos = ''
 let respostaRep = fixtureRep
 let respostaPaginaRep = '<input id="Content_RepMain_txtDateEntry" value="11/06/2024"><textarea id="Content_RepMain_txtOpenQuestion">QUESITO &amp; TESTE</textarea>'
 let respostaInvestigacao: string | null = null
@@ -173,7 +197,12 @@ beforeAll(async () => {
       })
       return
     }
-    if (url.pathname.endsWith('/Rep/Controls/PictureHandler.ashx')) {
+    if (url.pathname.endsWith('/Rep/Controls/PictureHandler.ashx') && destinoFotos) {
+      resposta.setHeader('Location', destinoFotos)
+      responder(resposta, 302, '')
+      return
+    }
+    if (/\/(?:PictureHandler\.ashx|lista-fotos\.zip)$/.test(url.pathname)) {
       resposta.setHeader('content-type', 'application/zip')
       responder(resposta, statusFotos, statusFotos === 200 ? bytesZipAtuais : Buffer.alloc(0))
       return
@@ -206,6 +235,10 @@ beforeEach(() => {
   mocks.registrarAviso.mockClear()
   statusRepPorBusca.clear()
   statusFotos = 200
+  destinoFotos = ''
+  mocks.hostsAcessados.length = 0
+  delete configuracoes.gdl_url_producao
+  delete configuracoes.gdl_url_homologacao
   bytesZipAtuais = bytesZip
   mocks.criarImagem.mockClear()
   respostaRep = fixtureRep
@@ -215,11 +248,10 @@ beforeEach(() => {
   corposInvestigacao.length = 0
   requisicoesGdl.length = 0
   requisicoesRecebidas = 0
+  mocks.servidorSimulado = baseUrl
   Object.assign(configuracoes, {
     gdl_ambiente: 'producao',
     gdl_homologacao_habilitada: 'true',
-    gdl_url_homologacao: `${baseUrl}/api`,
-    gdl_url_producao: `${baseUrl}/api`,
     gdl_login_homologacao: 'usuario-hml',
     gdl_senha_homologacao: `senha-hml-${sequenciaTeste}`,
     gdl_cpf_usuario_homologacao: '123.456.789-01',
@@ -249,18 +281,23 @@ describe('gdl.service', () => {
         hostname: string
         errorCode: number
         verificationResult: string
-        certificate: { issuerName: string; fingerprint: string }
+        certificate: { data: string; issuerName: string; fingerprint: string; validExpiry: number }
       },
       callback: (resultado: number) => void,
     ) => void) | undefined
     expect(verificarCertificado).toBeTypeOf('function')
 
     const callbackCertificado = vi.fn()
+    const certificadoSimulado = {
+      data: fs.readFileSync(path.resolve(process.cwd(), 'src/__tests__/fixtures/gdl/certificado-producao-simulado.pem'), 'utf8'),
+      issuerName: 'Autoridade interna',
+      validExpiry: Date.now() / 1000 + 86_400,
+    }
     verificarCertificado?.({
       hostname: 'www.gdl.sesp.parana',
       errorCode: -202,
       verificationResult: 'ERR_CERT_AUTHORITY_INVALID',
-      certificate: { issuerName: 'Autoridade interna', fingerprint: 'AA:BB' },
+      certificate: { ...certificadoSimulado, fingerprint: 'AA:BB' },
     }, callbackCertificado)
     expect(callbackCertificado).toHaveBeenLastCalledWith(0)
 
@@ -268,7 +305,7 @@ describe('gdl.service', () => {
       hostname: 'outro.exemplo',
       errorCode: -202,
       verificationResult: 'ERR_CERT_AUTHORITY_INVALID',
-      certificate: { issuerName: 'Autoridade interna', fingerprint: 'CC:DD' },
+      certificate: { ...certificadoSimulado, fingerprint: 'CC:DD' },
     }, callbackCertificado)
     expect(callbackCertificado).toHaveBeenLastCalledWith(-202)
 
@@ -279,7 +316,7 @@ describe('gdl.service', () => {
       ambiente: 'Homologação',
     })
 
-    configuracoes.gdl_url_homologacao = 'http://127.0.0.1:1/api'
+    mocks.servidorSimulado = 'http://127.0.0.1:1'
     await expect(testarConexao('homologacao')).resolves.toMatchObject({
       sucesso: false,
       statusCode: 0,
@@ -486,6 +523,33 @@ describe('gdl.service', () => {
       statusFotos = status
       await expect(listarImagensRepGdl('190', '2026')).rejects.toThrow(erro)
     }
+  })
+
+  it('baixa a Lista de Fotos por redirecionamento dentro do GDL e bloqueia outro servidor antes do envio', async () => {
+    configuracoes.gdl_ambiente = 'homologacao'
+    destinoFotos = '/arquivos/lista-fotos.zip'
+    await expect(listarImagensRepGdl('190', '2026')).resolves.toHaveLength(3)
+    expect(requisicoesGdl.at(-1)?.caminho).toBe('/arquivos/lista-fotos.zip')
+
+    for (const destino of ['https://outro.exemplo/lista-fotos.zip', 'http://iishml01.pr.gov.br/lista-fotos.zip', 'https://iishml01.pr.gov.br:8443/lista-fotos.zip']) {
+      destinoFotos = destino
+      mocks.hostsAcessados.length = 0
+      await expect(listarImagensRepGdl('190', '2026')).rejects.toThrow('indicou outro servidor para a Lista de Fotos')
+      expect(new Set(mocks.hostsAcessados)).toEqual(new Set(['iishml01.pr.gov.br']))
+      expect(requisicoesGdl.at(-1)?.caminho).toMatch(/PictureHandler\.ashx$/)
+    }
+  })
+
+  it.each([
+    ['producao', 'www.gdl.sesp.parana'],
+    ['homologacao', 'iishml01.pr.gov.br'],
+  ])('ignora outro endereço salvo na configuração em %s', async (ambiente, host) => {
+    configuracoes.gdl_ambiente = ambiente
+    configuracoes.gdl_url_producao = configuracoes.gdl_url_homologacao = 'https://outro.exemplo/api'
+    await expect(testarConexao(ambiente)).resolves.toMatchObject({ sucesso: true, endpointTestado: `https://${host}/SAC/GDL_IC_NET/api/unidadesMedida` })
+    expect((await consultarRep('190', '2026')).sucesso).toBe(true)
+    await expect(listarImagensRepGdl('190', '2026')).resolves.toHaveLength(3)
+    expect(new Set(mocks.hostsAcessados)).toEqual(new Set([host]))
   })
 
   it('consulta a REP em produção e complementa envolvidos pela listagem de investigação', async () => {
@@ -698,7 +762,7 @@ describe('proteção e observação do transporte JSON GDL', () => {
     statusRep = 302;
     const inicio = requisicoesGdl.length;
     await expect(consultarRep('190', '2026')).resolves.toMatchObject({ sucesso: false });
-    expect(requisicoesGdl.slice(inicio)).toEqual([{ metodo: 'GET', caminho: '/api/rep/obter', busca: '?numero=190&ano=2026' }]);
+    expect(requisicoesGdl.slice(inicio)).toEqual([{ metodo: 'GET', caminho: '/SAC/GDL_IC_NET/api/rep/obter', busca: '?numero=190&ano=2026' }]);
   });
   it('observa a consulta e as subconsultas sem acrescentar requisições', async () => {
     const { configurarObservadorGdl, observarConsultaGdl } = await import('../../main/services/gdl-diagnostico.service');

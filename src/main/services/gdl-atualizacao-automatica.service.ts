@@ -1,7 +1,7 @@
 import { AgendadorGdlService } from './gdl-agendador.service.js';
 import { authSessaoService } from './auth-sessao.service.js';
 import { obterListagemRepsGdlHabilitada } from './gdl-listagem-preferencia.service.js';
-import { obterIdentidadeMinhasReps } from './gdl.service.js';
+import { acessoGdlPausadoPorCertificado, credenciaisGdlExigemUsuario, obterIdentidadeMinhasReps } from './gdl.service.js';
 import { atualizarMinhasRepsEmCache, obterMinhasRepsEmCache } from './gdl-minhas-reps-cache.service.js';
 import { observarContextoGdl, observarListaGdl } from './gdl-agendamento-eventos.service.js';
 import { classificarFalhaListaRepsGdl } from './gdl-minhas-reps-erro.service.js';
@@ -24,7 +24,9 @@ function obterBloqueioTemporario(erro: unknown): number {
 
 const agendador = new AgendadorGdlService({
   obterUsuarios: () => authSessaoService.obterUsuarios(),
-  habilitada: obterListagemRepsGdlHabilitada,
+  // Sem confirmação do certificado, repetir a consulta só geraria novas falhas. Confirmar notifica a mudança de contexto e reagenda.
+  // Com credenciais ilegíveis ou recusadas, só uma atualização manual concluída ou novas credenciais reagendam.
+  habilitada: async () => !await acessoGdlPausadoPorCertificado() && !await credenciaisGdlExigemUsuario() && await obterListagemRepsGdlHabilitada(),
   identidade: obterIdentidadeMinhasReps,
   obterCache: obterMinhasRepsEmCache,
   atualizar: (usuarioId, validar) => atualizarMinhasRepsEmCache(usuarioId, false, validar),

@@ -1,7 +1,8 @@
 import { classificarFalhaListaRepsGdl, contextualizarTransporteGdl } from './gdl-minhas-reps-erro.service.js';
 import { atividadeGdlService } from './gdl-atividade.service.js';
+import { gdlCertificadoService } from './gdl-certificado.service.js';
 import { conexaoGdlService, type ObservacaoConexaoGdl } from './gdl-conexao.service.js';
-import { observarContextoGdl, obterVersaoContextoGdl } from './gdl-agendamento-eventos.service.js';
+import { notificarContextoGdlAlterado, observarContextoGdl, obterVersaoContextoGdl } from './gdl-agendamento-eventos.service.js';
 import { definirAmbienteConsultaGdl, destinoApiGdlPermitido, registrarRespostaGdl } from './gdl-diagnostico.service.js';
 import fs from 'fs';
 import path from 'path';
@@ -14,8 +15,10 @@ import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { app, session } from 'electron';
 import type { Session } from 'electron';
-import { listarPaginaMinhasRepsGdl, lerDetalhesRepAutorizadaGdl } from './gdl-pagina.service.js';
+import { descartarSessoesWebGdl, listarPaginaMinhasRepsGdl, lerDetalhesRepAutorizadaGdl, loginWebGdlRecusado } from './gdl-pagina.service.js';
 import type { PaginaMinhasRepsGdl } from '../../shared/types/gdl-minhas-reps.types.js';
+import { MENSAGEM_CREDENCIAIS_ILEGIVEIS } from '../../shared/gdl/conexao.js';
+import { descartarCredenciaisIlegiveis } from '../utils/segredo-cifrado.js';
 import { CHAVE_HOMOLOGACAO_GDL_HABILITADA, resolverAmbienteGdl } from '../../shared/gdl/ambiente.js';
 import type { AmbienteGdl } from '../../shared/gdl/ambiente.js';
 import { getLogger } from '../utils/logger.js';
@@ -40,6 +43,13 @@ import type {
 } from '../../shared/types/gdl-arquivos.types.js';
 
 const log = getLogger('gdl');
+
+// Fixos: as credenciais só podem seguir para os servidores oficiais.
+const ENDERECO_API_GDL: Record<AmbienteGdl, string> = {
+  producao: 'https://www.gdl.sesp.parana/SAC/GDL_IC_NET/api',
+  homologacao: 'https://iishml01.pr.gov.br/SAC/GDL_IC_NET/api',
+};
+const ORIGENS_GDL = new Set(Object.values(ENDERECO_API_GDL).map(endereco => new URL(endereco).origin));
 
 interface GdlCredenciais {
   baseUrl: string;
@@ -110,31 +120,42 @@ const LIMITE_RAZAO_DESCOMPRESSAO_GDL = 100;
 const LIMITE_ENTRADAS_ZIP_GDL = 1000;
 const TEMPO_SESSAO_FOTOS_GDL_MS = 15 * 60 * 1000;
 const EXTENSOES_IMAGEM_GDL = new Set(['jpg', 'jpeg', 'png', 'gif', 'bmp']);
-const HOST_GDL_PRODUCAO_COM_CERTIFICADO_EXCEPCIONAL = 'www.gdl.sesp.parana';
 const sessoesComCertificadoConfigurado = new WeakSet<Session>();
 
-function obterSessaoRedeGdl(sessaoRede: Session = session.defaultSession) {
+let sessaoApiRenovada: Session | undefined;
+let sessaoFotos: Session | undefined;
+
+function obterSessaoRedeGdl(sessaoRede: Session = sessaoApiRenovada ?? session.defaultSession) {
   if (sessoesComCertificadoConfigurado.has(sessaoRede)) return sessaoRede;
 
-  sessaoRede.setCertificateVerifyProc((requisicao, callback) => {
-    const deveConfiar = requisicao.hostname === HOST_GDL_PRODUCAO_COM_CERTIFICADO_EXCEPCIONAL
-      && requisicao.errorCode === -202;
-
-    if (!deveConfiar) {
-      callback(requisicao.errorCode);
-      return;
-    }
-
-    log.warn('Certificado não confiável aceito exclusivamente para a API GDL de Produção.', {
-      host: HOST_GDL_PRODUCAO_COM_CERTIFICADO_EXCEPCIONAL,
-      erro: requisicao.verificationResult,
-      emissor: requisicao.certificate.issuerName,
-      impressaoDigital: requisicao.certificate.fingerprint,
-    });
-    callback(0);
-  });
+  sessaoRede.setCertificateVerifyProc((requisicao, callback) => callback(gdlCertificadoService.verificar(requisicao)));
   sessoesComCertificadoConfigurado.add(sessaoRede);
   return sessaoRede;
+}
+
+// O download segue redirecionamentos, e o cabeçalho com o CPF iria junto. Fora dos servidores do GDL, barra antes do envio.
+function obterSessaoFotosGdl(): Session {
+  if (!sessaoFotos) {
+    sessaoFotos = obterSessaoRedeGdl(session.fromPartition(`gdl-fotos-${randomUUID()}`, { cache: false }));
+    // Não usar onBeforeRequest: derrubaria o bloqueio do teste de carga (um ouvinte por evento).
+    sessaoFotos.webRequest.onBeforeSendHeaders((detalhes, responder) => responder({ cancel: !ORIGENS_GDL.has(new URL(detalhes.url).origin) }));
+  }
+  return sessaoFotos;
+}
+
+export function confirmarCertificadoGdl(impressaoDigital: string): void {
+  if (!gdlCertificadoService.confirmar(impressaoDigital)) {
+    throw new Error('O certificado apresentado pelo GDL mudou novamente. Confira os dados atualizados antes de confirmar.');
+  }
+  // O Electron guarda a recusa anterior na sessão, mesmo após encerrar as conexões. Só uma sessão nova verifica de novo.
+  sessaoApiRenovada = session.fromPartition(`gdl-api-${randomUUID()}`, { cache: false });
+  sessaoFotos = undefined;
+  descartarSessoesWebGdl();
+  notificarContextoGdlAlterado();
+}
+
+export async function acessoGdlPausadoPorCertificado(): Promise<boolean> {
+  return gdlCertificadoService.obterPendente() !== null && await obterAmbienteEfetivo() === 'producao';
 }
 
 interface ArquivoRepInterno extends ArquivoRepGdl {
@@ -280,31 +301,26 @@ function normalizarCredenciaisGdl(credenciais: GdlCredenciaisEntrada): GdlCreden
   };
 }
 
-async function carregarCredenciais(ambiente: string): Promise<GdlCredenciais> {
-  const chaveUrl = ambiente === 'producao' ? 'gdl_url_producao' : 'gdl_url_homologacao';
-  const urlPadraoHomologacao = 'https://iishml01.pr.gov.br/SAC/GDL_IC_NET/api';
-  const urlPadraoProducao = 'https://www.gdl.sesp.parana/SAC/GDL_IC_NET/api';
-
-  const baseUrl = (await configuracaoService.obter(chaveUrl))
-    || (ambiente === 'producao' ? urlPadraoProducao : urlPadraoHomologacao);
-  const credenciais = normalizarCredenciaisGdl({
-    login: (await configuracaoService.obter(`gdl_login_${ambiente}`)) || '',
-    senha: (await configuracaoService.obter(`gdl_senha_${ambiente}`)) || '',
-    cpfUsuario: (await configuracaoService.obter(`gdl_cpf_usuario_${ambiente}`)) || undefined,
+async function lerCredenciaisSalvas(ambiente: AmbienteGdl): Promise<{ credenciais: GdlCredenciais; ilegiveis: boolean }> {
+  const { ilegiveis, ...lidas } = descartarCredenciaisIlegiveis({
+    login: await configuracaoService.obter(`gdl_login_${ambiente}`),
+    senha: await configuracaoService.obter(`gdl_senha_${ambiente}`),
+    cpfUsuario: await configuracaoService.obter(`gdl_cpf_usuario_${ambiente}`),
   });
 
-  return { baseUrl: baseUrl.replace(/\/$/, ''), ...credenciais };
+  return { credenciais: { baseUrl: ENDERECO_API_GDL[ambiente], ...normalizarCredenciaisGdl(lidas) }, ilegiveis };
 }
 
-async function carregarBaseUrl(ambiente: string): Promise<string> {
-  const chaveUrl = ambiente === 'producao' ? 'gdl_url_producao' : 'gdl_url_homologacao';
-  const urlPadraoHomologacao = 'https://iishml01.pr.gov.br/SAC/GDL_IC_NET/api';
-  const urlPadraoProducao = 'https://www.gdl.sesp.parana/SAC/GDL_IC_NET/api';
+async function carregarCredenciais(ambiente: AmbienteGdl): Promise<GdlCredenciais> {
+  const { credenciais, ilegiveis } = await lerCredenciaisSalvas(ambiente);
+  if (ilegiveis) throw new Error(MENSAGEM_CREDENCIAIS_ILEGIVEIS);
+  return credenciais;
+}
 
-  const baseUrl = (await configuracaoService.obter(chaveUrl))
-    || (ambiente === 'producao' ? urlPadraoProducao : urlPadraoHomologacao);
-
-  return baseUrl.replace(/\/$/, '');
+/** Com credenciais ilegíveis ou já recusadas pelo GDL, a consulta só volta por ação do usuário. */
+export async function credenciaisGdlExigemUsuario(): Promise<boolean> {
+  const { credenciais, ilegiveis } = await lerCredenciaisSalvas(await obterAmbienteEfetivo());
+  return ilegiveis || loginWebGdlRecusado(credenciais);
 }
 
 function buildAuthHeader(login: string, senha: string): string {
@@ -356,7 +372,7 @@ async function requisitarGdl(
   } catch (error) {
     if (!respostaRecebida) conexaoGdlService.registrarRede(observacaoConexao, false);
     await registrarRespostaGdl({ etapa: 'falha_transporte', operacao: new URL(url).pathname.split('/api/')[1], metodo: method, duracaoMs: performance.now() - inicio, timeout: controller.signal.aborted });
-    throw contextualizarTransporteGdl(error, respostaRecebida, controller.signal.aborted, statusHttpRecebido);
+    throw contextualizarTransporteGdl(gdlCertificadoService.explicarFalha(error, url), respostaRecebida, controller.signal.aborted, statusHttpRecebido);
   } finally {
     clearTimeout(temporizador);
   }
@@ -595,7 +611,7 @@ async function baixarArquivoGdl(
   const observacaoConexao = await conexaoGdlService.capturarRequisicao(url, headers.Authorization).catch(() => null);
   let respostaRecebida = false;
   let statusHttpRecebido: number | undefined;
-  const sessaoRede = obterSessaoRedeGdl();
+  const sessaoRede = obterSessaoFotosGdl();
   const controller = new AbortController();
   let temporizador: NodeJS.Timeout | undefined;
   const reiniciarTimeoutInatividade = () => {
@@ -670,8 +686,12 @@ async function baixarArquivoGdl(
       throw error
     }
   } catch (error) {
+    if (error instanceof Error && error.message.includes('ERR_BLOCKED_BY_CLIENT')) {
+      log.warn('Redirecionamento da Lista de Fotos para fora do GDL bloqueado.');
+      throw new Error('O GDL indicou outro servidor para a Lista de Fotos, e o laWdo bloqueou o download para proteger seus dados. Tente novamente; se persistir, avise a TI da instituição.', { cause: error });
+    }
     if (!respostaRecebida) conexaoGdlService.registrarRede(observacaoConexao, false);
-    throw contextualizarTransporteGdl(error, respostaRecebida, controller.signal.aborted, statusHttpRecebido);
+    throw contextualizarTransporteGdl(gdlCertificadoService.explicarFalha(error, url), respostaRecebida, controller.signal.aborted, statusHttpRecebido);
   } finally {
     if (temporizador) clearTimeout(temporizador);
   }
@@ -827,8 +847,7 @@ async function testarConexaoInterna(ambiente: string): Promise<GdlTesteResultado
   const ambienteLabel = getAmbienteLabel(amb);
   let endpointRede = '';
   try {
-    const baseUrl = await carregarBaseUrl(amb);
-    endpointRede = `${baseUrl}/unidadesMedida`;
+    endpointRede = `${ENDERECO_API_GDL[amb]}/unidadesMedida`;
 
     const headersRede: Record<string, string> = {
       'Content-Type': 'application/json',
@@ -1477,7 +1496,6 @@ async function validarCredenciaisInterna(
     return { sucesso: false, dados: null, erro: 'Habilite o ambiente de Homologação antes de validar essas credenciais.' };
   }
   try {
-    const baseUrl = await carregarBaseUrl(amb);
     const { login, senha, cpfUsuario } = normalizarCredenciaisGdl(credenciais);
 
     if (!login || !senha) {
@@ -1494,7 +1512,7 @@ async function validarCredenciaisInterna(
     }
 
     const numeroNormalizado = numero.replace(/\D/g, '');
-    const url = `${baseUrl}/rep/obter?numero=${encodeURIComponent(numeroNormalizado)}&ano=${encodeURIComponent(ano)}`;
+    const url = `${ENDERECO_API_GDL[amb]}/rep/obter?numero=${encodeURIComponent(numeroNormalizado)}&ano=${encodeURIComponent(ano)}`;
     log.debug('Validando credenciais GDL por consulta real', { numero, ano, ambiente: amb });
 
     const { statusCode, data, observacaoConexao } = await requisitarGdl(url, 'GET', headers, undefined, 15000);
@@ -1535,23 +1553,26 @@ export const validarCredenciais: typeof validarCredenciaisInterna = (...argument
 
 async function consultarDetalhesRepAutorizadaInterna(id: number, numero: string, ano: string, validarContexto: () => Promise<void>, sinal: AbortSignal) {
   const credenciais = await carregarCredenciais(await obterAmbienteEfetivo());
+  if (!credenciais.login || !credenciais.senha) throw new Error('Credenciais não configuradas.');
   return lerDetalhesRepAutorizadaGdl(credenciais, id, numero, ano, obterSessaoRedeGdl, validarContexto, sinal);
 }
 
 export const consultarDetalhesRepAutorizada: typeof consultarDetalhesRepAutorizadaInterna = (...argumentos) =>
   atividadeGdlService.consultar(() => conexaoGdlService.executarOperacao('web', () => consultarDetalhesRepAutorizadaInterna(...argumentos)));
 
+gdlCertificadoService.observar(() => conexaoGdlService.publicarEstado());
 conexaoGdlService.configurar({
+  obterCertificadoPendente: () => gdlCertificadoService.obterPendente(),
   registrarMudanca: dados => log.info('Estado da conexão com o GDL alterado.', { ...dados }),
   obterContexto: async () => {
     const ambiente = await obterAmbienteEfetivo();
-    const credenciais = await carregarCredenciais(ambiente);
+    const { credenciais, ilegiveis } = await lerCredenciaisSalvas(ambiente);
     const validacao = obterValidacaoSessao(ambiente);
     return {
       ambiente, baseUrl: credenciais.baseUrl,
       identidade: createHash('sha256').update(JSON.stringify({ ambiente, credenciais })).digest('hex'),
       autorizacao: buildAuthHeader(credenciais.login, credenciais.senha),
-      credenciaisConfiguradas: Boolean(credenciais.login && credenciais.senha),
+      credenciaisConfiguradas: Boolean(credenciais.login && credenciais.senha), credenciaisIlegiveis: ilegiveis,
       validadoEm: validacao.validado && validacao.dataHora && Number.isFinite(Date.parse(validacao.dataHora))
         ? new Date(validacao.dataHora).toISOString() : null,
     };
@@ -1563,8 +1584,8 @@ conexaoGdlService.configurar({
 });
 
 observarContextoGdl(chave => {
-  if (chave && !/^gdl_(?:ambiente|homologacao_habilitada|(?:login|senha|cpf_usuario|url)_(?:producao|homologacao))$/.test(chave)) return;
-  const ambiente = chave?.match(/^gdl_(?:login|senha|cpf_usuario|url)_(producao|homologacao)$/)?.[1];
+  if (chave && !/^gdl_(?:ambiente|homologacao_habilitada|(?:login|senha|cpf_usuario)_(?:producao|homologacao))$/.test(chave)) return;
+  const ambiente = chave?.match(/^gdl_(?:login|senha|cpf_usuario)_(producao|homologacao)$/)?.[1];
   if (ambiente === 'producao' || ambiente === 'homologacao') limparValidacaoSessaoInterna(ambiente);
   conexaoGdlService.contextoAlterado();
 });

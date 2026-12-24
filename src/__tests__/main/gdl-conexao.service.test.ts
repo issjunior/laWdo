@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ConexaoGdlService, type ContextoConexaoGdl } from '../../main/services/gdl-conexao.service';
-import { aparenciaConexaoGdl, apresentarConexaoGdl } from '../../shared/gdl/conexao';
+import { aparenciaConexaoGdl, apresentarConexaoGdl, MENSAGEM_CREDENCIAIS_ILEGIVEIS, type CertificadoPendenteGdl } from '../../shared/gdl/conexao';
 
 describe('estado da conexão GDL', () => {
   let contexto: ContextoConexaoGdl;
@@ -25,6 +25,28 @@ describe('estado da conexão GDL', () => {
     expect(verificar).toHaveBeenCalledTimes(1);
   });
 
+  it('dá precedência ao certificado pendente e só o publica em Produção', async () => {
+    const certificado = { impressaoDigital: 'sha256/B', impressaoHexadecimal: 'BB', emissor: 'Autoridade', validoAte: '2027-10-24T12:00:00.000Z' };
+    let pendente: CertificadoPendenteGdl | null = { atual: certificado, anterior: null };
+    servico = new ConexaoGdlService({ obterContexto: async () => ({ ...contexto }), verificar, obterCertificadoPendente: () => pendente });
+    const ouvinte = vi.fn();
+    servico.observar(ouvinte);
+    const estado = await servico.verificar();
+    expect(estado.certificadoPendente).toEqual(pendente);
+    const resumo = apresentarConexaoGdl(estado);
+    expect(resumo).toMatchObject({ aparencia: 'atencao', mensagem: 'O certificado do GDL mudou' });
+    expect(resumo.orientacao).not.toContain('VPN');
+
+    pendente = null;
+    servico.publicarEstado();
+    expect(ouvinte.mock.lastCall?.[0]).not.toHaveProperty('certificadoPendente');
+
+    pendente = { atual: certificado, anterior: null };
+    contexto = { ...contexto, ambiente: 'homologacao', identidade: 'configuracao-b' };
+    servico.contextoAlterado();
+    expect(await servico.obterEstado()).not.toHaveProperty('certificadoPendente');
+  });
+
   it('checa rede sem credenciais e informa ausência ou validação pendente', async () => {
     contexto.credenciaisConfiguradas = false;
     contexto.validadoEm = null;
@@ -33,6 +55,13 @@ describe('estado da conexão GDL', () => {
     contexto.identidade = 'configuracao-b';
     contexto.credenciaisConfiguradas = true;
     expect((await servico.verificar()).credenciais).toBe('pendentes');
+  });
+
+  it('credenciais ilegíveis pedem novo cadastro mesmo com a rede acessível', async () => {
+    contexto = { ...contexto, credenciaisConfiguradas: false, credenciaisIlegiveis: true };
+    const estado = await servico.verificar();
+    expect(estado).toMatchObject({ rede: 'acessivel', credenciais: 'ilegiveis' });
+    expect(apresentarConexaoGdl(estado)).toMatchObject({ aparencia: 'atencao', problemaCredenciais: 'ilegiveis', orientacao: MENSAGEM_CREDENCIAIS_ILEGIVEIS });
   });
 
   it('compartilha a checagem e preserva a última aparência enquanto verifica', async () => {

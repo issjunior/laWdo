@@ -63,11 +63,14 @@ describe('REPs do GDL no dashboard', () => {
     expect(obterEstadoConexao).toHaveBeenCalledTimes(1);
   });
 
-  it.each(['ausentes', 'rejeitadas'])('orienta credenciais %s sem exibir a lista anterior', async credenciais => {
+  it.each(['ausentes', 'ilegiveis', 'rejeitadas'])('orienta credenciais %s sem exibir a lista anterior', async credenciais => {
     obterEstadoConexao.mockResolvedValue({ success: true, data: { ...estadoConexao, credenciais } });
     render(<MemoryRouter><GdlMinhasRepsDashboard /><RotaAtual /></MemoryRouter>);
-    const aviso = credenciais === 'ausentes' ? /cadastre seu login, sua senha e seu CPF/ : /não aceitou as credenciais/;
-    expect(await screen.findByText(aviso)).toBeInTheDocument();
+    const aviso = { ausentes: /cadastre seu login, sua senha e seu CPF/, ilegiveis: /não puderam ser lidas neste computador/, rejeitadas: /não aceitou as credenciais/ }[credenciais];
+    expect((await screen.findByText(aviso ?? '')).closest('[role="alert"]')).toHaveClass('bg-amber-50');
+    const atualizar = screen.getByRole('button', { name: 'Atualizar' });
+    if (credenciais === 'rejeitadas') expect(atualizar).toBeEnabled();
+    else expect(atualizar).toBeDisabled();
     expect(screen.queryByRole('button', { name: '123/2026' })).not.toBeInTheDocument();
     expect(atualizarMinhasRepsCache).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Abrir API GDL' }));

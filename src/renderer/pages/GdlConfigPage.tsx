@@ -134,7 +134,7 @@ function formatarCPF(v: string): string {
 }
 
 export const GdlConfigPage: React.FC = () => {
-  const { resumo: conexaoCompartilhada } = useConexaoGdl();
+  const { estado: estadoConexao, resumo: conexaoCompartilhada, conferirCertificado } = useConexaoGdl();
   const [ambiente, setAmbiente] = useState('producao');
   const [homologacaoHabilitada, setHomologacaoHabilitada] = useState(false);
   const [estadoPreferencias, setEstadoPreferencias] = useState<EstadoLeitura>('carregando');
@@ -151,6 +151,7 @@ export const GdlConfigPage: React.FC = () => {
   const [salvandoListagem, setSalvandoListagem] = useState(false);
   const [erroListagem, setErroListagem] = useState<string | null>(null);
   const [credenciaisSalvas, setCredenciaisSalvas] = useState(false);
+  const [credenciaisIlegiveis, setCredenciaisIlegiveis] = useState(false);
   const [cpfSalvoValido, setCpfSalvoValido] = useState(false);
   const [loginSalvo, setLoginSalvo] = useState('');
   const [senhaProtegida, setSenhaProtegida] = useState(false);
@@ -192,6 +193,7 @@ export const GdlConfigPage: React.FC = () => {
       if (carregamento !== carregamentoCredenciaisAtual.current || ambienteAtualRef.current !== amb) return;
       if (!resposta.success || !resposta.data) throw new Error(resposta.error || 'Não foi possível consultar o estado das credenciais.');
       setCredenciaisSalvas(resposta.data.configuradas);
+      setCredenciaisIlegiveis(resposta.data.ilegiveis === true);
       setCpfSalvoValido(resposta.data.cpfValido);
       setSenhaProtegida(resposta.data.protegida);
       if (resposta.data.configuradas) {
@@ -348,6 +350,7 @@ export const GdlConfigPage: React.FC = () => {
       const respostaCredenciais = await window.ipcAPI.gdl.salvarCredenciais(ambiente, { login: loginNormalizado, senha: senhaNormalizada, cpfUsuario: cpfUsuarioNormalizado });
       if (!respostaCredenciais.success) throw new Error(respostaCredenciais.error || 'Não foi possível salvar as credenciais.');
       setCredenciaisSalvas(true);
+      setCredenciaisIlegiveis(false);
       setCpfSalvoValido(true);
       setLoginSalvo(loginNormalizado);
       setSenha('');
@@ -589,6 +592,16 @@ export const GdlConfigPage: React.FC = () => {
         </Alert>
       )}
 
+      {estadoConexao?.certificadoPendente && (
+        <Alert variant="atencao">
+          <AlertTriangle className="h-4 w-4" />
+          <AlertDescription className="flex flex-wrap items-center gap-3">
+            <span className="min-w-0 flex-1">{conexaoCompartilhada.mensagem}. {conexaoCompartilhada.orientacao}</span>
+            <Button type="button" variant="outline" size="sm" onClick={conferirCertificado}>Conferir certificado</Button>
+          </AlertDescription>
+        </Alert>
+      )}
+
       {estadoPreferencias !== 'pronto' && (
         <Alert variant={estadoPreferencias === 'erro' ? 'destructive' : 'default'}>
           <AlertDescription className="flex items-center gap-3">
@@ -635,7 +648,13 @@ export const GdlConfigPage: React.FC = () => {
           {credenciaisProntas && credenciaisSalvas && (
             <p className="text-sm text-muted-foreground">Há credenciais salvas para este ambiente. Altere os campos e salve para substituí-las.</p>
           )}
-          {credenciaisProntas && !credenciaisSalvas && !login && !senha && (
+          {credenciaisProntas && credenciaisIlegiveis && (
+            <Alert variant="atencao">
+              <AlertTriangle className="h-4 w-4" />
+              <AlertDescription>As credenciais salvas para este ambiente não puderam ser lidas neste computador e não foram enviadas ao GDL. Informe login, senha e CPF novamente e salve as configurações.</AlertDescription>
+            </Alert>
+          )}
+          {credenciaisProntas && !credenciaisIlegiveis && !credenciaisSalvas && !login && !senha && (
             <p className="text-sm text-muted-foreground">Não há credenciais salvas para este ambiente.</p>
           )}
           {/* ---------- Seleção de ambiente com cards ---------- */}
@@ -746,7 +765,7 @@ export const GdlConfigPage: React.FC = () => {
               Obrigatório para salvar. Informe o CPF do usuário que acessa o GDL; ele é usado nas consultas de envolvidos e de REPs do mesmo caso.
             </p>
             {credenciaisProntas && credenciaisSalvas && !cpfSalvoValido && (
-              <Alert>
+              <Alert variant="atencao">
                 <AlertTriangle className="h-4 w-4" />
                 <AlertDescription>Complete seu cadastro com um CPF válido e salve as configurações para usar as consultas complementares. A listagem de REPs continua disponível conforme sua configuração atual.</AlertDescription>
               </Alert>

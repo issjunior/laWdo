@@ -162,6 +162,7 @@ interface IpcAPIRendererLegada {
     obterEstadoConexao: () => Promise<{ success: boolean; data?: EstadoConexaoGdl; error?: string }>;
     verificarConexao: () => Promise<{ success: boolean; data?: EstadoConexaoGdl; error?: string }>;
     onEstadoConexaoAlterado: (callback: (estado: EstadoConexaoGdl) => void) => () => void;
+    confirmarCertificado: (impressaoDigital: string) => Promise<{ success: boolean; error?: string }>;
     onProgressoImagensLaudo: (callback: (progresso: ProgressoListaFotosGdl) => void) => () => void;
   };
   categoria: IpcGrupoLegado;

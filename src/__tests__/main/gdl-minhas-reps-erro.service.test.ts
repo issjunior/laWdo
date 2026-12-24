@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { classificarFalhaListaRepsGdl } from '../../main/services/gdl-minhas-reps-erro.service';
+import { classificarFalhaListaRepsGdl, CODIGO_CERTIFICADO_ALTERADO } from '../../main/services/gdl-minhas-reps-erro.service';
 
 describe('classificação das falhas da lista de REPs do GDL', () => {
   it.each([
@@ -53,6 +53,19 @@ describe('classificação das falhas da lista de REPs do GDL', () => {
     erro.cause = erro;
     expect(classificarFalhaListaRepsGdl(erro)).toMatchObject({ codigo: 'inesperado', codigoSistema: undefined });
     expect(classificarFalhaListaRepsGdl(erro).detalhes).not.toContain('SEGREDO');
+  });
+
+  it('reconhece a recusa do certificado e a mudança que depende de confirmação', () => {
+    const recusado = new Error('falha ao abrir', { cause: new Error('net::ERR_CERT_COMMON_NAME_INVALID') });
+    expect(classificarFalhaListaRepsGdl(recusado)).toMatchObject({ codigo: 'certificado', condicaoEsperada: undefined });
+
+    const original = new Error('net::ERR_CERT_AUTHORITY_INVALID');
+    const alterado = Object.assign(new Error('O certificado do GDL mudou.', { cause: original }), { code: CODIGO_CERTIFICADO_ALTERADO });
+    const bloqueado = Object.assign(new Error('O certificado do GDL mudou.', { cause: alterado }), { tentarNovamenteEmSegundos: 30 });
+    const resultado = classificarFalhaListaRepsGdl(bloqueado);
+    expect(resultado).toMatchObject({ codigo: 'certificado_alterado', etapa: 'rede_gdl' });
+    expect(resultado.tentarNovamenteEmSegundos).toBeUndefined();
+    expect(resultado.condicaoEsperada).toBeUndefined();
   });
 
   it('distingue permissão negada na conexão de permissão ao salvar cache', () => {

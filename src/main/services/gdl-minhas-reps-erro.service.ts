@@ -1,7 +1,13 @@
 import { codigosSistemaFalhaGdl, etapasFalhaListaRepsGdl } from '../../shared/types/gdl-minhas-reps.types.js';
 import type { CodigoFalhaListaRepsGdl, CodigoSistemaFalhaGdl, EtapaFalhaListaRepsGdl } from '../../shared/types/gdl-minhas-reps.types.js';
 import { acessoInstitucionalIndisponivel, MENSAGEM_ACESSO_REDE_GDL } from '../../shared/gdl/acesso-institucional.js';
+import { MENSAGEM_CREDENCIAIS_ILEGIVEIS } from '../../shared/gdl/conexao.js';
 import { randomUUID } from 'node:crypto';
+
+const MENSAGEM_CERTIFICADO_GDL = 'O certificado de segurança do servidor do GDL foi recusado. Suas credenciais não foram enviadas nesta tentativa. Confira a data e a hora do computador; se estiverem corretas, informe a TI da instituição.';
+
+export const NOME_ERRO_LOGIN_RECUSADO = 'LoginRecusadoGdl';
+export const CODIGO_CERTIFICADO_ALTERADO = 'CERTIFICADO_ALTERADO';
 
 interface ClassificacaoFalhaListaRepsGdl {
   codigo: CodigoFalhaListaRepsGdl;
@@ -17,8 +23,9 @@ interface ClassificacaoFalhaListaRepsGdl {
 
 export function contextualizarTransporteGdl(erro: unknown, respostaRecebida: boolean, timeout = false, statusHttp?: number): Error {
   const causa = erro instanceof Error ? erro : new Error('Falha de transporte GDL.');
-  const codigo = obterPropriedadeTexto(erro, 'code');
-  return Object.assign(new Error(timeout ? 'O GDL não respondeu dentro do prazo.' : causa.message, { cause: causa }), {
+  const codigoCertificado = timeout ? undefined : causa.message.match(/\bERR_CERT_\w+/)?.[0];
+  const codigo = codigoCertificado ?? obterPropriedadeTexto(erro, 'code');
+  return Object.assign(new Error(timeout ? 'O GDL não respondeu dentro do prazo.' : codigoCertificado ? MENSAGEM_CERTIFICADO_GDL : causa.message, { cause: causa }), {
     respostaRecebida, statusHttp, ...(timeout ? { code: 'ETIMEDOUT' } : codigo ? { code: codigo } : {}),
   });
 }
@@ -55,7 +62,7 @@ export function classificarFalhaListaRepsGdl(erro: unknown): ClassificacaoFalhaL
     causa = 'cause' in causa ? causa.cause : undefined;
   }
   const mensagens = causas.map(item => obterPropriedadeTexto(item, 'message') ?? '');
-  const mensagem = mensagens.join(' ');
+  const mensagem = [...new Set(mensagens)].join(' ');
   const tipoErro = erro instanceof Error && ['Error', 'TypeError', 'TimeoutError', 'AbortError'].includes(erro.name) ? erro.name : 'Erro desconhecido';
   const codigoSistema = codigosSistemaFalhaGdl.find(codigo => causas.some(item => obterPropriedadeTexto(item, 'code') === codigo)
     || mensagens.some(texto => new RegExp(`\\b${codigo}\\b`).test(texto)));
@@ -71,9 +78,12 @@ export function classificarFalhaListaRepsGdl(erro: unknown): ClassificacaoFalhaL
   const http = obterNumero('statusHttp') ?? Number(mensagem.match(/HTTP[ _](\d{3})\b/i)?.[1]);
   const statusHttp = http >= 100 && http <= 599 ? http : undefined;
   const segundos = obterNumero('tentarNovamenteEmSegundos');
-  const tentarNovamenteEmSegundos = segundos !== undefined && segundos > 0 && segundos <= 60 ? segundos : undefined;
   const etapaOriginal = etapasFalhaListaRepsGdl.find(etapa => causas.some(item => obterPropriedadeTexto(item, 'etapa') === etapa));
   const falhaTransporte = /fetch failed|Failed to fetch|network|ERR_/i.test(mensagem) || causas.some(item => /^(?:connect|getaddrinfo)$/.test(obterPropriedadeTexto(item, 'syscall') ?? ''));
+  const certificadoAlterado = causas.some(item => obterPropriedadeTexto(item, 'code') === CODIGO_CERTIFICADO_ALTERADO);
+  // Repetir sozinho não resolve: a retomada depende da confirmação do usuário ou de novas credenciais.
+  const repetirSozinho = !certificadoAlterado && !causas.some(item => item instanceof Error && item.name === NOME_ERRO_LOGIN_RECUSADO);
+  const tentarNovamenteEmSegundos = repetirSozinho && segundos !== undefined && segundos > 0 && segundos <= 60 ? segundos : undefined;
   let codigo: CodigoFalhaListaRepsGdl = 'inesperado';
   let etapa: EtapaFalhaListaRepsGdl = 'consulta_lista';
 
@@ -83,6 +93,9 @@ export function classificarFalhaListaRepsGdl(erro: unknown): ClassificacaoFalhaL
   } else if (!falhaTransporte && /^(?:EACCES|EPERM|ENOSPC|EROFS|EMFILE)$/.test(codigoSistema ?? '')) {
     codigo = 'cache_local';
     etapa = 'salvar_cache';
+  } else if (mensagem.includes(MENSAGEM_CREDENCIAIS_ILEGIVEIS)) {
+    codigo = 'credenciais_ilegiveis';
+    etapa = 'configuracao';
   } else if (/Credenciais(?: do GDL)? não configuradas\./i.test(mensagem)) {
     codigo = 'credenciais';
     etapa = 'configuracao';
@@ -91,6 +104,12 @@ export function classificarFalhaListaRepsGdl(erro: unknown): ClassificacaoFalhaL
     etapa = 'rede_gdl';
   } else if (statusHttp === 429) {
     codigo = 'limite_gdl';
+    etapa = 'rede_gdl';
+  } else if (certificadoAlterado) {
+    codigo = 'certificado_alterado';
+    etapa = 'rede_gdl';
+  } else if (/\bERR_CERT_/.test(`${codigoSistema ?? ''} ${mensagem}`)) {
+    codigo = 'certificado';
     etapa = 'rede_gdl';
   } else if (codigoSistema || /ERR_|fetch failed|Failed to fetch|ENOTFOUND|ECONN|EAI_AGAIN|network/i.test(`${codigoSistema ?? ''} ${mensagem}`)) {
     codigo = 'rede';

@@ -1,3 +1,4 @@
+import { MENSAGEM_CREDENCIAIS_ILEGIVEIS } from '@shared/gdl/conexao'
 import { identificarNaturezaExame } from '@shared/gdl/natureza-exame'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -126,6 +127,26 @@ describe('GdlConsultaModal', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Buscar' }))
     expect(await screen.findAllByText('190-2026')).not.toHaveLength(0)
   }
+
+  it.each([
+    ['ilegíveis', MENSAGEM_CREDENCIAIS_ILEGIVEIS, true], ['não configuradas', 'Credenciais não configuradas.', true], ['de outra falha', 'REP 190/2026 não encontrada no GDL.', false],
+  ])('credenciais %s: só o problema de acesso é amarelo e oferece a configuração', async (_caso, erro, deAcesso) => {
+    identificarRep.mockResolvedValue({ success: false, error: erro })
+    const onConfigurarCredenciais = vi.fn()
+    render(<GdlConsultaModal open onOpenChange={vi.fn()} onAplicar={vi.fn()} temDadosExistentes={false} onDefinirTipo={vi.fn()} pecasB602={[]} onConfigurarCredenciais={onConfigurarCredenciais} />)
+    fireEvent.change(screen.getByLabelText('Nº da REP'), { target: { value: '190' } })
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Buscar' })).toBeEnabled())
+    fireEvent.click(screen.getByRole('button', { name: 'Buscar' }))
+    const alerta = (await screen.findByText(erro)).closest('[role="alert"]')
+    if (deAcesso) {
+      expect(alerta).toHaveClass('bg-amber-50')
+      fireEvent.click(screen.getByRole('button', { name: 'Configurar credenciais' }))
+      expect(onConfigurarCredenciais).toHaveBeenCalledTimes(1)
+    } else {
+      expect(alerta).toHaveClass('text-destructive')
+      expect(screen.queryByRole('button', { name: 'Configurar credenciais' })).not.toBeInTheDocument()
+    }
+  })
 
   it('inicia com todas as peças marcadas e aplica a consulta em modo mesclar', async () => {
     const onAplicar = vi.fn()

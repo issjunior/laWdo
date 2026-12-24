@@ -3,6 +3,7 @@ import { CHAVE_CABECALHO_DOCUMENTO, CHAVE_FECHAMENTO_LAUDO, esquemaCabecalhoLaud
 import { executeQuery, executeNonQuery } from '../database/sqlite.js';
 import { getLogger } from '../utils/logger.js';
 import { safeStorageService } from './safe-storage.service.js';
+import { descartarCredenciaisIlegiveis } from '../utils/segredo-cifrado.js';
 import { notificarAvisosGdlAlterados } from './gdl-avisos-eventos.service.js';
 import type { AmbienteGdl } from '../../shared/gdl/ambiente.js';
 
@@ -31,18 +32,18 @@ interface ConfiguracaoRow {
 }
 
 class ConfiguracaoService {
-  async obterEstadoCredenciaisGdl(ambiente: AmbienteGdl): Promise<{ configuradas: boolean; cpfValido: boolean; login: string; cpfUsuario: string }> {
+  private async lerCredenciaisGdl(ambiente: AmbienteGdl) {
     const [login, senha, cpfUsuario] = await Promise.all([
       this.obter(`gdl_login_${ambiente}`),
       this.obter(`gdl_senha_${ambiente}`),
       this.obter(`gdl_cpf_usuario_${ambiente}`),
     ]);
-    return {
-      configuradas: Boolean(login && senha),
-      cpfValido: Boolean(cpfUsuario && validarCpf(cpfUsuario)),
-      login: login ?? '',
-      cpfUsuario: cpfUsuario ?? '',
-    };
+    return descartarCredenciaisIlegiveis({ login, senha, cpfUsuario });
+  }
+
+  async obterEstadoCredenciaisGdl(ambiente: AmbienteGdl): Promise<{ configuradas: boolean; cpfValido: boolean; login: string; cpfUsuario: string; ilegiveis: boolean }> {
+    const { login, senha, cpfUsuario, ilegiveis } = await this.lerCredenciaisGdl(ambiente);
+    return { configuradas: Boolean(login && senha), cpfValido: validarCpf(cpfUsuario), login, cpfUsuario, ilegiveis };
   }
 
   // Senha vazia reaproveita a guardada, desde que o login seja o mesmo.
@@ -53,13 +54,8 @@ class ConfiguracaoService {
   }
 
   async obterCredenciaisGdl(ambiente: AmbienteGdl): Promise<{ login: string; senha: string; cpfUsuario: string } | null> {
-    const [login, senha, cpfUsuario] = await Promise.all([
-      this.obter(`gdl_login_${ambiente}`),
-      this.obter(`gdl_senha_${ambiente}`),
-      this.obter(`gdl_cpf_usuario_${ambiente}`),
-    ]);
-    if (!login || !senha) return null;
-    return { login, senha, cpfUsuario: cpfUsuario ?? '' };
+    const { login, senha, cpfUsuario } = await this.lerCredenciaisGdl(ambiente);
+    return login && senha ? { login, senha, cpfUsuario } : null;
   }
 
   async salvarCredenciaisGdl(ambiente: AmbienteGdl, credenciais: { login: string; senha: string; cpfUsuario: string }): Promise<void> {
