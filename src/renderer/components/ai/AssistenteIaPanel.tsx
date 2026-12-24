@@ -122,7 +122,7 @@ function AndamentoIa({ loading, progresso, error, avisoLimite, retomada, onRetom
       )}
 
       {avisoLimite && (
-        <Alert variant="destructive" className="border-amber-500/60 bg-amber-50 text-amber-950 dark:bg-amber-950/30 dark:text-amber-100">
+        <Alert variant="atencao">
           <AlertDescription>
             <p className="font-medium">Solicitação recusada pelo provedor.</p>
             <p>{avisoLimite.mensagem}</p>

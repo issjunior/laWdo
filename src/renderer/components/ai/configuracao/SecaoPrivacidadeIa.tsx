@@ -68,7 +68,7 @@ export function SecaoPrivacidadeIa({ privacidade, onChange, estado, motivoErro, 
           <AlertTitle>Ditado por voz</AlertTitle>
           <AlertDescription>A gravação é enviada ao provedor para transcrição sem mascaramento, inclusive no Modo protegido. Nesse modo, evite ditar dados sensíveis. O laWdo não guarda o áudio.</AlertDescription>
         </Alert>
-        <Alert className="border-amber-500/40 bg-amber-500/5 dark:border-amber-400/40 dark:bg-amber-500/10">
+        <Alert variant="atencao">
           <AlertTriangle className="h-4 w-4" />
           <AlertTitle>Antes de enviar dados periciais reais</AlertTitle>
           <AlertDescription>Confirme a autorização da instituição e o faturamento ativo do projeto da chave. Na cota gratuita do Gemini, o Google pode usar o conteúdo enviado e submetê-lo a revisão humana.</AlertDescription>

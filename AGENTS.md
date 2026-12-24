@@ -71,6 +71,7 @@ Ao perceber uma oportunidade evidente fora do escopo (segurança, desempenho, du
 - **Aliases**: no renderer, `@` → `src/renderer/` e `@shared` → `src/shared/`. `@main` e `@preload` servem só a tipagem e testes; não os use no renderer.
 - **Estilo**: minimalista. Comente apenas o que ajude a manutenção futura. Sem emojis.
 - **CSS da interface**: somente Tailwind + variáveis de `src/renderer/styles/globals.css`. Sem CSS novo nem estilos inline na interface. O HTML persistível do laudo é exceção: conserva a formatação nativa do documento.
+- **Mensagens**: informações, avisos, erros e confirmações seguem o padrão de [Mensagens, avisos e erros](spec/04%20layout/componentes_ui_base.md#mensagens-avisos-e-erros); a cor vem da variante de `Alert`, nunca de classes escritas à mão.
 - **Vendor** (TinyMCE em `src/renderer/public/tinymce/`) fica fora do lint.
 
 ## Prevenção de erros recorrentes

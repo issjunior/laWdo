@@ -4108,7 +4108,7 @@ export const LaudosPage: React.FC = () => {
             <AlertDialogDescription asChild>
               <div className="space-y-3">
                 {atualizacaoStatusPendente && possuiPendenciasConclusaoLaudo(atualizacaoStatusPendente.pendencias) && <>
-                  <Alert className="border-amber-200 bg-amber-50 py-3 text-amber-950 dark:border-amber-900/70 dark:bg-amber-950/30 dark:text-amber-100">
+                  <Alert variant="atencao" className="py-3">
                     <AlertDescription className="text-center">
                       Revise as pendências abaixo antes de {atualizacaoStatusPendente?.novoStatus === 'Entregue' ? 'entregá-lo' : 'concluí-lo'}.
                     </AlertDescription>

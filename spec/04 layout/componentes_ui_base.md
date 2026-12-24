@@ -9,6 +9,7 @@ Na área de edição de Laudos, consulte também o [Padrão de elaboração](../
 ## Grupos atuais
 
 - Ações e status: `button.tsx`, `badge.tsx`.
+- Avisos e erros: `alert.tsx` e `alert-dialog.tsx` (ver [Mensagens, avisos e erros](#mensagens-avisos-e-erros)).
 - Containers e dados: `card.tsx`, `table.tsx`.
 - Entrada: `select.tsx`, `textarea.tsx`, `radio-group.tsx` (sobre Radix) e `opcao-cartao.tsx`, cartão inteiro como item de um `RadioGroup`, sem botões dentro.
 - Ajuda contextual: `ajuda-tooltip.tsx`, botão com nome acessível que abre um tooltip.
@@ -19,6 +20,24 @@ Na área de edição de Laudos, consulte também o [Padrão de elaboração](../
 - Layout redimensionável: `resizable.tsx`, wrapper de `react-resizable-panels`.
 
 `sheet.tsx` permanece disponível para fluxos em sobreposição, mas o Assistente IA do editor não usa Sheet, portal, overlay ou posicionamento fixo. O dock atual é composto por `PainelLateralRedimensionavel.tsx` sobre `resizable.tsx`, reserva espaço real e mantém o editor montado.
+
+## Mensagens, avisos e erros
+
+| Tipo | Quando usar | Componente |
+|---|---|---|
+| Informação | Situação normal, sem ação necessária | `Alert` padrão, neutro |
+| Aviso | O usuário precisa agir ou conferir algo antes de prosseguir | `Alert variant="atencao"`, amarelo |
+| Erro | A operação falhou | `Alert variant="destructive"`, vermelho |
+| Confirmação rápida | Resultado de uma ação, sem leitura demorada | `toast` do `sonner` (`success`, `error`, `warning`, `info`) |
+| Decisão | Não é possível continuar sem resposta | `AlertDialog` |
+
+- A cor vem da variante. Não escreva classes de amarelo ou vermelho em um `Alert`; `className` fica para espaçamento e disposição.
+- O texto diz o que houve e como prosseguir, sem termo técnico. Quando houver solução na interface, o alerta traz o botão que leva a ela.
+- `toast` desaparece: o que o usuário precisa ler com calma ou resolver depois fica também em um `Alert` na tela.
+- Aviso e erro usam `role="alert"`, padrão do `Alert`. Informação que muda sozinha usa `role="status"`.
+- Selos de status, contadores e destaques de campo não são mensagens e seguem o próprio componente.
+
+No GDL, credenciais, certificado, listagem desativada e falha da lista são avisos. Acesso fora da rede institucional é informação.
 
 ## Painéis, rolagem e sidebar
 
