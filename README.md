@@ -4,7 +4,7 @@
 
 O laWdo é um aplicativo desktop para peritos criminais gerirem REPs (Requisições de Exame Pericial) e elaborarem laudos. Os dados ficam no computador do perito, o trabalho continua sem internet e a IA só é usada quando o perito decide. Foi projetado para uso individual por instalação, embora permita cadastrar mais de um usuário.
 
-**[Download e releases](#download-e-releases)** · [Acesso ao GDL](#pré-requisito-para-integrar-com-o-gdl) · [Enviar sugestão](#sugestões-e-contato)
+[Acesso ao GDL](#pré-requisito-para-integrar-com-o-gdl) · [Enviar sugestão](#sugestões-e-contato)
 
 ## Download e releases
 
