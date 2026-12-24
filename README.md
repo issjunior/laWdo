@@ -4,7 +4,7 @@
 
 O laWdo é um aplicativo desktop para peritos criminais gerirem REPs (Requisições de Exame Pericial) e elaborarem laudos. Os dados ficam no computador do perito, o trabalho continua sem internet e a IA só é usada quando o perito decide. Foi projetado para uso individual por instalação, embora permita cadastrar mais de um usuário.
 
-**[Download e releases](#download-e-releases)** · [Enviar sugestão](#sugestões-e-contato)
+**[Download e releases](#download-e-releases)** · [Acesso ao GDL](#pré-requisito-para-integrar-com-o-gdl) · [Enviar sugestão](#sugestões-e-contato)
 
 ## Download e releases
 
@@ -16,6 +16,20 @@ O laWdo é um aplicativo desktop para peritos criminais gerirem REPs (Requisiç�
 | Windows (64 bits) | Instalador `.exe` |
 | Linux | `.AppImage` ou `.deb` |
 | macOS (experimental) | `.dmg` |
+
+## Pré-requisito para integrar com o GDL
+
+> [!IMPORTANT]
+> **A integração com o GDL exige acesso à API do GDL, que você precisa solicitar antes.**
+> Abra um chamado para a **DTEC** pela **intranet institucional** pedindo o acesso.
+
+Depois que o acesso for liberado:
+
+1. Conecte o computador à rede institucional.
+2. No laWdo, abra a página **API GDL**.
+3. Informe login, senha e CPF, e salve.
+
+Sem esse acesso, a integração com o GDL não funciona. Os demais recursos do laWdo podem ser usados normalmente.
 
 ## Funcionalidades
 
@@ -47,7 +61,7 @@ Ao usar a IA, o conteúdo necessário é enviado ao provedor escolhido. É poss�
 
 ### Integração com o GDL
 
-Funciona na rede institucional, como consulta, para preencher a REP (B-601, B-602, I-801 e balística), revisar peças e importar imagens.
+Funciona na rede institucional, como consulta, para preencher a REP (B-601, B-602, I-801 e balística), revisar peças e importar imagens. Requer [acesso à API do GDL](#pré-requisito-para-integrar-com-o-gdl).
 
 > A listagem “Minhas REPs” vem desativada. A consulta detalhada de uma REP pode mudar o status dela para “Laudo em Execução” no GDL, e o laWdo pede confirmação antes.
 
