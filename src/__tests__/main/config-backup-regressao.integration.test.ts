@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import { app } from 'electron';
@@ -49,4 +49,25 @@ it('não devolve ao banco as cópias de sistema de um backup antigo', async () =
   const manifesto = await arquivo.extrairArquivoBackup(destino, 'senha-sintetica', extraido);
   await configuracao.restaurarConfig(extraido, manifesto);
   expect(await sqlite.executeQuery('SELECT chave FROM placeholders')).toEqual([{ chave: 'meu_campo' }]);
+});
+
+it('não exporta o endereço do GDL e descarta o que vier em um backup antigo', async () => {
+  const configuracao = await import('../../main/services/config-backup.service');
+  const arquivo = await import('../../main/services/backup-arquivo.service');
+  await sqlite.executeNonQuery("INSERT OR REPLACE INTO configuracoes (chave, valor) VALUES ('gdl_url_producao', 'https://outro.exemplo/api'), ('gdl_ambiente', 'homologacao')");
+  const destino = path.join(diretorio, 'endereco.lawdo-backup');
+  expect((await configuracao.exportarConfig(destino, 'senha-sintetica')).success).toBe(true);
+  const extraido = path.join(diretorio, 'extraido-endereco');
+  const manifesto = await arquivo.extrairArquivoBackup(destino, 'senha-sintetica', extraido);
+  const caminho = path.join(extraido, 'configuracao.json');
+  const conteudo = await readFile(caminho, 'utf8');
+  expect(conteudo).not.toContain('gdl_url');
+
+  const antigo = JSON.parse(conteudo) as { configuracoes: Array<{ chave: string; valor: string }> };
+  antigo.configuracoes.unshift(...['producao', 'homologacao'].map(ambiente => ({ chave: `gdl_url_${ambiente}`, valor: 'https://outro.exemplo/api' })));
+  await writeFile(caminho, JSON.stringify(antigo));
+  await sqlite.executeNonQuery("DELETE FROM configuracoes WHERE chave IN ('gdl_url_producao', 'gdl_ambiente')");
+  await configuracao.restaurarConfig(extraido, manifesto);
+  expect(await sqlite.executeQuery("SELECT chave, valor FROM configuracoes WHERE chave LIKE 'gdl_url_%' OR chave = 'gdl_ambiente'"))
+    .toEqual([{ chave: 'gdl_ambiente', valor: 'homologacao' }]);
 });
