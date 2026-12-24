@@ -67,7 +67,7 @@ class UserService extends BaseService<UserRow> {
       }
       return created
     } catch (error) {
-      log.error('Erro ao criar usuário', { data, error })
+      log.error('Erro ao criar usuário', error)
       throw error
     }
   }
@@ -100,7 +100,8 @@ class UserService extends BaseService<UserRow> {
       await executeNonQuery(sql, [...values, now, id])
       return await this.findById(id)
     } catch (error) {
-      log.error('Erro ao atualizar usuário', { id, data, error })
+      // Os valores podem incluir o hash da senha: registrar só os nomes dos campos.
+      log.error('Erro ao atualizar usuário', { id, campos: Object.keys(data), error })
       throw error
     }
   }

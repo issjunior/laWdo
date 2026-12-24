@@ -129,7 +129,8 @@ export const registerUserHandlers = (): void => {
         message: 'Usuário criado com sucesso'
       }
     } catch (error) {
-      logError('Erro ao criar usuário', { userData, error })
+      // Os dados recebidos incluem a senha em texto puro: não registrar.
+      logError('Erro ao criar usuário', error)
       return {
         success: false,
         error: error instanceof Error ? error.message : 'Erro desconhecido'
@@ -179,7 +180,7 @@ export const registerUserHandlers = (): void => {
         message: 'Usuário atualizado com sucesso'
       }
     } catch (error) {
-      logError('Erro ao atualizar usuário', { id, updateData, error })
+      logError('Erro ao atualizar usuário', { id, error })
       return {
         success: false,
         error: error instanceof Error ? error.message : 'Erro desconhecido'
