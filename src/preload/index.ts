@@ -153,7 +153,7 @@ type IpcPayload = unknown;
 type IpcParams = unknown[];
 type IpcResult = unknown;
 type PacoteTemplateResponse = { success: boolean; data?: IpcPayload; nome?: string; error?: string };
-type BackupResponse = { success: boolean; path?: string; error?: string; canceled?: boolean };
+type BackupResponse = { success: boolean; path?: string; error?: string; canceled?: boolean; esperaMs?: number };
 type TipoBackup = 'completo' | 'configuracao';
 type PreviaBackup = Record<string, unknown>;
 type ListaAuditoriaResponse = { success: boolean; data?: IpcPayload[]; temProxima?: boolean; proximoCursor?: string; error?: string };
@@ -209,9 +209,9 @@ export interface IpcAPI {
   atualizarBarraTitulo: (cores: { cor: string; corSimbolo: string }) => Promise<void>;
 
   // Autenticação
-  login: (username: string, password: string) => Promise<{ success: boolean; user?: IpcPayload }>;
+  login: (username: string, password: string) => Promise<{ success: boolean; user?: IpcPayload; error?: string; esperaMs?: number }>;
   logout: () => Promise<{ success: boolean }>;
-  verifyPassword: (password: string) => Promise<{ success: boolean; valid: boolean; error?: string }>;
+  verifyPassword: (password: string) => Promise<{ success: boolean; valid: boolean; error?: string; esperaMs?: number }>;
 
   // Usuários
   user: {
@@ -223,7 +223,7 @@ export interface IpcAPI {
     findByEmail: (email: string) => Promise<UserResponse>;
     findActivePeritos: () => Promise<UserResponse>;
     temUsuarios: () => Promise<UserResponse<boolean>>;
-    updateProfile: (profileData: UserProfileUpdateData) => Promise<UserResponse>;
+    updateProfile: (profileData: UserProfileUpdateData) => Promise<UserResponse & { esperaMs?: number }>;
     uploadAvatar: (base64Data: string) => Promise<UserAvatarResponse>;
     getAvatar: () => Promise<UserAvatarResponse>;
   };

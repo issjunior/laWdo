@@ -4,6 +4,7 @@ import { FirstUserSetupForm, type FirstUserSetupInput } from '@/components/auth/
 import { LoginForm } from '@/components/auth/LoginForm'
 import { Button } from '@/components/ui/button'
 import { FlickeringGrid } from '@/components/ui/flickering-grid'
+import { useEsperaSenha } from '@/hooks/useEsperaSenha'
 import type { LoginInput } from '@/lib/validators/user.schema'
 
 interface AuthPageProps {
@@ -37,6 +38,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onAuthenticated }) => {
 
   const [loginLoading, setLoginLoading] = useState(false)
   const [loginError, setLoginError] = useState<string | null>(null)
+  const { emEspera, textoEspera, iniciarEspera } = useEsperaSenha()
 
   const [registerLoading, setRegisterLoading] = useState(false)
   const [registerError, setRegisterError] = useState<string | null>(null)
@@ -80,6 +82,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onAuthenticated }) => {
     setLoginLoading(true)
     try {
       const result = await window.ipcAPI.login(data.username, data.senha)
+      iniciarEspera(result?.esperaMs)
       if (!result?.success || !result?.user) {
         throw new Error(result?.error || 'Credenciais inválidas')
       }
@@ -191,6 +194,8 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onAuthenticated }) => {
     <LoginForm
       loading={loginLoading}
       error={loginError}
+      emEspera={emEspera}
+      textoEspera={textoEspera}
       isDarkMode={isDarkMode}
       onToggleTheme={handleToggleTheme}
       onSubmit={handleLogin}

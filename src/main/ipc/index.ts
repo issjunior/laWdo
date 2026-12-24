@@ -7,6 +7,7 @@ const log = getLogger('ipc');
 import { sanitizeInput } from '../security/index.js';
 import { validarCredenciaisLogin } from '../security/autenticacao.js';
 import { auditLogin } from '../services/audit-log.service.js';
+import { MENSAGEM_ESPERA_SENHA, tentativasSenhaService } from '../services/tentativas-senha.service.js';
 import { registerUserHandlers, registerVerifyPasswordHandler } from './handlers/user.handlers.js';
 import { registerSolicitanteHandlers } from './handlers/solicitante.handlers.js';
 import { registerTipoExameHandlers } from './handlers/tipo-exame.handlers.js';
@@ -284,8 +285,14 @@ export const registrarHandlersAutenticacao = (): void => {
 
       log.info(`Tentativa de login: ${sanitizedUsername}`);
 
-      const user = await userService.authenticate(credenciais.username, credenciais.password)
-      if (user) {
+      const verificacao = await tentativasSenhaService.verificar(
+        () => userService.authenticate(credenciais.username, credenciais.password),
+      );
+      if (verificacao.situacao === 'aguardando') {
+        return { success: false, error: MENSAGEM_ESPERA_SENHA, esperaMs: verificacao.esperaMs };
+      }
+      if (verificacao.situacao === 'correta') {
+        const user = verificacao.valor;
         authSessaoService.iniciar(event.sender.id, user.id);
         void googleDriveService.retomarFila(user.id);
         log.info(`Login bem-sucedido: ${sanitizedUsername}`);
@@ -312,6 +319,7 @@ export const registrarHandlersAutenticacao = (): void => {
       return {
         success: false,
         error: 'Usuário ou senha incorretos',
+        esperaMs: verificacao.esperaMs,
       };
     } catch (error) {
       log.error('Erro no processo de login', error);
