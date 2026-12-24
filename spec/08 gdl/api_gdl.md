@@ -43,11 +43,35 @@ Produção é o ambiente padrão. Homologação só pode ser selecionada quando 
 
 `gdl_homologacao_habilitada` pertence às chaves do backup de Configuração; a preferência `gdl_listagem_reps_habilitada` não pertence a essa lista. O backup Completo inclui ambas pelo banco. A preferência de listagem continua desligada por padrão mesmo quando o ambiente é Produção.
 
+### Endereço do servidor
+
+Os endereços de Produção (`www.gdl.sesp.parana`) e Homologação (`iishml01.pr.gov.br`) são fixos em `ENDERECO_API_GDL`, em `gdl.service.ts`, e valem para API, fotos, login web, validação e teste de rede. Nenhuma configuração os altera: valores `gdl_url_*` existentes no banco são ignorados. Mudança do endereço oficial exige nova versão do aplicativo. `gdl.service.test.ts` cobre os dois ambientes.
+
+## Certificado do servidor de Produção
+
+O certificado de `www.gdl.sesp.parana` é emitido por uma autoridade interna que o Electron não reconhece (`-202`). `gdl-certificado.service.ts` decide cada verificação das sessões de API, fotos e web; os demais endereços, inclusive Homologação, seguem o resultado do sistema. O `-202` encobre nome divergente e vencimento, por isso o serviço confere o nome e a validade no próprio certificado.
+
+| Certificado apresentado em Produção | Decisão |
+|---|---|
+| Autoridade reconhecida pelo sistema | aceitar |
+| Primeiro acesso, com o nome correto | aceitar e memorizar |
+| Igual a um memorizado, inclusive vencido | aceitar; se vencido, registrar aviso |
+| Diferente dos memorizados ou registro local ilegível | pausar e pedir confirmação |
+| Emitido para outro nome, revogado ou recusado por outro motivo | recusar, sem oferecer confirmação |
+
+`userData/gdl/certificados.json` guarda os certificados aceitos no primeiro acesso ou confirmados pelo usuário. Se a gravação falhar, o registro vale em memória até o fechamento. O registro não entra em backup.
+
+Durante a pausa a conexão é recusada antes do envio de qualquer requisição, portanto sem login, senha ou formulário. O certificado pendente fica em memória e viaja no snapshot da conexão como `certificadoPendente`, com emissor, validade e impressão digital do novo e do último conhecido, somente quando o ambiente é Produção. O agendador da lista fica suspenso. Se o servidor voltar ao certificado anterior sem resposta do usuário, o aviso permanece até a resposta ou o reinício.
+
+`gdl:confirmar-certificado` exige sessão local e recebe a impressão digital exibida; o main só aceita se ela ainda for a pendente, registra a decisão na auditoria e notifica a mudança de contexto. O Electron conserva a recusa na sessão de rede mesmo após encerrar as conexões; por isso, confirmar cria sessões novas para a API e para as fotos e descarta as sessões web.
+
+`node scripts/gdl/verificar-certificado.mjs` lê os certificados apresentados por Produção e Homologação para conferência com a TI. Abre somente a conexão segura, sem credenciais nem chamadas à API, e ignora o proxy do sistema.
+
 ## Estado compartilhado da conexão
 
 A fonte canônica é `ConexaoGdlService`, em `gdl-conexao.service.ts`, configurado por `gdl.service.ts`. O estado fica em memória; a validação persistida por ambiente em `userData/gdl/validacao-sessao.json` pode inicializar a informação de credenciais, mas não comprova recuperação atual de dados. `src/shared/gdl/conexao.ts` define schema e `apresentarConexaoGdl()`, compartilhado pelo header, Dashboard e página API GDL.
 
-O snapshot inclui ambiente, revisão de contexto, `versaoEstado` monotônica, rede, credenciais, web, datas e andamento, além de `ultimoTesteRede` (resultado, data e duração) e `acessoAutenticado` (origem API/web, sucesso/rejeitada/falha, data, último sucesso e rejeição pendente). Identidade de credenciais e autorização permanecem no main.
+O snapshot inclui ambiente, revisão de contexto, `versaoEstado` monotônica, rede, credenciais, web, datas e andamento, além de `ultimoTesteRede` (resultado, data e duração) e `acessoAutenticado` (origem API/web, sucesso/rejeitada/falha, data, último sucesso e rejeição pendente) e, quando houver, `certificadoPendente`. Identidade de credenciais e autorização permanecem no main.
 
 Os canais de leitura/checagem exigem sessão local e reconferem o usuário. O evento `gdl:estado-conexao-alterado` agora transporta cópia do snapshot; o preload valida antes de notificar, e o provider do renderer valida novamente. Payload inválido não substitui o último estado aceito. `ConexaoGdlProvider`, montado sob a sessão autenticada, mantém um único monitor; `useConexaoGdl` apenas consome o contexto. Header e página de configuração não criam ciclos concorrentes.
 
@@ -59,6 +83,8 @@ Com documento visível e janela em foco, o provider agenda a próxima checagem p
 
 | Evidência | Resumo derivado |
 |---|---|
+| Certificado de Produção pendente | O certificado do GDL mudou, em atenção |
+| Credenciais ilegíveis neste computador | Informe seu acesso ao GDL novamente, em atenção |
 | Credenciais ausentes | Configurar acesso |
 | Rejeição atual ou pendente | Conferir credenciais |
 | Última recuperação falhou | Falha de dados; rede/timeout ficam indisponíveis e outros motivos em atenção |
@@ -75,7 +101,7 @@ Testar rede não apaga falha de recuperação nem rejeição. Queda de rede pode
 
 O 401 individual continua sujeito à confirmação pela REP de validação antes de rejeitar credenciais; 403 não equivale automaticamente a senha inválida. Revisão/identidade descartam resposta de configuração antiga; sequências impedem sobrescrita por observação anterior. O renderer também descarta `revisao` ou `versaoEstado` inferior e resposta de pedido obsoleto. Salvar/excluir credenciais ou trocar ambiente reinicia o contexto; preferência da listagem é independente.
 
-Mudanças de estado são registradas em nível info, deduplicadas por operação/resultado e sem credenciais ou conteúdo pericial. Os testes `gdl-conexao*.test.ts`, `preload/gdl-conexao.test.ts` e `renderer/conexao-gdl.test.tsx` cobrem agregação, snapshot, compartilhamento, concorrência e foco com respostas simuladas; não comprovam acesso ou efeitos do GDL real.
+Mudanças de estado são registradas em nível info, deduplicadas por operação/resultado e sem credenciais ou conteúdo pericial. Os testes `gdl-conexao*.test.ts`, `preload/gdl-conexao.test.ts` e `renderer/conexao-gdl.test.tsx` cobrem agregação, snapshot, compartilhamento, concorrência e foco com respostas simuladas; não comprovam acesso ou efeitos do GDL real. `gdl-certificado.service.test.ts`, `gdl-certificado-integracao.test.ts` e `renderer/certificado-gdl.test.tsx` cobrem as decisões, a retomada em sessão nova e o aviso; o cache de recusa do Electron não é reproduzido pelo Vitest.
 
 ## Construção do snapshot de “Minhas REPs”
 
@@ -87,7 +113,7 @@ A coleta percorre no máximo 500 páginas e verifica número da página, identid
 
 ## Falhas de listagem e interface
 
-O handler `gdl:atualizar-minhas-reps-cache` exige sessão e preferência ativa, classifica a falha por etapa/código, registra no log uma referência UUID e devolve ao renderer apenas detalhes limitados e sanitizados. Os códigos distinguem desativação, credenciais, autenticação, rede, timeout, limite do GDL, servidor, sessão, mudança de estrutura, detalhes incompletos, lista inconsistente e cache local; erro desconhecido vira mensagem genérica. O renderer valida esse envelope com Zod antes de mostrar mensagem por categoria e nova tentativa explícita. **Detalhes** expande uma orientação ao usuário, como conferir credenciais; não apresenta o texto técnico retornado nem a referência UUID. A referência permanece no envelope e nos logs para correlação. Snapshot anterior válido continua visível após falha. O Dashboard e o modal sinalizam a preferência desativada e oferecem acesso à página API GDL; abrir uma REP do snapshot ainda inicia a consulta individual permitida.
+O handler `gdl:atualizar-minhas-reps-cache` exige sessão e preferência ativa, classifica a falha por etapa/código, registra no log uma referência UUID e devolve ao renderer apenas detalhes limitados e sanitizados. Os códigos distinguem desativação, credenciais ausentes (`credenciais`) ou ilegíveis (`credenciais_ilegiveis`), autenticação, rede, timeout, limite do GDL, servidor, sessão, mudança de estrutura, detalhes incompletos, lista inconsistente, cache local, certificado recusado (`certificado`) e certificado aguardando confirmação (`certificado_alterado`); erro desconhecido vira mensagem genérica. O renderer valida esse envelope com Zod antes de mostrar mensagem por categoria e nova tentativa explícita. **Detalhes** expande uma orientação ao usuário, como conferir credenciais; não apresenta o texto técnico retornado nem a referência UUID. A referência permanece no envelope e nos logs para correlação. Snapshot anterior válido continua visível após falha. O Dashboard e o modal sinalizam a preferência desativada e oferecem acesso à página API GDL; abrir uma REP do snapshot ainda inicia a consulta individual permitida.
 
 `gdl-listagem-preferencia.service.test.ts`, `gdl-minhas-reps-cache.service.test.ts`, `gdl-minhas-reps-erro.service.test.ts`, `gdl-config-page.component.test.tsx`, `gdl-minhas-reps-dashboard.test.tsx` e `gdl-minhas-reps-modal.test.tsx` cobrem guardas, cache, classificação e apresentação com respostas simuladas. Os testes usam respostas simuladas e não comprovam efeitos do servidor real. A leitura individual de detalhes, quando solicitada em seu fluxo próprio, permanece sujeita às regras de verificação controlada; não integra a atualização da listagem.
 
@@ -103,9 +129,9 @@ No I-801, o catálogo por tipo de peça é a fonte única dos campos próprios: 
 
 `GdlMinhasRepsDashboard` lê preferência/cache ao montar e, se habilitado, solicita atualização sem forçar; o main evita rede para snapshot com menos de dez minutos. O renderer agenda a próxima atualização forçada pelo vencimento do snapshot, limitada a dez minutos a partir da resposta. Após falha, preserva a lista e espera dez minutos antes de repetir. A guarda em referência impede consultas sobrepostas; o temporizador é removido na desmontagem ou quando a preferência local fica desativada. Resposta de falha `desativada` também desliga esse estado. Retorno de foco apenas relê cache local, sem rede. A expiração visual de 30 minutos continua aplicada com a listagem desligada. O modal de seleção não adota esse agendamento automático.
 
-`gdl-pagina.service.ts` preserva etapa, causa e status HTTP da falha de autenticação web. Após falhar, bloqueia novas tentativas dessa sessão por 30 segundos; respostas durante o bloqueio conservam a causa anterior e informam segundos restantes, sem presumir senha incorreta. Sucesso limpa falha e bloqueio. A classificação percorre até oito causas sem ciclos e distingue transporte, timeout, HTTP, autenticação, estrutura e falha local.
+`gdl-pagina.service.ts` preserva etapa, causa e status HTTP da falha de autenticação web. Após falhar, bloqueia novas tentativas dessa sessão por 30 segundos; respostas durante o bloqueio conservam a causa anterior e informam segundos restantes, sem presumir senha incorreta. Sucesso limpa falha e bloqueio. A recusa do login suspende a repetição automática conforme [Credenciais ilegíveis ou recusadas](#credenciais-ilegíveis-ou-recusadas). A classificação percorre até oito causas sem ciclos e distingue transporte, timeout, HTTP, autenticação, estrutura e falha local.
 
-`FalhaListaRepsGdl` aceita etapa e código de sistema de listas fechadas, HTTP entre 100–599 e bloqueio temporário com prazo inteiro de 1–60 segundos, além de código, detalhes e referência. A UI exibe a contagem regressiva e, ao chegar a zero, aciona uma única nova tentativa automática por referência de falha; o botão de tentativa manual continua disponível. O bloqueio efetivo pertence ao main. Listas e normalizadores do diagnóstico devem permanecer alinhados conforme `spec/13 diagnostico/diagnostico_assistido.md`.
+`FalhaListaRepsGdl` aceita etapa e código de sistema de listas fechadas, HTTP entre 100–599 e bloqueio temporário com prazo inteiro de 1–60 segundos, além de código, detalhes e referência. A UI exibe a contagem regressiva e, ao chegar a zero, aciona uma única nova tentativa automática por referência de falha; o botão de tentativa manual continua disponível. `certificado_alterado` e login recusado nunca recebem prazo de nova tentativa; o primeiro troca o botão por **Conferir certificado**. O bloqueio efetivo pertence ao main. Listas e normalizadores do diagnóstico devem permanecer alinhados conforme `spec/13 diagnostico/diagnostico_assistido.md`.
 
 ## Repositório local e aviso de reiteração
 
@@ -137,7 +163,7 @@ gdl-reps-mesmo-caso.service.test.ts, gdl-reps-mesmo-caso.handlers.test.ts e base
 
 ## Fotos, duplicatas e cache local
 
-Abrir sessão de fotos baixa a Lista de Fotos como ZIP temporário e calcula SHA-256 durante o streaming. A sessão serve listagem, miniaturas e captura do mesmo arquivo. Na abertura, o handler reúne hashes de todos os registros persistidos do laudo; se essa leitura falhar, prossegue com aviso de verificação incompleta. Fotos reconhecidas por hash já presente são retiradas da lista retornada e contabilizadas em fotosJaIncluidas. A seleção inicial inclui imagens prováveis sem status impeditivo; ausência de seleção ou lista composta só por fotos já incluídas tem apresentação própria no modal.
+Abrir sessão de fotos baixa a Lista de Fotos como ZIP temporário e calcula SHA-256 durante o streaming. O download usa uma sessão de rede própria, que segue redirecionamentos somente entre as origens HTTPS oficiais do GDL. Qualquer outro destino é barrado antes do envio, pois a requisição leva credenciais e CPF; a falha tem mensagem própria e não marca a rede como indisponível. A sessão serve listagem, miniaturas e captura do mesmo arquivo. Na abertura, o handler reúne hashes de todos os registros persistidos do laudo; se essa leitura falhar, prossegue com aviso de verificação incompleta. Fotos reconhecidas por hash já presente são retiradas da lista retornada e contabilizadas em fotosJaIncluidas. A seleção inicial inclui imagens prováveis sem status impeditivo; ausência de seleção ou lista composta só por fotos já incluídas tem apresentação própria no modal.
 
 gdl-fotos-cache.service.ts persiste somente pares de ID de seleção/hash em userData/gdl/cache-fotos. A chave combina ambiente, número/ano, hash do ZIP e versão de processamento original-local-v1. Leitura rejeita entrada acima de 1 MiB e filtra hashes inválidos; cache inválido vira vazio. Salva por temporário/renomeação e retém vinte arquivos mais recentes; falha de cache não impede captura. Cache não contém fotos e não elimina novo download do ZIP. Verificação de duplicatas percorre fotos sequencialmente, usa SHA-256 dos bytes originais e compara também a antiga otimização JPEG de 1600 px/qualidade 82 para compatibilidade. Publica progresso a cada cinco e cede ao event loop por foto; custo acompanha o ZIP e as imagens ainda não reconhecidas.
 
@@ -155,8 +181,16 @@ A verificação reutiliza os bytes extraídos entre hash original e hash legado;
 
 A página API GDL exige login, senha e CPF com 11 dígitos e verificadores válidos para salvar. Cadastro legado sem CPF válido continua legível e recebe orientação de complemento; a listagem segue sua preferência existente. Gravação das credenciais, ambiente, limpeza da validação e ativação da listagem são sequenciais, sem transação única: falha na última etapa informa que as credenciais foram salvas e que a listagem deve ser ativada manualmente.
 
-Ao abrir o ambiente com credenciais configuradas, a página lê os valores por `gdl:obter-credenciais` (`window.ipcAPI.gdl.obterCredenciais`): exige sessão local e ambiente `producao` ou `homologacao`, chama `ConfiguracaoService.obterCredenciaisGdl()` e devolve login, senha e CPF, ou `null` quando faltar login ou senha. A resposta é validada no renderer antes do uso; os campos recebem os valores salvos (CPF formatado) sem sobrescrever o que o usuário já digitou, e respostas de carregamento ou ambiente antigos são descartadas. Se a leitura falhar, a página avisa que não foi possível ler as credenciais salvas e pede para informá-las novamente e salvar. `gdl-conexao.handlers.test.ts` e `gdl-config-page.component.test.tsx` cobrem o canal e o carregamento.
+Ao abrir o ambiente, a página lê o cadastro por `gdl:obter-estado-credenciais` (`window.ipcAPI.gdl.obterEstadoCredenciais`): exige sessão local e ambiente `producao` ou `homologacao`, chama `ConfiguracaoService.obterEstadoCredenciaisGdl()` e devolve login, CPF e os indicadores `configuradas`, `cpfValido`, `protegida` e `ilegiveis`; a senha nunca chega ao renderer. Os campos recebem login e CPF salvos (CPF formatado) sem sobrescrever o que o usuário já digitou, e respostas de carregamento ou ambiente antigos são descartadas. Se a leitura falhar, a página avisa que não foi possível ler as credenciais salvas e pede para informá-las novamente e salvar. `gdl-conexao.handlers.test.ts` e `gdl-config-page.component.test.tsx` cobrem o canal e o carregamento.
+
+### Credenciais ilegíveis ou recusadas
+
+`src/main/utils/segredo-cifrado.ts` reconhece um valor que continua cifrado após a leitura, por ter sido gravado em outro computador ou perfil. Login ou senha nessa condição descarta os dois; CPF ilegível conta apenas como ausente. O valor não é exibido nem enviado: API, lista e detalhes falham antes de qualquer requisição, com `credenciais_ilegiveis`, e o estado compartilhado passa a `ilegiveis`. As telas pedem login, senha e CPF novamente.
+
+O login web é considerado recusado quando o GDL responde ao envio das credenciais com HTTP 401 ou 403, ou devolve a página de autenticação. Para as credenciais ilegíveis ou recusadas na sessão da lista, `credenciaisGdlExigemUsuario()` suspende o agendador do main e a falha não traz contagem regressiva, para que repetições automáticas não provoquem um bloqueio da conta na instituição. A coleta volta com novas credenciais ou uma atualização manual concluída. A recusa fica em memória: reabrir o aplicativo permite uma nova tentativa automática. Indisponibilidade do servidor conserva a repetição normal.
+
+`segredo-cifrado.test.ts`, `gdl-credenciais-integracao.test.ts` e `gdl-falha-lista-alert.component.test.tsx` cobrem o reconhecimento, a ausência de requisições, o envio único após recusa e o aviso, com respostas simuladas.
 
 **Excluir credenciais** pede confirmação e usa `gdl:excluir-credenciais` com sessão local e ambiente validado. `ConfiguracaoService.excluirCredenciaisGdl()` remove login, senha e CPF do ambiente selecionado em um único DELETE, notifica contexto/avisos e o handler limpa sua validação. Não exclui a configuração do outro ambiente, dados de REP/laudos ou a preferência de listagem. Respostas antigas são invalidadas na UI; falha conserva os campos para nova tentativa. `configuracao-safe-storage.service.test.ts` e `gdl-config-page.component.test.tsx` cobrem exclusão e sucesso parcial.
 
-O Dashboard só apresenta snapshot quando a preferência está ativa e não há credenciais ausentes/rejeitadas. O botão Atualizar força coleta; montagem e retorno de foco apenas leem o cache. O agendador do main continua responsável pela atualização automática. Ocultar o card não desmonta seu componente. Busca, paginação e recolhimento estão em [Dashboard](../10%20dashboard/dashboard_operacional.md). A importação balística não emite mais o aviso genérico de data de entrada/solicitação ausente; a ausência continua sendo dado não fornecido, sem inventar data.
+O Dashboard só apresenta snapshot quando a preferência está ativa e não há credenciais ausentes, ilegíveis ou rejeitadas; nas duas primeiras, Atualizar fica desabilitado. O botão Atualizar força coleta; montagem e retorno de foco apenas leem o cache. O agendador do main continua responsável pela atualização automática. Ocultar o card não desmonta seu componente. Busca, paginação e recolhimento estão em [Dashboard](../10%20dashboard/dashboard_operacional.md). A importação balística não emite mais o aviso genérico de data de entrada/solicitação ausente; a ausência continua sendo dado não fornecido, sem inventar data.

@@ -8,6 +8,7 @@ Esta spec descreve as barreiras entre renderer, preload e main, além da recuper
 - `src/main/security/permissoes.ts` para a regra do microfone;
 - `src/main/security/navegacao.ts` e `src/main/index.ts` para políticas de URL e navegação da janela principal;
 - `src/main/security/autenticacao.ts` e o handler `login` em `src/main/ipc/index.ts` para validação das credenciais;
+- `src/main/services/tentativas-senha.service.ts` para o limite de tentativas de senha;
 - `src/preload/index.ts` e `src/preload/types.ts` para a superfície IPC exposta;
 - `src/renderer/lib/usuario-sessao.ts` para a fronteira do `sessionStorage`;
 - `src/renderer/components/ErrorBoundary.tsx` para recuperação de falhas fatais do renderer.
@@ -34,6 +35,14 @@ O header `Permissions-Policy` libera `microphone=(self)` e mantém geolocalizaç
 
 `electron-builder.yml` ativa Electron Fuses no artefato empacotado: `runAsNode`, `enableNodeOptionsEnvironmentVariable` e `enableNodeCliInspectArguments` ficam desativados; o aplicativo carrega somente do ASAR e valida a integridade do ASAR incorporado. Essas opções pertencem ao pacote de distribuição, não mudam o processo de desenvolvimento. Alterações exigem `pack` e smoke do executável no Windows, além da validação normal das fronteiras Electron.
 
+## Certificados de servidores
+
+A verificação de certificados segue o sistema operacional. A única exceção é o servidor de Produção do GDL, cuja autoridade interna não é reconhecida: o laWdo memoriza o certificado e pede confirmação quando ele muda, antes de enviar credenciais. Certificado emitido para outro nome é sempre recusado. As regras estão em [API GDL](../08%20gdl/api_gdl.md#certificado-do-servidor-de-produção).
+
+## Credenciais do GDL protegidas localmente
+
+Login, senha e CPF do GDL são gravados com `safeStorage`, cuja chave pertence ao computador e ao perfil. Se um deles não puder ser decifrado, o valor cifrado nunca é exibido nem enviado ao GDL. Login recusado também não é repetido automaticamente. As regras estão em [API GDL](../08%20gdl/api_gdl.md#credenciais-ilegíveis-ou-recusadas).
+
 ## CSP e headers
 
 Headers de segurança são aplicados somente ao `mainFrame` do laWdo. Subframes do visualizador PDF interno e blobs de PDF preservam seus headers, evitando quebrar o preview.
@@ -54,11 +63,25 @@ Os canais `croqui:*`, `croqui-laudo:*` e `croqui-modelo:*` exigem sessão autent
 
 A captura de tela usa `desktopCapturer` no main, por ação explícita na ferramenta, e devolve as imagens ao editor para recorte, sem gravá-las; ela não concede permissão nova ao renderer, e as regras de permissão da sessão não mudam. O PDF é gerado de um HTML com CSP `default-src 'none'` e apenas a imagem embutida. Detalhes em [Croqui de acidentes de trânsito](../16%20ferramentas/croqui_transito.md).
 
+## Servidores do GDL
+
+Credenciais e CPF do GDL seguem somente para os endereços oficiais, fixos no código. O download de fotos não acompanha redirecionamento para outro servidor nem para HTTP. As regras estão em [API GDL](../08%20gdl/api_gdl.md#endereço-do-servidor).
+
 ## Autenticação
 
 O login é normalizado com `trim`; a senha não é sanitizada nem aparada. Espaços e caracteres especiais fazem parte do segredo e são encaminhados exatamente ao comparador de hash. A fronteira valida tipo, presença e limites de tamanho antes da autenticação.
 
-Logs de autenticação podem conter o login sanitizado e o identificador do usuário, mas nunca a senha. Mensagens de falha devolvidas ao renderer não distinguem usuário inexistente de senha incorreta.
+Logs de autenticação podem conter o login sanitizado e o identificador do usuário, mas nunca a senha; falha ao criar ou atualizar usuário registra o erro e, na gravação do perfil, os nomes dos campos, sem os valores recebidos nem o hash da senha. Mensagens de falha devolvidas ao renderer não distinguem usuário inexistente de senha incorreta.
+
+### Limite de tentativas de senha
+
+`tentativas-senha.service.ts` controla as tentativas da senha da conta local em um contador único, usado por `login`, `user:verifyPassword` (limpeza de registros e exclusão de laudo concluído ou entregue), `user:updateProfile` (troca de senha no Perfil) e `backup:criar`. As três primeiras tentativas seguidas são imediatas. A quarta exige espera de 10 segundos, e cada novo erro acrescenta 10 segundos, até o máximo de 3 minutos. A conta nunca é bloqueada, e a senha correta zera a contagem.
+
+Durante a espera a senha não é comparada, e pedidos simultâneos passam por uma fila única. A contagem e o prazo ficam em `userData/tentativas-senha.json`, sem senha nem usuário, e valem após reiniciar; com o aplicativo aberto, o prazo usa o relógio interno e não muda com a hora do sistema. Registro ilegível reinicia a contagem, e falha de gravação mantém o limite em memória. Erro técnico ao comparar não conta como tentativa.
+
+No Perfil, trocar a senha exige a senha atual e uma nova com pelo menos 6 caracteres, validadas também no main. Senha atual ausente, incorreta ou em espera não grava nenhum dado do perfil. Os demais dados são salvos sem pedir senha, inclusive durante a espera.
+
+As respostas trazem `esperaMs`; `useEsperaSenha` exibe a contagem regressiva e desabilita o envio, mas o limite pertence ao main. Senhas de arquivos de backup e de BKP de laudo não entram nesse limite.
 
 ## Sessão do renderer
 
@@ -82,6 +105,9 @@ Os comportamentos são protegidos por:
 - `src/__tests__/main/navegacao-security.test.ts`;
 - `src/__tests__/main/security-pdf-preview.test.ts`;
 - `src/__tests__/main/permissao-microfone-security.test.ts`;
+- `src/__tests__/main/tentativas-senha.service.test.ts` e `src/__tests__/main/tentativas-senha.handlers.test.ts`;
+- `src/__tests__/renderer/espera-senha.component.test.tsx`;
+- `src/__tests__/renderer/perfil-page.component.test.tsx` e `src/__tests__/main/user.service.test.ts`;
 - `src/__tests__/renderer/usuario-sessao.test.ts`;
 - `src/__tests__/renderer/error-boundary.component.test.tsx`.
 
