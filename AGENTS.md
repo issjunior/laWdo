@@ -15,6 +15,7 @@ Este arquivo traz as regras gerais. Leia o documento vinculado **antes** de exec
 | criar ou alterar uma natureza de exame | [Nova natureza de exame](spec/03%20laudo/padrao/nova_natureza_exame.md) |
 | alterar a área de edição de Laudos | [Padrão de elaboração](spec/03%20laudo/padrao/padrao_elaboracao.md) |
 | diagnosticar falhas ou desempenho com o app em execução | [Diagnóstico assistido](spec/13%20diagnostico/diagnostico_assistido.md) |
+| revisar código ou propor melhorias | [Atributos de qualidade](PRD.md#51-atributos-de-qualidade) |
 
 ---
 
