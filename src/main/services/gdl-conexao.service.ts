@@ -2,7 +2,7 @@ import { codigosFalhaListaRepsGdl } from '../../shared/types/gdl-minhas-reps.typ
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { classificarFalhaListaRepsGdl } from './gdl-minhas-reps-erro.service.js';
 import type { AmbienteGdl } from '../../shared/gdl/ambiente.js';
-import type { AcessoAutenticadoGdl, EstadoConexaoGdl } from '../../shared/gdl/conexao.js';
+import type { AcessoAutenticadoGdl, CertificadoPendenteGdl, EstadoConexaoGdl } from '../../shared/gdl/conexao.js';
 
 export interface ContextoConexaoGdl {
   ambiente: AmbienteGdl;
@@ -10,6 +10,7 @@ export interface ContextoConexaoGdl {
   baseUrl: string;
   autorizacao: string;
   credenciaisConfiguradas: boolean;
+  credenciaisIlegiveis?: boolean;
   validadoEm: string | null;
 }
 
@@ -30,6 +31,7 @@ interface DependenciasConexaoGdl {
   obterContexto: () => Promise<ContextoConexaoGdl>;
   verificar: (contexto: ContextoConexaoGdl) => Promise<boolean>;
   registrarMudanca?: (dados: RegistroConexaoGdl) => void;
+  obterCertificadoPendente?: () => CertificadoPendenteGdl | null;
 }
 
 export interface ObservacaoConexaoGdl {
@@ -66,7 +68,15 @@ export class ConexaoGdlService {
 
   private copiarEstado(): EstadoConexaoGdl {
     if (!this.estado) throw new Error('Estado do GDL indisponível.');
-    return { ...this.estado, ultimoTesteRede: this.estado.ultimoTesteRede ? { ...this.estado.ultimoTesteRede } : null, acessoAutenticado: this.estado.acessoAutenticado ? { ...this.estado.acessoAutenticado } : null };
+    const certificadoPendente = this.estado.ambiente === 'producao' ? this.dependencias?.obterCertificadoPendente?.() : null;
+    return { ...this.estado, ...(certificadoPendente ? { certificadoPendente } : {}), ultimoTesteRede: this.estado.ultimoTesteRede ? { ...this.estado.ultimoTesteRede } : null, acessoAutenticado: this.estado.acessoAutenticado ? { ...this.estado.acessoAutenticado } : null };
+  }
+
+  publicarEstado(): void { this.notificar(); }
+
+  private credenciaisSemValidacao(contexto?: ContextoConexaoGdl): EstadoConexaoGdl['credenciais'] {
+    if (contexto?.credenciaisIlegiveis) return 'ilegiveis';
+    return contexto?.credenciaisConfiguradas ? 'pendentes' : 'ausentes';
   }
 
   private notificar(): void {
@@ -98,7 +108,7 @@ export class ConexaoGdlService {
       this.estado = {
         ambiente: contexto.ambiente, revisao: this.revisao, versaoEstado: ++this.versaoEstado,
         rede: 'desconhecida', redeVerificadaEm: null,
-        credenciais: !contexto.credenciaisConfiguradas ? 'ausentes' : contexto.validadoEm ? 'validadas' : 'pendentes',
+        credenciais: contexto.credenciaisConfiguradas && contexto.validadoEm ? 'validadas' : this.credenciaisSemValidacao(contexto),
         credenciaisValidadasEm: contexto.validadoEm, web: 'desconhecida', verificando: false, ultimoTesteRede: null, acessoAutenticado: null,
       };
       this.registrarMudanca('contexto', 'inicializado', 'contexto_carregado');
@@ -178,7 +188,7 @@ export class ConexaoGdlService {
 
   limparAutenticacao(ambiente: AmbienteGdl): void {
     if (this.estado?.ambiente !== ambiente) return;
-    this.estado.credenciais = this.contexto?.credenciaisConfiguradas ? 'pendentes' : 'ausentes';
+    this.estado.credenciais = this.credenciaisSemValidacao(this.contexto);
     this.estado.credenciaisValidadasEm = null;
     this.estado.acessoAutenticado = null;
     this.ultimaOperacaoAutenticada = ++this.sequencia;

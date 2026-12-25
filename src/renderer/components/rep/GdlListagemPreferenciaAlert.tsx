@@ -15,7 +15,7 @@ export function GdlListagemPreferenciaAlert({ habilitada, cacheVisivel, tentativ
   }
 
   return (
-    <Alert className="border-amber-400/50 bg-amber-50 dark:bg-amber-950/30">
+    <Alert variant="atencao">
       <AlertTriangle className="h-4 w-4" />
       <AlertDescription className="flex flex-wrap items-center gap-2">
         <span role="alert">

@@ -8,6 +8,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { useEsperaSenha } from '@/hooks/useEsperaSenha';
 
 type TipoBackup = 'completo' | 'configuracao';
 type Acao = 'criar' | 'restaurar';
@@ -48,6 +49,9 @@ export const BackupPage: React.FC<{ currentUser: Record<string, unknown> | null 
   const [preparacaoId, setPreparacaoId] = useState<string | null>(null);
   const [previa, setPrevia] = useState<Record<string, unknown> | null>(null);
   const [ocupado, setOcupado] = useState(false);
+  const { emEspera, textoEspera, iniciarEspera } = useEsperaSenha();
+  // A senha pedida ao restaurar é a do arquivo e não entra no limite da conta.
+  const aguardandoSenha = operacao?.acao === 'criar' && emEspera;
 
   const fechar = () => {
     if (preparacaoId) void window.ipcAPI.backup.cancelar(preparacaoId);
@@ -91,6 +95,7 @@ export const BackupPage: React.FC<{ currentUser: Record<string, unknown> | null 
     try {
       if (operacao.acao === 'criar') {
         const resultado = await window.ipcAPI.backup.criar(operacao.tipo, senha);
+        iniciarEspera(resultado.esperaMs);
         if (resultado.success) {
           toast.success('Backup criado com sucesso.', { description: resultado.path });
           fechar();
@@ -228,6 +233,9 @@ export const BackupPage: React.FC<{ currentUser: Record<string, unknown> | null 
               <p className="text-xs text-muted-foreground">{operacao?.acao === 'criar'
                 ? 'Observação: se mudá-la depois, este arquivo ainda exigirá a senha usada hoje.'
                 : 'Backups anteriores podem exigir uma senha própria. A senha não pode ser recuperada pelo laWdo.'}</p>
+              {operacao?.acao === 'criar' && textoEspera && (
+                <p className="text-sm font-medium tabular-nums text-destructive">{textoEspera}</p>
+              )}
             </div>
           ) : (
             <div className="space-y-3 text-sm">
@@ -245,7 +253,7 @@ export const BackupPage: React.FC<{ currentUser: Record<string, unknown> | null 
           )}
           <DialogFooter>
             <Button variant="outline" onClick={fechar} disabled={ocupado}>Cancelar</Button>
-            <Button className="whitespace-nowrap" variant={previa ? 'destructive' : 'default'} onClick={() => void (previa ? confirmarRestauracao() : executar())} disabled={ocupado}>
+            <Button className="whitespace-nowrap" variant={previa ? 'destructive' : 'default'} onClick={() => void (previa ? confirmarRestauracao() : executar())} disabled={ocupado || aguardandoSenha}>
               {ocupado && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               {previa ? 'Confirmar restauração' : operacao?.acao === 'criar' ? 'Selecionar destino' : 'Analisar backup'}
             </Button>

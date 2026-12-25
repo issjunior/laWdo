@@ -24,11 +24,10 @@ import { aparenciaConexaoGdl } from '../../shared/gdl/conexao';
 
 const configuracao = new Map<string, string>();
 const fixture = fs.readFileSync(path.resolve('src/__tests__/fixtures/gdl/rep-190-2026.json'), 'utf8');
-const credenciais = { login: 'usuario', senha: 'senha-simulada', baseUrl: 'https://gdl.exemplo/api' };
+const credenciais = { login: 'usuario', senha: 'senha-simulada', baseUrl: 'https://www.gdl.sesp.parana/SAC/GDL_IC_NET/api' };
 beforeEach(() => {
   configuracao.clear();
   configuracao.set('gdl_ambiente', 'producao');
-  configuracao.set('gdl_url_producao', credenciais.baseUrl);
   configuracao.set('gdl_login_producao', credenciais.login);
   configuracao.set('gdl_senha_producao', credenciais.senha);
   simulacao.obter.mockReset().mockImplementation(async (chave: string) => configuracao.get(chave) ?? null);
@@ -43,7 +42,7 @@ describe('observação das operações GDL existentes', () => {
     configuracao.delete('gdl_senha_producao');
     expect(await conexaoGdlService.verificar()).toMatchObject({ rede: 'acessivel', credenciais: 'ausentes' });
     expect(simulacao.requisitar).toHaveBeenCalledTimes(1);
-    expect(simulacao.requisitar).toHaveBeenCalledWith('https://gdl.exemplo/api/unidadesMedida', expect.objectContaining({
+    expect(simulacao.requisitar).toHaveBeenCalledWith('https://www.gdl.sesp.parana/SAC/GDL_IC_NET/api/unidadesMedida', expect.objectContaining({
       method: 'GET', redirect: 'manual', cache: 'no-store', headers: { 'Content-Type': 'application/json' }, signal: expect.any(AbortSignal),
     }));
   });

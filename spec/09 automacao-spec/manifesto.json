@@ -775,6 +775,13 @@
         "src/renderer/components/rep/exam-fields/pecas-b602.utils.ts",
         "src/shared/gdl/conexao.ts",
         "src/main/services/gdl-conexao.service.ts",
+        "src/main/services/gdl-certificado.service.ts",
+        "src/main/services/gdl-minhas-reps-erro.service.ts",
+        "src/shared/types/gdl-minhas-reps.types.ts",
+        "src/renderer/components/rep/GdlFalhaListaAlert.tsx",
+        "src/renderer/contexts/ConexaoGdlContext.tsx",
+        "scripts/gdl/**",
+        "src/__tests__/main/gdl-certificado*.test.ts",
         "src/main/services/gdl-pagina.service.ts",
         "src/main/services/gdl-agendamento-eventos.service.ts",
         "src/renderer/hooks/useConexaoGdl.ts",
@@ -791,7 +798,11 @@
         "src/__tests__/renderer/gdl-imagens-rep-modal.component.test.tsx",
         "src/renderer/components/rep/AtualizarRepGdlDialog.tsx",
         "src/main/services/atualizacao-bloco-gdl.service.ts",
-        "src/main/services/atualizacao-rep-gdl.service.ts"
+        "src/main/services/atualizacao-rep-gdl.service.ts",
+        "src/main/utils/segredo-cifrado.ts",
+        "src/__tests__/main/segredo-cifrado.test.ts",
+        "src/__tests__/main/gdl-credenciais-integracao.test.ts",
+        "src/__tests__/renderer/gdl-falha-lista-alert.component.test.tsx"
       ]
     },
     {
@@ -952,7 +963,11 @@
         "src/main/services/config-backup.service.ts",
         "src/main/services/auth-sessao.service.ts",
         "src/__tests__/main/backup-arquivo.service.test.ts",
-        "src/main/services/conversa-ia.service.ts"
+        "src/main/services/conversa-ia.service.ts",
+        "src/main/services/segredos-backup.service.ts",
+        "src/main/utils/segredo-cifrado.ts",
+        "src/__tests__/main/backup-credenciais.integration.test.ts",
+        "src/__tests__/main/config-backup-regressao.integration.test.ts"
       ]
     },
     {
@@ -984,6 +999,11 @@
         "src/main/ipc/index.ts",
         "src/preload/index.ts",
         "src/preload/types.ts",
+        "src/main/services/tentativas-senha.service.ts",
+        "src/main/ipc/handlers/user.handlers.ts",
+        "src/renderer/hooks/useEsperaSenha.ts",
+        "src/__tests__/main/tentativas-senha*.test.ts",
+        "src/__tests__/renderer/espera-senha.component.test.tsx",
         "src/renderer/lib/usuario-sessao.ts",
         "src/renderer/components/ErrorBoundary.tsx",
         "src/__tests__/main/*security*.test.ts",
@@ -991,7 +1011,11 @@
         "src/__tests__/renderer/error-boundary.component.test.tsx",
         "src/renderer/pages/AuthPage.tsx",
         "src/renderer/components/auth/FirstUserSetupForm.tsx",
-        "src/renderer/components/auth/LoginForm.tsx"
+        "src/renderer/components/auth/LoginForm.tsx",
+        "src/main/services/user.service.ts",
+        "src/renderer/pages/PerfilPage.tsx",
+        "src/__tests__/main/user.service.test.ts",
+        "src/__tests__/renderer/perfil-page.component.test.tsx"
       ]
     },
     {
@@ -1143,6 +1167,8 @@
         "src/renderer/styles/globals.css",
         "src/renderer/components/layout/Header.tsx",
         "tailwind.config.js",
+        "src/renderer/components/layout/CertificadoGdlDialog.tsx",
+        "src/__tests__/renderer/certificado-gdl.test.tsx",
         "src/renderer/components/layout/IndicadorConexaoGdl.tsx",
         "src/__tests__/renderer/conexao-gdl.test.tsx",
         "src/__tests__/renderer/header-atualizacao.component.test.tsx",
@@ -1153,7 +1179,8 @@
         "src/renderer/components/ui/radio-group.tsx",
         "src/renderer/components/ui/opcao-cartao.tsx",
         "src/renderer/components/ui/ajuda-tooltip.tsx",
-        "src/renderer/components/imagens/**"
+        "src/renderer/components/imagens/**",
+        "src/renderer/components/ui/alert.tsx"
       ]
     },
     {

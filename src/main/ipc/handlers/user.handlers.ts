@@ -3,6 +3,7 @@ import { logDebug, logError } from '../../utils/logger.js'
 import { userService } from '../../services/user.service.js'
 import { sanitizeInput } from '../../security/index.js'
 import { authSessaoService } from '../../services/auth-sessao.service.js'
+import { MENSAGEM_ESPERA_SENHA, tentativasSenhaService } from '../../services/tentativas-senha.service.js'
 import { withTransaction } from '../../database/sqlite.js'
 import bcrypt from 'bcrypt'
 import fs from 'fs'
@@ -11,6 +12,15 @@ import type { UserRow } from '../../types/database.js'
 
 type UserUpdatePayload = Partial<Omit<UserRow, 'id' | 'data_criacao'>>
 type UsuarioPublico = Omit<UserRow, 'senha_hash'>
+
+/** Confere a senha da conta local, sujeita ao limite de tentativas comum a todas as telas. */
+function verificarSenhaDaConta(senha: string, usuario: UserRow) {
+  const senhaHash = usuario.senha_hash || ''
+  return tentativasSenhaService.verificar(async () => {
+    const senhaCorreta = /^\$2[aby]\$/.test(senhaHash) ? await bcrypt.compare(senha, senhaHash) : senha === senhaHash
+    return senhaCorreta || null
+  })
+}
 
 function removerSenhaHash(usuario: UserRow): UsuarioPublico {
   const { senha_hash: senhaHashRemovida, ...usuarioPublico } = usuario
@@ -129,7 +139,8 @@ export const registerUserHandlers = (): void => {
         message: 'Usuário criado com sucesso'
       }
     } catch (error) {
-      logError('Erro ao criar usuário', { userData, error })
+      // Os dados recebidos incluem a senha em texto puro: não registrar.
+      logError('Erro ao criar usuário', error)
       return {
         success: false,
         error: error instanceof Error ? error.message : 'Erro desconhecido'
@@ -179,7 +190,7 @@ export const registerUserHandlers = (): void => {
         message: 'Usuário atualizado com sucesso'
       }
     } catch (error) {
-      logError('Erro ao atualizar usuário', { id, updateData, error })
+      logError('Erro ao atualizar usuário', { id, error })
       return {
         success: false,
         error: error instanceof Error ? error.message : 'Erro desconhecido'
@@ -290,7 +301,15 @@ export const registerUserHandlers = (): void => {
         sanitizedData.forma_tratamento = profileData.forma_tratamento
       }
       if (profileData.email) sanitizedData.email = sanitizeInput(profileData.email).toLowerCase()
-      if (profileData.senha && typeof profileData.senha === 'string' && profileData.senha.length >= 6) {
+      if (profileData.senha) {
+        if (typeof profileData.senha !== 'string' || profileData.senha.length < 6) return { success: false, error: 'A nova senha deve ter pelo menos 6 caracteres' }
+        if (typeof profileData.senhaAtual !== 'string' || !profileData.senhaAtual) return { success: false, error: 'Informe a senha atual para alterar a senha' }
+        const usuario = await userService.findById(usuarioId)
+        if (!usuario) return { success: false, error: 'Usuário não encontrado' }
+        const verificacao = await verificarSenhaDaConta(profileData.senhaAtual, usuario)
+        if (verificacao.situacao !== 'correta') {
+          return { success: false, error: verificacao.situacao === 'aguardando' ? MENSAGEM_ESPERA_SENHA : 'Senha atual incorreta.', esperaMs: verificacao.esperaMs }
+        }
         sanitizedData.senha_hash = await bcrypt.hash(profileData.senha, 10)
       }
 
@@ -382,41 +401,24 @@ export const registerUserHandlers = (): void => {
   logDebug('Handlers de usuário registrados com sucesso')
 }
 
-const verifyAttempts = new Map<string, { count: number; lastAttempt: number }>();
-
 export const registerVerifyPasswordHandler = (): void => {
   ipcMain.handle('user:verifyPassword', async (event, senha: string) => {
     try {
       const userId = authSessaoService.exigir(event.sender.id)
       if (!senha) return { success: false, valid: false, error: 'Dados inválidos' };
 
-      const now = Date.now();
-      const attempts = verifyAttempts.get(userId) || { count: 0, lastAttempt: 0 };
-      if (now - attempts.lastAttempt < 30000 && attempts.count >= 3) {
-        return { success: false, valid: false, error: 'Muitas tentativas. Aguarde 30 segundos.' };
-      }
-      if (now - attempts.lastAttempt > 30000) {
-        verifyAttempts.set(userId, { count: 1, lastAttempt: now });
-      } else {
-        verifyAttempts.set(userId, { count: attempts.count + 1, lastAttempt: now });
-      }
-
       const user = await userService.findById(userId);
       if (!user) return { success: false, valid: false, error: 'Usuário não encontrado' };
 
-      let validPassword = false;
-      const senhaHash = user.senha_hash || '';
-      if (senhaHash.startsWith('$2a$') || senhaHash.startsWith('$2b$') || senhaHash.startsWith('$2y$')) {
-        validPassword = await bcrypt.compare(senha, senhaHash);
-      } else {
-        validPassword = senha === senhaHash;
+      const verificacao = await verificarSenhaDaConta(senha, user);
+      if (verificacao.situacao === 'aguardando') {
+        return { success: false, valid: false, error: MENSAGEM_ESPERA_SENHA, esperaMs: verificacao.esperaMs };
+      }
+      if (verificacao.situacao === 'incorreta') {
+        return { success: true, valid: false, esperaMs: verificacao.esperaMs };
       }
 
-      if (validPassword) {
-        verifyAttempts.delete(userId);
-      }
-
-      return { success: true, valid: validPassword };
+      return { success: true, valid: true };
     } catch (error) {
       logError('Erro ao verificar senha', { error });
       return { success: false, valid: false, error: 'Erro interno' };

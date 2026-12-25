@@ -153,7 +153,7 @@ type IpcPayload = unknown;
 type IpcParams = unknown[];
 type IpcResult = unknown;
 type PacoteTemplateResponse = { success: boolean; data?: IpcPayload; nome?: string; error?: string };
-type BackupResponse = { success: boolean; path?: string; error?: string; canceled?: boolean };
+type BackupResponse = { success: boolean; path?: string; error?: string; canceled?: boolean; esperaMs?: number };
 type TipoBackup = 'completo' | 'configuracao';
 type PreviaBackup = Record<string, unknown>;
 type ListaAuditoriaResponse = { success: boolean; data?: IpcPayload[]; temProxima?: boolean; proximoCursor?: string; error?: string };
@@ -209,9 +209,9 @@ export interface IpcAPI {
   atualizarBarraTitulo: (cores: { cor: string; corSimbolo: string }) => Promise<void>;
 
   // Autenticação
-  login: (username: string, password: string) => Promise<{ success: boolean; user?: IpcPayload }>;
+  login: (username: string, password: string) => Promise<{ success: boolean; user?: IpcPayload; error?: string; esperaMs?: number }>;
   logout: () => Promise<{ success: boolean }>;
-  verifyPassword: (password: string) => Promise<{ success: boolean; valid: boolean; error?: string }>;
+  verifyPassword: (password: string) => Promise<{ success: boolean; valid: boolean; error?: string; esperaMs?: number }>;
 
   // Usuários
   user: {
@@ -223,7 +223,7 @@ export interface IpcAPI {
     findByEmail: (email: string) => Promise<UserResponse>;
     findActivePeritos: () => Promise<UserResponse>;
     temUsuarios: () => Promise<UserResponse<boolean>>;
-    updateProfile: (profileData: UserProfileUpdateData) => Promise<UserResponse>;
+    updateProfile: (profileData: UserProfileUpdateData) => Promise<UserResponse & { esperaMs?: number }>;
     uploadAvatar: (base64Data: string) => Promise<UserAvatarResponse>;
     getAvatar: () => Promise<UserAvatarResponse>;
   };
@@ -291,11 +291,12 @@ export interface IpcAPI {
 
   // GDL
   gdl: ApiCredenciaisGdl & {
-    obterEstadoCredenciais: (ambiente: 'producao' | 'homologacao') => Promise<RespostaGdl<{ configuradas: boolean; cpfValido: boolean; login: string; cpfUsuario: string; protegida: boolean }>>;
+    obterEstadoCredenciais: (ambiente: 'producao' | 'homologacao') => Promise<RespostaGdl<{ configuradas: boolean; cpfValido: boolean; login: string; cpfUsuario: string; protegida: boolean; ilegiveis: boolean }>>;
     salvarCredenciais: (ambiente: 'producao' | 'homologacao', credenciais: { login: string; senha: string; cpfUsuario: string }) => Promise<RespostaGdl>;
     obterEstadoConexao: () => Promise<RespostaGdl<EstadoConexaoGdl>>;
     verificarConexao: () => Promise<RespostaGdl<EstadoConexaoGdl>>;
     onEstadoConexaoAlterado: (callback: (estado: EstadoConexaoGdl) => void) => () => void;
+    confirmarCertificado: (impressaoDigital: string) => Promise<RespostaGdl>;
     consultarRepsMesmoCaso: (laudoId: string) => Promise<RespostaGdl<RepsMesmoCasoGdl>>;
     copiarEmailSuporte: () => Promise<RespostaGdl<{ email: string }>>;
     obterPreferenciaListagem: () => Promise<RespostaGdl<{ habilitada: boolean }>>;
@@ -568,12 +569,17 @@ function ehEstadoConexaoGdl(valor: unknown): valor is EstadoConexaoGdl {
     || !Number.isSafeInteger(valor.versaoEstado) || typeof valor.versaoEstado !== 'number' || valor.versaoEstado < 0
     || !['desconhecida', 'acessivel', 'indisponivel'].includes(String(valor.rede))
     || !data(valor.redeVerificadaEm) || !data(valor.credenciaisValidadasEm)
-    || !['ausentes', 'pendentes', 'validadas', 'rejeitadas'].includes(String(valor.credenciais))
+    || !['ausentes', 'ilegiveis', 'pendentes', 'validadas', 'rejeitadas'].includes(String(valor.credenciais))
     || !['desconhecida', 'disponivel', 'atencao'].includes(String(valor.web)) || typeof valor.verificando !== 'boolean') return false;
   const teste = valor.ultimoTesteRede;
   if (teste !== undefined && teste !== null && (!registro(teste) || typeof teste.sucesso !== 'boolean'
     || typeof teste.verificadoEm !== 'string' || !data(teste.verificadoEm)
     || typeof teste.duracaoMs !== 'number' || !Number.isFinite(teste.duracaoMs) || teste.duracaoMs < 0)) return false;
+  const pendente = valor.certificadoPendente;
+  const certificado = (dado: unknown) => registro(dado) && [dado.impressaoDigital, dado.impressaoHexadecimal, dado.emissor].every(item => typeof item === 'string')
+    && typeof dado.validoAte === 'string' && data(dado.validoAte);
+  if (pendente !== undefined && (!registro(pendente) || !certificado(pendente.atual)
+    || (pendente.anterior !== null && !certificado(pendente.anterior)))) return false;
   const acesso = valor.acessoAutenticado;
   return acesso === undefined || acesso === null || (registro(acesso)
     && ['api', 'web'].includes(String(acesso.origem)) && ['sucesso', 'rejeitada', 'falha'].includes(String(acesso.resultado))
@@ -667,6 +673,7 @@ const ALLOWED_CHANNELS = new Set([
   'gdl:obter-estado-conexao',
   'gdl:verificar-conexao',
   'gdl:estado-conexao-alterado',
+  'gdl:confirmar-certificado',
   'gdl:definir-preferencia-listagem',
   'gdl:testar-conexao',
   'gdl:obter-validacao-sessao',
@@ -981,9 +988,9 @@ type DesfechoIpc = ResultadoFuncionalIpc | 'rejeicao_transporte';
 // O preload sandboxed mantém as listas locais: imports de execução além de Electron não estão disponíveis.
 const codigosFalhaListaRepsGdl = [
   'desativada',
-  'credenciais', 'autenticacao', 'rede', 'tempo_esgotado', 'limite_gdl', 'servidor',
+  'credenciais', 'credenciais_ilegiveis', 'autenticacao', 'rede', 'tempo_esgotado', 'limite_gdl', 'servidor',
   'sessao', 'estrutura', 'detalhes_reps', 'lista_inconsistente',
-  'cache_local', 'inesperado',
+  'cache_local', 'certificado', 'certificado_alterado', 'inesperado',
 ] as const;
 const etapasFalhaListaRepsGdl = [
   'consulta_lista', 'preferencia', 'salvar_cache', 'configuracao', 'rede_gdl',
@@ -999,7 +1006,8 @@ const codigosSistemaFalhaGdl = [
   'ERR_CONNECTION_ABORTED', 'ERR_CONNECTION_TIMED_OUT', 'ERR_NAME_NOT_RESOLVED',
   'ERR_INTERNET_DISCONNECTED', 'ERR_NETWORK_CHANGED', 'ERR_ADDRESS_UNREACHABLE',
   'ERR_PROXY_CONNECTION_FAILED', 'ERR_TUNNEL_CONNECTION_FAILED', 'ERR_TIMED_OUT',
-  'ERR_CERT_AUTHORITY_INVALID', 'ERR_CERT_DATE_INVALID', 'ERR_SSL_PROTOCOL_ERROR',
+  'ERR_CERT_AUTHORITY_INVALID', 'ERR_CERT_DATE_INVALID', 'ERR_CERT_COMMON_NAME_INVALID', 'ERR_CERT_REVOKED',
+  'ERR_SSL_PROTOCOL_ERROR',
 ] as const;
 
 function normalizarFalhaDiagnosticoGdl(valor: unknown) {
@@ -1724,6 +1732,10 @@ contextBridge.exposeInMainWorld('ipcAPI', {
       };
       ipcRenderer.on('gdl:estado-conexao-alterado', ouvinte);
       return () => ipcRenderer.removeListener('gdl:estado-conexao-alterado', ouvinte);
+    },
+    confirmarCertificado: (impressaoDigital: string): Promise<UserResponse> => {
+      if (typeof impressaoDigital !== 'string' || !impressaoDigital) throw new Error('Certificado inválido');
+      return invocarComDiagnostico('gdl:confirmar-certificado', impressaoDigital);
     },
     consultarRepsMesmoCaso: (laudoId: string): Promise<UserResponse<RepsMesmoCasoGdl>> => invocarComDiagnostico('gdl:consultar-reps-mesmo-caso', laudoId),
     copiarEmailSuporte: (): Promise<UserResponse<{ email: string }>> => invocarComDiagnostico('gdl:copiar-email-suporte'),

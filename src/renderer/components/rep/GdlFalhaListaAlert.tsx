@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 import { z } from 'zod';
 import { acessoInstitucionalIndisponivel, MENSAGEM_ACESSO_REDE_GDL } from '@shared/gdl/acesso-institucional';
 import { AlertTriangle, Info } from 'lucide-react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { ContextoConexaoGdl } from '@/contexts/ConexaoGdlContext';
 import { codigosFalhaListaRepsGdl, etapasFalhaListaRepsGdl, codigosSistemaFalhaGdl } from '@shared/types/gdl-minhas-reps.types';
 import type { CodigoFalhaListaRepsGdl, FalhaListaRepsGdl } from '@shared/types/gdl-minhas-reps.types';
 
@@ -30,6 +31,7 @@ export interface FalhaListaGdlApresentavel extends Omit<FalhaListaRepsGdl, 'refe
 const mensagens: Record<CodigoFalhaListaRepsGdl, string> = {
   desativada: 'A listagem de REPs do GDL está desativada. Ative-a em API GDL para consultar novamente.',
   credenciais: 'Configure suas credenciais do GDL para consultar a lista de REPs.',
+  credenciais_ilegiveis: 'As credenciais salvas do GDL não puderam ser lidas neste computador e não foram enviadas.',
   autenticacao: 'O GDL não concluiu a autenticação. Confira suas credenciais e tente novamente.',
   rede: 'Não foi possível alcançar o GDL. Confira a conexão e a VPN.',
   tempo_esgotado: 'O GDL demorou a responder. Tente atualizar a lista novamente.',
@@ -40,12 +42,15 @@ const mensagens: Record<CodigoFalhaListaRepsGdl, string> = {
   detalhes_reps: 'A lista foi encontrada, mas não foi possível consultar o código de exame de todas as REPs.',
   lista_inconsistente: 'A lista ou a configuração do GDL mudou durante a consulta. Atualize novamente.',
   cache_local: 'A lista foi consultada, mas não pôde ser salva neste computador.',
+  certificado: 'O certificado de segurança do servidor do GDL foi recusado. Suas credenciais não foram enviadas nesta tentativa.',
+  certificado_alterado: 'O certificado do GDL mudou. O acesso está pausado e suas credenciais não foram enviadas ao novo servidor.',
   inesperado: 'Não foi possível atualizar a lista de REPs do GDL.',
 };
 
 const orientacoes: Record<CodigoFalhaListaRepsGdl, string> = {
   desativada: 'Ative a listagem na página API GDL para ver suas REPs.',
   credenciais: 'Informe seu usuário e sua senha na página API GDL.',
+  credenciais_ilegiveis: 'Informe login, senha e CPF novamente na página API GDL.',
   autenticacao: 'Confira o usuário e a senha cadastrados na página API GDL.',
   rede: 'Verifique o alcance da rede institucional antes de tentar novamente.',
   tempo_esgotado: 'O GDL não respondeu a tempo. Aguarde um pouco e tente novamente.',
@@ -56,6 +61,8 @@ const orientacoes: Record<CodigoFalhaListaRepsGdl, string> = {
   detalhes_reps: 'Algumas informações não puderam ser confirmadas. Tente atualizar novamente.',
   lista_inconsistente: 'Atualize a lista para obter as informações mais recentes.',
   cache_local: 'Não foi possível guardar a lista neste computador. Tente novamente.',
+  certificado: 'Confira a data e a hora do computador. Se estiverem corretas, informe a TI da instituição.',
+  certificado_alterado: 'Confira o certificado com a TI ou com um colega e confirme para voltar a conectar.',
   inesperado: 'Tente atualizar novamente. Se o problema continuar, consulte os logs.',
 };
 
@@ -81,12 +88,14 @@ interface GdlFalhaListaAlertProps {
 
 export function GdlFalhaListaAlert({ falha, listaSalva, onTentarNovamente, onConfigurarCredenciais }: GdlFalhaListaAlertProps) {
   const [detalhesAbertos, setDetalhesAbertos] = useState(false);
+  const conexao = useContext(ContextoConexaoGdl);
+  const conferirCertificado = falha.codigo === 'certificado_alterado' && conexao?.estado?.certificadoPendente ? conexao.conferirCertificado : null;
   const [segundosRestantes, setSegundosRestantes] = useState<number | null>(null);
   const onTentarNovamenteAtual = useRef(onTentarNovamente);
   const tentativaAutomaticaRealizada = useRef<string | null>(null);
   const esperada = falha.condicaoEsperada === 'acesso_rede_institucional';
   const Icone = esperada ? Info : AlertTriangle;
-  const configurarCredenciais = falha.codigo === 'credenciais' || falha.codigo === 'autenticacao' || falha.codigo === 'desativada';
+  const configurarCredenciais = falha.codigo === 'credenciais' || falha.codigo === 'credenciais_ilegiveis' || falha.codigo === 'autenticacao' || falha.codigo === 'desativada';
 
   useEffect(() => {
     onTentarNovamenteAtual.current = onTentarNovamente;
@@ -116,10 +125,10 @@ export function GdlFalhaListaAlert({ falha, listaSalva, onTentarNovamente, onCon
   }, [falha.bloqueioTemporario, falha.codigo, falha.referencia, falha.tentarNovamenteEmSegundos]);
 
   return (
-    <Alert role={esperada ? "status" : "alert"} className={esperada ? "shrink-0 bg-muted/40" : "shrink-0 border-amber-400/50 bg-amber-50 dark:bg-amber-950/30"}>
+    <Alert role={esperada ? "status" : "alert"} variant={esperada ? "default" : "atencao"} className={esperada ? "shrink-0 bg-muted/40" : "shrink-0"}>
       <AlertDescription className="space-y-2">
         <div className="flex flex-wrap items-center gap-2">
-          <Icone className="h-4 w-4 shrink-0" />
+          <Icone className={`h-4 w-4 shrink-0 ${esperada ? "" : "text-amber-600 dark:text-amber-400"}`} />
           <p className="min-w-0 flex-[1_1_20rem]">
             {esperada ? MENSAGEM_ACESSO_REDE_GDL : mensagens[falha.codigo]} {listaSalva ? 'Exibindo a última lista salva.' : 'Nenhuma lista salva disponível.'}
             {segundosRestantes !== null && <span className="ml-2 inline-flex items-center gap-1 rounded-md border border-primary/30 bg-primary/10 px-2 py-0.5 font-semibold text-primary">
@@ -127,7 +136,8 @@ export function GdlFalhaListaAlert({ falha, listaSalva, onTentarNovamente, onCon
             </span>}
           </p>
           <div className="flex shrink-0 flex-wrap gap-2">
-            {falha.codigo !== 'desativada' && <Button variant="outline" size="sm" onClick={onTentarNovamente}>Tentar novamente</Button>}
+            {conferirCertificado && <Button size="sm" onClick={conferirCertificado}>Conferir certificado</Button>}
+            {falha.codigo !== 'desativada' && !conferirCertificado && <Button variant="outline" size="sm" onClick={onTentarNovamente}>Tentar novamente</Button>}
             {configurarCredenciais && <Button variant="outline" size="sm" onClick={onConfigurarCredenciais}>{falha.codigo === 'desativada' ? 'Abrir API GDL' : 'Configurar GDL'}</Button>}
             <Button variant="outline" size="sm" aria-expanded={detalhesAbertos} onClick={() => setDetalhesAbertos(!detalhesAbertos)}>
               {detalhesAbertos ? 'Ocultar detalhes' : 'Detalhes'}

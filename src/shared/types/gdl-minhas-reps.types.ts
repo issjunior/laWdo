@@ -31,9 +31,9 @@ export interface SnapshotMinhasRepsGdl {
 
 export const codigosFalhaListaRepsGdl = [
   'desativada',
-  'credenciais', 'autenticacao', 'rede', 'tempo_esgotado', 'limite_gdl', 'servidor',
+  'credenciais', 'credenciais_ilegiveis', 'autenticacao', 'rede', 'tempo_esgotado', 'limite_gdl', 'servidor',
   'sessao', 'estrutura', 'detalhes_reps', 'lista_inconsistente',
-  'cache_local', 'inesperado',
+  'cache_local', 'certificado', 'certificado_alterado', 'inesperado',
 ] as const;
 
 export type CodigoFalhaListaRepsGdl = typeof codigosFalhaListaRepsGdl[number];
@@ -54,7 +54,8 @@ export const codigosSistemaFalhaGdl = [
   'ERR_CONNECTION_ABORTED', 'ERR_CONNECTION_TIMED_OUT', 'ERR_NAME_NOT_RESOLVED',
   'ERR_INTERNET_DISCONNECTED', 'ERR_NETWORK_CHANGED', 'ERR_ADDRESS_UNREACHABLE',
   'ERR_PROXY_CONNECTION_FAILED', 'ERR_TUNNEL_CONNECTION_FAILED', 'ERR_TIMED_OUT',
-  'ERR_CERT_AUTHORITY_INVALID', 'ERR_CERT_DATE_INVALID', 'ERR_SSL_PROTOCOL_ERROR',
+  'ERR_CERT_AUTHORITY_INVALID', 'ERR_CERT_DATE_INVALID', 'ERR_CERT_COMMON_NAME_INVALID', 'ERR_CERT_REVOKED',
+  'ERR_SSL_PROTOCOL_ERROR',
 ] as const;
 export type CodigoSistemaFalhaGdl = typeof codigosSistemaFalhaGdl[number];
 

@@ -9,6 +9,7 @@ Na área de edição de Laudos, consulte também o [Padrão de elaboração](../
 ## Grupos atuais
 
 - Ações e status: `button.tsx`, `badge.tsx`.
+- Avisos e erros: `alert.tsx` e `alert-dialog.tsx` (ver [Mensagens, avisos e erros](#mensagens-avisos-e-erros)).
 - Containers e dados: `card.tsx`, `table.tsx`.
 - Entrada: `select.tsx`, `textarea.tsx`, `radio-group.tsx` (sobre Radix) e `opcao-cartao.tsx`, cartão inteiro como item de um `RadioGroup`, sem botões dentro.
 - Ajuda contextual: `ajuda-tooltip.tsx`, botão com nome acessível que abre um tooltip.
@@ -19,6 +20,24 @@ Na área de edição de Laudos, consulte também o [Padrão de elaboração](../
 - Layout redimensionável: `resizable.tsx`, wrapper de `react-resizable-panels`.
 
 `sheet.tsx` permanece disponível para fluxos em sobreposição, mas o Assistente IA do editor não usa Sheet, portal, overlay ou posicionamento fixo. O dock atual é composto por `PainelLateralRedimensionavel.tsx` sobre `resizable.tsx`, reserva espaço real e mantém o editor montado.
+
+## Mensagens, avisos e erros
+
+| Tipo | Quando usar | Componente |
+|---|---|---|
+| Informação | Situação normal, sem ação necessária | `Alert` padrão, neutro |
+| Aviso | O usuário precisa agir ou conferir algo antes de prosseguir | `Alert variant="atencao"`, amarelo |
+| Erro | A operação falhou | `Alert variant="destructive"`, vermelho |
+| Confirmação rápida | Resultado de uma ação, sem leitura demorada | `toast` do `sonner` (`success`, `error`, `warning`, `info`) |
+| Decisão | Não é possível continuar sem resposta | `AlertDialog` |
+
+- A cor vem da variante. Não escreva classes de amarelo ou vermelho em um `Alert`; `className` fica para espaçamento e disposição.
+- O texto diz o que houve e como prosseguir, sem termo técnico. Quando houver solução na interface, o alerta traz o botão que leva a ela.
+- `toast` desaparece: o que o usuário precisa ler com calma ou resolver depois fica também em um `Alert` na tela.
+- Aviso e erro usam `role="alert"`, padrão do `Alert`. Informação que muda sozinha usa `role="status"`.
+- Selos de status, contadores e destaques de campo não são mensagens e seguem o próprio componente.
+
+No GDL, credenciais, certificado, listagem desativada e falha da lista são avisos. Acesso fora da rede institucional é informação.
 
 ## Painéis, rolagem e sidebar
 
@@ -72,7 +91,9 @@ Cinza indica ausência de evidência; azul confirma somente alcance de rede; ver
 
 O popover apresenta resumo, orientação e último teste de rede com horário/duração; explica que o teste não valida credenciais nem recuperação de dados. **Testar Conexão** fica desabilitado durante a checagem. **Configurar GDL** fecha o popover e navega para `/gdl-config`. Só Homologação mostra badge Ambiente de testes. Usa wrappers locais, Tailwind e temas claro/escuro, sem bloquear consultas nem emitir alertas automáticos. Ciclo, contrato e guardas ficam em [API GDL](../08%20gdl/api_gdl.md#estado-compartilhado-da-conexão).
 
-`conexao-gdl.test.tsx` cobre painel, ações e monitor compartilhado; `header-atualizacao.component.test.tsx` mantém o header sob provider e API simulada.
+Com certificado de Produção pendente, `ConexaoGdlProvider` monta `CertificadoGdlDialog.tsx`, um `AlertDialog` que abre sozinho em qualquer página, uma vez por certificado a cada sessão. Mostra emissor, validade e impressão digital do certificado novo e do conhecido, com as ações **Confirmar e reconectar** e **Agora não**, que recebe o foco inicial. Erro na confirmação aparece no próprio diálogo, que permanece aberto. Depois de adiado, **Conferir certificado** o reabre pelo popover, pela página API GDL e pelo alerta da lista de REPs. As regras estão em [API GDL](../08%20gdl/api_gdl.md#certificado-do-servidor-de-produção).
+
+`conexao-gdl.test.tsx` cobre painel, ações e monitor compartilhado; `certificado-gdl.test.tsx` cobre o aviso do certificado; `header-atualizacao.component.test.tsx` mantém o header sob provider e API simulada.
 
 ## Largura das páginas
 

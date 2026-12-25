@@ -1,5 +1,6 @@
 import { createContext, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { z } from 'zod';
+import { CertificadoGdlDialog } from '@/components/layout/CertificadoGdlDialog';
 import { apresentarConexaoGdl, esquemaEstadoConexaoGdl, INTERVALO_CONEXAO_GDL_MS, type EstadoConexaoGdl } from '@shared/gdl/conexao';
 
 const esquemaResposta = z.object({ success: z.literal(true), data: esquemaEstadoConexaoGdl });
@@ -101,9 +102,22 @@ function useMonitorConexaoGdl() {
   return { estado, erro, resumo, verificando: verificando || Boolean(estado?.verificando), verificarAgora };
 }
 
-export const ContextoConexaoGdl = createContext<ReturnType<typeof useMonitorConexaoGdl> | null>(null);
+interface ValorConexaoGdl extends ReturnType<typeof useMonitorConexaoGdl> {
+  conferirCertificado: () => void;
+}
+
+export const ContextoConexaoGdl = createContext<ValorConexaoGdl | null>(null);
 
 export function ConexaoGdlProvider({ children }: { children: ReactNode }) {
-  const valor = useMonitorConexaoGdl();
-  return <ContextoConexaoGdl.Provider value={valor}>{children}</ContextoConexaoGdl.Provider>;
+  const monitor = useMonitorConexaoGdl();
+  const pendente = monitor.estado?.certificadoPendente;
+  // O aviso abre sozinho uma vez por certificado; depois, só quando o usuário pedir.
+  const [adiado, setAdiado] = useState<string | null>(null);
+  const conferirCertificado = useCallback(() => setAdiado(null), []);
+  const valor = { ...monitor, conferirCertificado };
+  return <ContextoConexaoGdl.Provider value={valor}>
+    {children}
+    {pendente && <CertificadoGdlDialog pendente={pendente} aberto={adiado !== pendente.atual.impressaoDigital}
+      onFechar={() => setAdiado(pendente.atual.impressaoDigital)} onConfirmado={() => void monitor.verificarAgora()} />}
+  </ContextoConexaoGdl.Provider>;
 }

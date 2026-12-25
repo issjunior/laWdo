@@ -1,4 +1,5 @@
-import { contextualizarTransporteGdl } from './gdl-minhas-reps-erro.service.js';
+import { gdlCertificadoService } from './gdl-certificado.service.js';
+import { contextualizarTransporteGdl, NOME_ERRO_LOGIN_RECUSADO } from './gdl-minhas-reps-erro.service.js';
 import { atividadeGdlService } from './gdl-atividade.service.js';
 import { conexaoGdlService } from './gdl-conexao.service.js';
 import { interpretarDetalhesRepGdl } from './gdl-detalhes.service.js';
@@ -39,7 +40,31 @@ class ErroAutenticacaoWebGdl extends Error {
   }
 }
 
+class ErroLoginRecusadoGdl extends Error {
+  override readonly name = NOME_ERRO_LOGIN_RECUSADO;
+}
+
 const sessoes = new Map<string, SessaoPaginaGdl>();
+
+function chaveSessaoWeb(credenciais: CredenciaisPaginaGdl, finalidade: 'lista' | 'detalhes'): string {
+  return `${credenciais.baseUrl.replace(/\/api$/i, '')}:${finalidade}`;
+}
+
+function assinarCredenciais(credenciais: CredenciaisPaginaGdl): string {
+  return createHash('sha256').update(JSON.stringify(credenciais)).digest('hex');
+}
+
+/** O login web já recusou estas credenciais; repetir sem o usuário pode levar a instituição a bloquear a conta. */
+export function loginWebGdlRecusado(credenciais: CredenciaisPaginaGdl): boolean {
+  const estado = sessoes.get(chaveSessaoWeb(credenciais, 'lista'));
+  return estado?.assinatura === assinarCredenciais(credenciais) && !estado.autenticada
+    && estado.ultimaFalha?.cause instanceof ErroLoginRecusadoGdl;
+}
+
+/** A próxima consulta autentica em sessões novas. */
+export function descartarSessoesWebGdl(): void {
+  sessoes.clear();
+}
 
 function atributoHtml(tag: string, nome: string): string {
   const valor = tag.match(new RegExp(`\\b${nome}\\s*=\\s*["']([^"']*)["']`, 'i'))?.[1] ?? '';
@@ -103,7 +128,7 @@ async function lerPagina(rede: Session, url: string, corpo?: string, sinal?: Abo
     ...(corpo === undefined ? {} : { body: corpo }),
   }).catch((erro: unknown) => {
     const timeout = !sinal?.aborted && erro instanceof Error && ['TimeoutError', 'AbortError'].includes(erro.name);
-    throw contextualizarTransporteGdl(erro, false, timeout);
+    throw contextualizarTransporteGdl(gdlCertificadoService.explicarFalha(erro, url), false, timeout);
   });
   try {
   const charset = resposta.headers.get('content-type')?.match(/charset\s*=\s*["']?([^;\s"']+)/i)?.[1] ?? 'utf-8';
@@ -116,8 +141,8 @@ async function lerPagina(rede: Session, url: string, corpo?: string, sinal?: Abo
 
 async function obterSessaoAutenticadaGdl(credenciais: CredenciaisPaginaGdl, prepararRede: (rede: Session) => void, finalidade: 'lista' | 'detalhes' = 'lista') {
   const base = credenciais.baseUrl.replace(/\/api$/i, '');
-  const assinatura = createHash('sha256').update(JSON.stringify(credenciais)).digest('hex');
-  const chaveSessao = `${base}:${finalidade}`;
+  const assinatura = assinarCredenciais(credenciais);
+  const chaveSessao = chaveSessaoWeb(credenciais, finalidade);
   let estado = sessoes.get(chaveSessao);
   if (!estado || estado.assinatura !== assinatura) {
     if (estado) await estado.rede.clearStorageData({ storages: ['cookies'] });
@@ -149,7 +174,10 @@ async function obterSessaoAutenticadaGdl(credenciais: CredenciaisPaginaGdl, prep
           const resultado = await lerPagina(atual.rede, urlLogin, corpo);
           etapa = 'validar_login';
           statusHttp = resultado.statusCode;
-          if (resultado.statusCode !== 200 || resultado.paginaAutenticacao) throw new Error('Login web não concluído; verifique credenciais ou exigências adicionais no GDL.');
+          if (resultado.statusCode !== 200 || resultado.paginaAutenticacao) {
+            const mensagem = 'Login web não concluído; verifique credenciais ou exigências adicionais no GDL.';
+            throw [200, 401, 403].includes(resultado.statusCode) ? new ErroLoginRecusadoGdl(mensagem) : new Error(mensagem);
+          }
           atual.autenticada = true;
           atual.ultimaFalha = undefined;
           atual.tentarApos = 0;

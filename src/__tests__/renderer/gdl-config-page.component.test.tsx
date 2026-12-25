@@ -7,7 +7,7 @@ import { GdlConfigPage } from '@/pages/GdlConfigPage'
 
 const ipcApiOriginal = window.ipcAPI
 const configuracoes = new Map<string, string>()
-type EstadoGdl = { configuradas: boolean; cpfValido: boolean; login?: string; cpfUsuario?: string; protegida?: boolean }
+type EstadoGdl = { configuradas: boolean; cpfValido: boolean; login?: string; cpfUsuario?: string; protegida?: boolean; ilegiveis?: boolean }
 const obterConfiguracao = vi.fn(async (chave: string) => ({ success: true, data: configuracoes.get(chave) ?? null }))
 const salvarConfiguracao = vi.fn(async (chave: string, valor: string) => {
   configuracoes.set(chave, valor)
@@ -88,6 +88,21 @@ describe('GdlConfigPage', () => {
     expect(configuracoes.get('gdl_ambiente')).toBe('producao')
     expect(configuracoes.get('gdl_cpf_usuario_producao')).toBe('52998224725')
     expect(screen.getByRole('button', { name: 'Desativar listagem' })).toBeEnabled()
+  })
+
+  it('avisa que as credenciais ilegíveis precisam ser informadas de novo e retira o aviso ao salvar', async () => {
+    obterEstadoCredenciais.mockResolvedValueOnce({ success: true, data: { configuradas: false, cpfValido: false, login: '', cpfUsuario: '', protegida: true, ilegiveis: true } })
+    render(<GdlConfigPage />)
+    const aviso = await screen.findByText(/não puderam ser lidas neste computador/)
+    expect(aviso.closest('[role="alert"]')).toHaveClass('bg-amber-50')
+    expect(screen.queryByText('Não há credenciais salvas para este ambiente.')).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Login')).toHaveValue('')
+    fireEvent.change(screen.getByLabelText('Login'), { target: { value: 'usuario' } })
+    fireEvent.change(screen.getByLabelText('Senha'), { target: { value: 'senha' } })
+    fireEvent.change(screen.getByLabelText('CPF do usuário do GDL'), { target: { value: '529.982.247-25' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar Configurações' }))
+    await waitFor(() => expect(salvarCredenciais).toHaveBeenCalled())
+    await waitFor(() => expect(screen.queryByText(/não puderam ser lidas neste computador/)).not.toBeInTheDocument())
   })
 
   it('não ativa a listagem quando as credenciais não foram salvas', async () => {

@@ -105,12 +105,44 @@ O **laWdo** é uma aplicação desktop nativa em **Electron** para Peritos Crimi
 
 ## 5. Requisitos Não Funcionais (NFR)
 
-- **Offline-first:** O sistema deve ser totalmente funcional sem internet, exceto pelas funções de IA, Google Drive e atualização; a consulta GDL depende da rede institucional.
+### 5.1 Atributos de qualidade
+
+Orientam revisões e propostas de melhoria. Estão em ordem de prioridade: em caso de conflito, prevalece o que vem antes. Descrevem o que se exige do sistema; o modo de cumprir fica nos documentos indicados.
+
+1. **Segurança de credenciais:** Senhas, tokens e chaves são protegidos em todo o ciclo de uso.
+   - *Critério:* a senha local é guardada somente como hash; tokens e chaves usam a proteção de credenciais do sistema operacional e, quando ela não está disponível, o usuário é avisado; nenhum segredo salvo volta ao renderer nem aparece em logs, mensagens ou no repositório.
+   - *Detalhes:* [regras de segurança](.github/regras_seguranca.md#segredos-e-dados-sensíveis).
+2. **Isolamento e validação:** O renderer não acessa Node, banco ou sistema de arquivos diretamente, e nenhum dado externo é considerado confiável.
+   - *Critério:* `contextIsolation` e `sandbox` ativos e `nodeIntegration` desabilitado em todas as janelas; todo canal IPC consta da lista permitida e valida sua entrada; dados de JSON, armazenamento, API e SQL são validados antes do uso.
+   - *Detalhes:* [Segurança Electron](spec/15%20seguranca/seguranca_electron.md).
+3. **Integridade dos dados:** Banco, imagens e laudos não se perdem nem se corrompem em migração, restauração, atualização ou falha.
+   - *Critério:* toda mudança de schema tem migration que preserva os dados existentes; operações com várias gravações dependentes são atômicas; backup e pacote de atualização são verificados antes de substituir dados ou versão.
+   - *Detalhes:* [Backup do usuário](spec/14%20backup/backup_usuario.md) e [Fluxo de atualização](spec/12%20atualizacao/fluxo_atualizacao.md).
+4. **Privacidade pericial:** O conteúdo do laudo só sai do computador por ação ou configuração do perito.
+   - *Critério:* conteúdo pericial não entra em logs; o envio à IA respeita a preferência de privacidade; cópias externas são cifradas; a GDL é somente leitura, salvo a exceção de “Minhas REPs” descrita em FR3.
+   - *Detalhes:* [Assistente IA](spec/06%20ia/painel_assistente_ia.md) e [API GDL](spec/08%20gdl/api_gdl.md).
+5. **Resiliência:** Falhas previsíveis não custam o trabalho do perito.
+   - *Critério:* a mensagem diz o que houve e como prosseguir; edições pendentes são preservadas; há nova tentativa quando for seguro; nenhuma falha é ocultada e nenhum fallback é apresentado como sucesso.
+6. **Funcionamento offline:** O sistema é totalmente funcional sem internet, exceto pelas funções de IA, Google Drive e atualização; a consulta GDL depende da rede institucional.
+   - *Critério:* sem rede, nenhuma tela local bloqueia ou aguarda resposta externa, e as funções dependentes informam a indisponibilidade.
+7. **Desempenho:** A interface permanece responsiva com milhares de registros e laudos extensos.
+   - *Critério:* listagens não carregam conteúdo de laudo ou imagem de que não precisam; buscas e filtros frequentes usam índices; processamento pesado não congela a interface. Metas de tempo serão definidas a partir de medições.
+   - *Detalhes:* [Testes de carga do editor](spec/13%20diagnostico/testes_carga_editor.md).
+8. **Modularidade:** Cada feature tem responsabilidade única e pode evoluir sem afetar as demais.
+   - *Critério:* nenhuma feature importa hooks ou utilitários internos de outra; não há dependência circular; páginas atuam como orquestradoras; preocupações comuns a duas ou mais features ficam em ponto central quando houver ganho concreto.
+   - *Detalhes:* [Modularização](AGENTS.md#modularização).
+9. **Manutenibilidade:** O código pode ser alterado com segurança e baixo custo.
+   - *Critério:* verificação de tipos e testes passam; código novo não usa `any` nem aumenta os warnings; comportamentos críticos têm teste de regressão; as specs refletem o estado atual.
+   - *Detalhes:* [Fluxo de desenvolvimento](spec/17%20processo%20desenvolvimento/fluxo_desenvolvimento.md).
+10. **Consistência:** Naturezas de exame e telas seguem os mesmos padrões de formulário, comportamento e tema.
+    - *Critério:* nova natureza estende a implementação compartilhada, e toda divergência é justificada pelo exame e documentada.
+    - *Detalhes:* [Nova natureza de exame](spec/03%20laudo/padrao/nova_natureza_exame.md).
+
+### 5.2 Requisitos de plataforma e ambiente
+
 - **Rede:** Acesso externo centralizado, com suporte a proxy corporativo autenticado.
 - **Plataformas:** Windows como plataforma principal; Linux (AppImage e DEB) e macOS (DMG, experimental) conforme o release.
 - **Interface Premium:** Design moderno utilizando Shadcn/ui com suporte a Dark Mode.
-- **Performance de Banco:** Queries otimizadas no SQLite para suportar milhares de registros sem lentidão.
-- **Segurança:** Criptografia de dados sensíveis, sanitização de entradas, isolamento do renderer Electron e validação de dados externos nas fronteiras IPC, JSON, banco e provedores de IA.
 - **Atualização:** Releases devem ser verificáveis e compatíveis com a plataforma instalada; falhas de atualização não podem comprometer o banco ou as imagens locais.
 
 ## 6. Stack Tecnológica Atual
@@ -142,7 +174,7 @@ O **laWdo** é uma aplicação desktop nativa em **Electron** para Peritos Crimi
 - **Croqui de Acidentes:** Editor de desenho sem escala no menu (marcado como beta) e no trilho dos laudos de trânsito, com rascunhos salvos automaticamente até a conclusão do laudo e modelos reutilizáveis.
 - **Painel de Ilustrações:** Dock direito redimensionável e janela destacada, com dimensões persistidas, sincronização por IPC, reordenação, edição de legendas, substituição de figuras e rolagem da seleção restrita à lista interna.
 - **Wizard de Peças:** Modo alternativo de criação de laudos via árvore de perguntas em cascata. Editor visual de wizard (WizardEditorPage), banco de peças com categorias hierárquicas (PecasPage, CategoriasPecasPage), motor de regras condicionais, WizardLaudoPage com stepper e preview em tempo real.
-- **Assistente IA:** Painel único em dock ou janela destacada, com ações de transformação e inserção, seleção explícita de escopo, comparação editável apenas no texto, aplicação atômica com undo, lotes sequenciais, confirmação, cancelamento e retomada temporária. Ditado por voz da pergunta com os modelos Gemini, com revisão do texto ou envio direto. Groq e Gemini usam catálogo compartilhado; imagens persistidas são descritas por ID e ficam disponíveis apenas para cópia. Perfil e privacidade são configurados na ModelosIAPage, e chaves nunca são expostas ao renderer.
+- **Assistente IA:** Painel único em dock ou janela destacada, com ações de transformação e inserção, seleção explícita de escopo, comparação editável apenas no texto, aplicação atômica com undo, lotes sequenciais, confirmação, cancelamento e retomada temporária. Ditado por voz da pergunta com os modelos Gemini, com revisão do texto ou envio direto. Groq e Gemini usam catálogo compartilhado; imagens persistidas são descritas por ID, e a descrição pode ser copiada ou inserida no laudo por escolha do perito; a legenda gerada é aplicada à figura quando o documento não mudou, com opção de desfazer. Perfil e privacidade são configurados na ModelosIAPage, e chaves nunca são expostas ao renderer.
 - **Timeline Dual-Track:** Linha do tempo de trilha dupla (REP + Laudo) com eixo cronológico, conexões direcionais, trilha fantasma e acesso via tabelas de REPs/Laudos e aba dedicada nos Logs.
 - **Logs e Auditoria:** Sistema modular com JSON estruturado, viewer com abas Sistema/Auditoria/Timeline, filtro por módulo, registro de transições de status com snapshot antes/depois, exclusão autenticada por senha.
 - **Backup/Restauração:** Arquivo `.lawdo-backup` cifrado nas modalidades Completo e Configuração, transporte individual de laudos e cópias cifradas de laudos no Google Drive.

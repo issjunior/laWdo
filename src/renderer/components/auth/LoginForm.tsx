@@ -27,6 +27,8 @@ import logo from '@/assets/logo.png'
 interface LoginFormProps {
   loading: boolean
   error: string | null
+  emEspera?: boolean
+  textoEspera?: string | null
   isDarkMode: boolean
   onToggleTheme: () => void
   onSubmit: (data: LoginInput) => Promise<void>
@@ -35,6 +37,8 @@ interface LoginFormProps {
 export const LoginForm: React.FC<LoginFormProps> = ({
   loading,
   error,
+  emEspera = false,
+  textoEspera = null,
   isDarkMode,
   onToggleTheme,
   onSubmit,
@@ -155,11 +159,14 @@ export const LoginForm: React.FC<LoginFormProps> = ({
 
                 {error && (
                   <Alert variant="destructive">
-                    <AlertDescription>{error}</AlertDescription>
+                    <AlertDescription>
+                      {error}
+                      {textoEspera && <span className="mt-1 block font-medium tabular-nums">{textoEspera}</span>}
+                    </AlertDescription>
                   </Alert>
                 )}
 
-                <Button type="submit" className="group w-full shadow-lg shadow-primary/20 hover:shadow-primary/30" disabled={loading}>
+                <Button type="submit" className="group w-full shadow-lg shadow-primary/20 hover:shadow-primary/30" disabled={loading || emEspera}>
                   {loading ? (
                     <>
                       <Loader2 className="mr-2 h-4 w-4 animate-spin" />

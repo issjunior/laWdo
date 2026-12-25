@@ -57,6 +57,7 @@ import { atualizacaoRepGdlService } from '../../services/atualizacao-rep-gdl.ser
 import type { AplicarAtualizacaoRepGdlEntrada } from '../../../shared/types/atualizacao-rep-gdl.types.js';
 import { esquemaRepsMesmoCasoGdl, type RepsMesmoCasoGdl } from '../../../shared/gdl/reps-mesmo-caso.js';
 import { esquemaEstadoConexaoGdl } from '../../../shared/gdl/conexao.js';
+import { auditCertificadoGdl } from '../../services/audit-log.service.js';
 import { conexaoGdlService } from '../../services/gdl-conexao.service.js';
 import { configuracaoService } from '../../services/configuracao.service.js';
 import { safeStorageService } from '../../services/safe-storage.service.js';
@@ -133,6 +134,7 @@ export const registerGdlHandlers = (): void => {
           cpfValido: estado.cpfValido === true,
           login: estado.login,
           cpfUsuario: estado.cpfUsuario,
+          ilegiveis: estado.ilegiveis === true,
           protegida: safeStorageService.isSecurelyAvailable(),
         },
       };
@@ -180,6 +182,17 @@ export const registerGdlHandlers = (): void => {
       }
     });
   }
+  ipcMain.handle('gdl:confirmar-certificado', async (event, impressaoDigital: unknown) => {
+    try {
+      const usuarioId = authSessaoService.exigir(event.sender.id);
+      if (typeof impressaoDigital !== 'string' || !/^sha256\/[A-Za-z0-9+/]{43}=$/.test(impressaoDigital)) throw new Error('Certificado inválido.');
+      gdlService.confirmarCertificadoGdl(impressaoDigital);
+      auditCertificadoGdl(usuarioId, impressaoDigital);
+      return { success: true };
+    } catch (erro: unknown) {
+      return { success: false, error: erro instanceof Error ? erro.message : 'Não foi possível confirmar o certificado do GDL.' };
+    }
+  });
   ipcMain.handle('gdl:consultar-reps-mesmo-caso', async (event, laudoId: unknown) => {
     try {
       const usuarioId = authSessaoService.exigir(event.sender.id);

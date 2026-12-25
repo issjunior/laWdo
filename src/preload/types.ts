@@ -60,6 +60,7 @@ export interface UserProfileUpdateData {
   lotacao?: string
   forma_tratamento?: 'masculino' | 'feminino'
   senha?: string
+  senhaAtual?: string
 }
 
 export interface UserAvatarResponse {

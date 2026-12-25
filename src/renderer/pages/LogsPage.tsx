@@ -48,6 +48,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { useEsperaSenha } from '@/hooks/useEsperaSenha';
 import { lerUsuarioSessao } from '@/lib/usuario-sessao';
 
 const MODULOS = [
@@ -176,6 +177,7 @@ export function LogsPage() {
   const [senha, setSenha] = useState('');
   const [senhaErro, setSenhaErro] = useState('');
   const [verificandoSenha, setVerificandoSenha] = useState(false);
+  const { emEspera, textoEspera, iniciarEspera } = useEsperaSenha();
   const [passoConfirmacao, setPassoConfirmacao] = useState(0);
   const [dialogMsg, setDialogMsg] = useState<string | null>(null);
 
@@ -341,6 +343,7 @@ export function LogsPage() {
   };
 
   const handleVerificarSenha = async () => {
+    if (emEspera) return;
     const userId = getCurrentUserId();
     if (!userId) {
       setSenhaErro('Sessão não encontrada. Faça login novamente.');
@@ -354,6 +357,7 @@ export function LogsPage() {
     setVerificandoSenha(true);
     try {
       const r = await window.ipcAPI.verifyPassword(senha);
+      iniciarEspera(r.esperaMs);
       if (r.valid) {
         setSenhaErro('');
         setPassoConfirmacao(1);
@@ -888,6 +892,9 @@ export function LogsPage() {
                   {senhaErro && (
                     <p className="text-sm text-destructive">{senhaErro}</p>
                   )}
+                  {textoEspera && (
+                    <p className="text-sm font-medium tabular-nums text-destructive">{textoEspera}</p>
+                  )}
                 </div>
               </div>
 
@@ -898,7 +905,7 @@ export function LogsPage() {
                 <Button
                   variant="destructive"
                   onClick={handleVerificarSenha}
-                  disabled={verificandoSenha || !senha}
+                  disabled={verificandoSenha || emEspera || !senha}
                 >
                   {verificandoSenha ? 'Verificando...' : 'Verificar Senha'}
                 </Button>

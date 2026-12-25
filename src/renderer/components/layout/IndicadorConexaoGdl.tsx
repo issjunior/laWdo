@@ -47,7 +47,7 @@ const apresentacao = {
 };
 
 export function IndicadorConexaoGdl() {
-  const { estado, resumo, verificando, verificarAgora } = useConexaoGdl();
+  const { estado, resumo, verificando, verificarAgora, conferirCertificado } = useConexaoGdl();
   const [aberto, setAberto] = useState(false);
   const instancia = useRef<string | undefined>(undefined);
   const navegar = useNavigate();
@@ -102,6 +102,7 @@ export function IndicadorConexaoGdl() {
               <p className={`text-sm font-semibold leading-5 ${visual.titulo}`}>{resumo.mensagem}</p>
               {resumo.orientacao && <p className={`text-xs leading-relaxed ${visual.texto}`}>{resumo.orientacao}</p>}
               {verificando && <p className={`text-xs ${visual.texto}`}>Testando conexão…</p>}
+              {estado?.certificadoPendente && <Button size="sm" onClick={() => { setAberto(false); conferirCertificado(); }}>Conferir certificado</Button>}
             </div>
           </div>
           <div role="status" aria-live="polite" aria-atomic="true" className="space-y-1.5 px-4 pb-3 text-xs text-muted-foreground">

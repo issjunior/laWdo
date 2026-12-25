@@ -13,6 +13,7 @@ import { useConsultaRepsColeta } from '@/hooks/useConsultaRepsColeta';
 import { obterPreferenciasAmbienteGdlEstritas } from '@/lib/gdl-ambiente';
 import type { RepsMesmoCasoGdl } from '@shared/gdl/reps-mesmo-caso';
 import { useAtalhoSalvarLaudo } from '@/hooks/useAtalhoSalvarLaudo';
+import { useEsperaSenha } from '@/hooks/useEsperaSenha';
 import { avaliarPendenciasCroqui, useCroquiLaudo } from '@/hooks/useCroquiLaudo';
 import type { CroquiPendente } from '@/components/croqui/PendenciasCroqui';
 import { permiteCroqui } from '@shared/croqui/catalogo';
@@ -389,6 +390,7 @@ export const LaudosPage: React.FC = () => {
   const [senhaExclusao, setSenhaExclusao] = useState('');
   const [senhaExclusaoErro, setSenhaExclusaoErro] = useState('');
   const [verificandoSenhaExclusao, setVerificandoSenhaExclusao] = useState(false);
+  const { emEspera: emEsperaSenha, textoEspera: textoEsperaSenha, iniciarEspera: iniciarEsperaSenha } = useEsperaSenha();
   const [passoExclusao, setPassoExclusao] = useState<'confirmar' | 'senha'>('confirmar');
   const [iluminacoesPanelOpen, setIlustracoesPanelOpen] = useState(false);
   const [panelCollapsed, setPanelCollapsed] = useState(false);
@@ -3115,6 +3117,7 @@ export const LaudosPage: React.FC = () => {
   }, []);
 
   const handleConfirmarExclusao = async () => {
+    if (emEsperaSenha) return;
     if (!senhaExclusao) {
       setSenhaExclusaoErro('Digite sua senha para continuar.');
       return;
@@ -3127,6 +3130,7 @@ export const LaudosPage: React.FC = () => {
         return;
       }
       const r = await window.ipcAPI.verifyPassword(senhaExclusao);
+      iniciarEsperaSenha(r.esperaMs);
       if (r.valid) {
         setSenhaExclusaoErro('');
         await handleExcluir();
@@ -4108,7 +4112,7 @@ export const LaudosPage: React.FC = () => {
             <AlertDialogDescription asChild>
               <div className="space-y-3">
                 {atualizacaoStatusPendente && possuiPendenciasConclusaoLaudo(atualizacaoStatusPendente.pendencias) && <>
-                  <Alert className="border-amber-200 bg-amber-50 py-3 text-amber-950 dark:border-amber-900/70 dark:bg-amber-950/30 dark:text-amber-100">
+                  <Alert variant="atencao" className="py-3">
                     <AlertDescription className="text-center">
                       Revise as pendências abaixo antes de {atualizacaoStatusPendente?.novoStatus === 'Entregue' ? 'entregá-lo' : 'concluí-lo'}.
                     </AlertDescription>
@@ -4193,6 +4197,9 @@ export const LaudosPage: React.FC = () => {
                   {senhaExclusaoErro && (
                     <p className="text-sm text-destructive">{senhaExclusaoErro}</p>
                   )}
+                  {textoEsperaSenha && (
+                    <p className="text-sm font-medium tabular-nums text-destructive">{textoEsperaSenha}</p>
+                  )}
                 </div>
               </div>
               <div className="flex justify-end gap-2 mt-4">
@@ -4202,7 +4209,7 @@ export const LaudosPage: React.FC = () => {
                 <Button
                   variant="destructive"
                   onClick={handleConfirmarExclusao}
-                  disabled={verificandoSenhaExclusao || !senhaExclusao}
+                  disabled={verificandoSenhaExclusao || emEsperaSenha || !senhaExclusao}
                 >
                   {verificandoSenhaExclusao ? 'Excluindo...' : 'Confirmar Exclusão'}
                 </Button>

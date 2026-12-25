@@ -20,7 +20,7 @@ O aplicativo mantem cinco trilhas locais, que compartilham a pagina **Logs e dia
 
 `getAllLogs()` aceita linhas JSON atuais e linhas legadas em texto, ordenando por horario decrescente. `clearAllLogs()` limpa os arquivos tecnicos rotacionados.
 
-`audit-log.service.ts` concentra `auditLogin`, `auditDelete`, `auditExport`, `auditBackup`, `auditCicloVida` e `auditLimpezaLogs`, alem de `listAuditLogs`, `clearAuditLogs`, `countAuditLogs` e `getTimelineRep`. A persistencia da auditoria e assincrona com `catch`, portanto uma falha nela nao bloqueia a operacao principal. Quando ha captura central ativa, a tentativa de auditoria tambem e observada pela sonda, sem incluir mensagens ou dados de negocio no dossie.
+`audit-log.service.ts` concentra `auditLogin`, `auditDelete`, `auditExport`, `auditBackup`, `auditCicloVida`, `auditCertificadoGdl` e `auditLimpezaLogs`, alem de `listAuditLogs`, `clearAuditLogs`, `countAuditLogs` e `getTimelineRep`. A persistencia da auditoria e assincrona com `catch`, portanto uma falha nela nao bloqueia a operacao principal. Quando ha captura central ativa, a tentativa de auditoria tambem e observada pela sonda, sem incluir mensagens ou dados de negocio no dossie.
 
 Snapshots de erros fatais sao responsabilidade de `diagnostico-state.service.ts`. Eles ficam em `userData/diagnostico-state-dumps`, limitam profundidade, colecoes e strings, e registram falhas fatais do main ou renderer. Nao sao eventos de uma captura central e nao geram NDJSON de sessao.
 
@@ -82,7 +82,7 @@ A Linha do Tempo nao oferece exportacao CSV. `DataTable` mantem a paginacao das 
 
 O historico de capturas apresenta qualidade e sondas sem evidencia, alem de permitir exportacao e exclusao manual. A exportacao escreve o JSON ja validado apos escolha de destino. O nome sugerido deriva de `iniciadaEm` no horario local, no formato `captura-logs-ddMMyyyy-HHmm.json`. Capturas iniciadas em minutos distintos recebem nomes sugeridos distintos; o dialogo ainda permite que o usuario altere o nome.
 
-A limpeza geral e um fluxo protegido por senha com duas confirmacoes. O dialogo informa que a operacao remove registros tecnicos, amostras de desempenho e capturas centrais, alem da auditoria. Apos limpar com sucesso os arquivos de sistema, o handler tambem limpa desempenho e capturas centrais; a limpeza de auditoria ocorre pela chamada propria e registra a acao quando recebe o usuario atual.
+A limpeza geral e um fluxo protegido por senha com duas confirmacoes. Erros seguidos de senha geram espera crescente, com contagem regressiva no dialogo (ver [Segurança Electron](../15%20seguranca/seguranca_electron.md#limite-de-tentativas-de-senha)). O dialogo informa que a operacao remove registros tecnicos, amostras de desempenho e capturas centrais, alem da auditoria. Apos limpar com sucesso os arquivos de sistema, o handler tambem limpa desempenho e capturas centrais; a limpeza de auditoria ocorre pela chamada propria e registra a acao quando recebe o usuario atual.
 
 ## Manutencao e verificacao
 
@@ -96,6 +96,6 @@ A suíte manual de carga lê performance.log e suas duas rotações e separa agr
 
 ## Evidência de conexão e descarga no encerramento
 
-O módulo GDL registra mudanças de rede, autenticação e recuperação de dados em nível info, deduplicadas por operação/resultado. O registro inclui ambiente, motivo e datas técnicas, sem credenciais nem conteúdo pericial; checar somente rede não equivale a recuperar dados autenticados. O contrato está em [API GDL](../08%20gdl/api_gdl.md#estado-compartilhado-da-conexão).
+O módulo GDL registra mudanças de rede, autenticação e recuperação de dados em nível info, deduplicadas por operação/resultado. O registro inclui ambiente, motivo e datas técnicas, sem credenciais nem conteúdo pericial. Certificado memorizado, diferente ou recusado gera aviso com emissor, validade e impressão digital, uma vez por certificado e motivo a cada execução; a confirmação do usuário entra na auditoria como `Certificado do GDL confirmado`, em nível `warning`. Checar somente rede não equivale a recuperar dados autenticados. O contrato está em [API GDL](../08%20gdl/api_gdl.md#estado-compartilhado-da-conexão).
 
 `DesempenhoService.encerrar()` recusa novos registros, cancela temporizadores, aguarda a escrita em curso e drena a fila restante. Falha nessa descarga é propagada ao coordenador de encerramento para registro; não é escondida por um timeout de 1,5 segundo. O banco fecha depois do diagnóstico, desempenho e captura central, conforme [Janelas desktop](../04%20layout/janelas_desktop.md#encerramento-ordenado-dos-serviços).

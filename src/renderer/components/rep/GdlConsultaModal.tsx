@@ -19,6 +19,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { GdlStatusBadge } from './GdlStatusBadge';
 import { EMAIL_SUPORTE_LAWDO } from '@shared/gdl/suporte';
+import { MENSAGEM_CREDENCIAIS_ILEGIVEIS } from '@shared/gdl/conexao';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Separator } from '@/components/ui/separator';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -358,6 +359,7 @@ export const GdlConsultaModal: React.FC<GdlConsultaModalProps> = ({
   const [indiceOrigemSelecionada, setIndiceOrigemSelecionada] = useState<number | null>(null);
   const [camposMapeados, setCamposMapeados] = useState<CampoMapeado[]>([]);
   const [camposNaoPreenchidos, setCamposNaoPreenchidos] = useState<string[]>([]);
+  const erroDeCredenciais = Boolean(erro && (erro.includes('Credenciais não configuradas') || erro.includes(MENSAGEM_CREDENCIAIS_ILEGIVEIS)));
   const avisoNaturezaEmDesenvolvimento = erro
     ? separarAvisoNaturezaEmDesenvolvimento(erro)
     : null;
@@ -858,7 +860,7 @@ export const GdlConsultaModal: React.FC<GdlConsultaModalProps> = ({
                 </div>
               )}
 
-              <Alert className="border-amber-500/30 bg-amber-500/5 [&>svg]:text-amber-600 dark:[&>svg]:text-amber-400">
+              <Alert variant="atencao">
                 <AlertTriangle className="size-4" />
                 <AlertTitle>Status da REP no GDL</AlertTitle>
                 <AlertDescription className="text-sm leading-relaxed text-muted-foreground">
@@ -912,7 +914,7 @@ export const GdlConsultaModal: React.FC<GdlConsultaModalProps> = ({
               </div>
 
               {erro && (
-                <Alert variant="destructive">
+                <Alert variant={erroDeCredenciais ? 'atencao' : 'destructive'}>
                   <AlertDescription className="space-y-2">
                     <p>
                       {avisoNaturezaEmDesenvolvimento ? (
@@ -927,7 +929,7 @@ export const GdlConsultaModal: React.FC<GdlConsultaModalProps> = ({
                         erro
                       )}
                     </p>
-                    {erro.includes('Credenciais não configuradas') && (
+                    {erroDeCredenciais && (
                       <Button variant="outline" size="sm" onClick={onConfigurarCredenciais}>
                         Configurar credenciais
                       </Button>
@@ -1164,8 +1166,8 @@ export const GdlConsultaModal: React.FC<GdlConsultaModalProps> = ({
               </div>
 
               {!!avisosDestacados.length && (
-                <Alert variant="default" className="border-amber-300 bg-amber-50 dark:border-amber-800 dark:bg-amber-950/30">
-                  <AlertTriangle className="h-4 w-4 text-amber-600" />
+                <Alert variant="atencao">
+                  <AlertTriangle className="h-4 w-4" />
                   <AlertDescription>
                     {avisosDestacados.map(aviso => <p key={`${aviso.codigo}-${aviso.mensagem}`}>{aviso.mensagem}</p>)}
                   </AlertDescription>
@@ -1225,8 +1227,8 @@ export const GdlConsultaModal: React.FC<GdlConsultaModalProps> = ({
               )}
 
               {temDadosExistentes && (
-                <Alert variant="default" className="border-amber-300 bg-amber-50 dark:border-amber-800 dark:bg-amber-950/30">
-                  <AlertTriangle className="h-4 w-4 text-amber-600" />
+                <Alert variant="atencao">
+                  <AlertTriangle className="h-4 w-4" />
                   <AlertDescription>
                     <p className="font-medium mb-1">O formulário já possui dados preenchidos.</p>
                     <div className="flex gap-4 mt-2">

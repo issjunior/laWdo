@@ -57,6 +57,7 @@ interface IpcRespostaLegada {
   count?: number;
   path?: string;
   valid?: boolean;
+  esperaMs?: number;
 }
 
 type IpcMetodoLegado = (...args: unknown[]) => Promise<IpcRespostaLegada>;
@@ -161,6 +162,7 @@ interface IpcAPIRendererLegada {
     obterEstadoConexao: () => Promise<{ success: boolean; data?: EstadoConexaoGdl; error?: string }>;
     verificarConexao: () => Promise<{ success: boolean; data?: EstadoConexaoGdl; error?: string }>;
     onEstadoConexaoAlterado: (callback: (estado: EstadoConexaoGdl) => void) => () => void;
+    confirmarCertificado: (impressaoDigital: string) => Promise<{ success: boolean; error?: string }>;
     onProgressoImagensLaudo: (callback: (progresso: ProgressoListaFotosGdl) => void) => () => void;
   };
   categoria: IpcGrupoLegado;
@@ -198,7 +200,7 @@ interface IpcAPIRendererLegada {
     abrir: () => Promise<{ success: boolean; reutilizada?: boolean; error?: string }>;
   };
   backup: {
-    criar: (tipo: 'completo' | 'configuracao', senha: string) => Promise<{ success: boolean; path?: string; error?: string; canceled?: boolean }>;
+    criar: (tipo: 'completo' | 'configuracao', senha: string) => Promise<{ success: boolean; path?: string; error?: string; canceled?: boolean; esperaMs?: number }>;
     selecionar: (tipo: 'completo' | 'configuracao') => Promise<{ success: boolean; selecaoId?: string; nomeArquivo?: string; error?: string; canceled?: boolean }>;
     analisar: (selecaoId: string, senha: string) => Promise<{ success: boolean; operacaoId?: string; previa?: Record<string, unknown>; error?: string; canceled?: boolean }>;
     confirmar: (operacaoId: string, senha: string) => Promise<{ success: boolean; reinicio?: boolean; error?: string }>;

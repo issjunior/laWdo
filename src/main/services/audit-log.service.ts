@@ -140,6 +140,18 @@ export function auditCicloVida(
   });
 }
 
+export function auditCertificadoGdl(usuarioId: string, impressaoDigital: string): void {
+  insertAuditLog({
+    usuario_id: usuarioId,
+    acao: 'Certificado do GDL confirmado',
+    tipo_acao: 'atualizacao',
+    modulo: 'sistema',
+    entidade: 'gdl',
+    nivel: 'warning',
+    detalhes: impressaoDigital,
+  });
+}
+
 export function auditLimpezaLogs(usuarioId: string): void {
   insertAuditLog({
     usuario_id: usuarioId,

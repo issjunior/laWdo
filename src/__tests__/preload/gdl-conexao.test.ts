@@ -1,4 +1,5 @@
 import type { EstadoConexaoGdl } from '@shared/gdl/conexao';
+import { codigosFalhaListaRepsGdl, codigosSistemaFalhaGdl, etapasFalhaListaRepsGdl } from '@shared/types/gdl-minhas-reps.types';
 import { readFile } from 'node:fs/promises';
 import { webcrypto } from 'node:crypto';
 import { runInNewContext } from 'node:vm';
@@ -8,6 +9,7 @@ import { beforeAll, beforeEach, expect, it, vi } from 'vitest';
 interface ApiConexaoGdlTeste {
   obterEstadoConexao(): Promise<unknown>;
   verificarConexao(): Promise<unknown>;
+  confirmarCertificado(impressaoDigital: unknown): Promise<unknown>;
   onEstadoConexaoAlterado(callback: (estado: EstadoConexaoGdl) => void): () => void;
 }
 
@@ -17,8 +19,10 @@ const remover = vi.fn();
 const expor = vi.fn();
 let api: ApiConexaoGdlTeste;
 
+let fonte: string;
+
 beforeAll(async () => {
-  const fonte = await readFile('src/preload/index.ts', 'utf8');
+  fonte = await readFile('src/preload/index.ts', 'utf8');
   const codigo = ts.transpileModule(fonte, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
   runInNewContext(codigo, {
     exports: {}, require: (modulo: string) => {
@@ -59,6 +63,36 @@ it('valida o snapshot, omite o evento Electron e remove exatamente o ouvinte reg
   const comTeste = { ...estado, ultimoTesteRede: { sucesso: true, verificadoEm: new Date().toISOString(), duracaoMs: 218 } };
   ouvinte({}, comTeste);
   expect(callback).toHaveBeenLastCalledWith(comTeste);
+  ouvinte({}, { ...estado, credenciais: 'ilegiveis' });
+  expect(callback).toHaveBeenLastCalledWith({ ...estado, credenciais: 'ilegiveis' });
+  const certificado = { impressaoDigital: 'sha256/B', impressaoHexadecimal: 'BB', emissor: 'Autoridade', validoAte: '2027-10-24T12:00:00.000Z' };
+  const comCertificado = { ...estado, certificadoPendente: { atual: certificado, anterior: null } };
+  ouvinte({}, comCertificado);
+  expect(callback).toHaveBeenLastCalledWith(comCertificado);
+  callback.mockClear();
+  ouvinte({}, { ...estado, certificadoPendente: null });
+  ouvinte({}, { ...estado, certificadoPendente: { atual: certificado } });
+  ouvinte({}, { ...estado, certificadoPendente: { atual: { ...certificado, validoAte: 'amanhã' }, anterior: null } });
+  ouvinte({}, { ...estado, certificadoPendente: { atual: certificado, anterior: { ...certificado, emissor: 1 } } });
+  expect(callback).not.toHaveBeenCalled();
   cancelar();
   expect(remover).toHaveBeenCalledWith('gdl:estado-conexao-alterado', ouvinte);
+});
+
+it('confirma o certificado pelo canal específico e recusa entrada inválida', async () => {
+  const digital = `sha256/${'B'.repeat(43)}=`;
+  await api.confirmarCertificado(digital);
+  expect(invocar.mock.calls).toEqual([['gdl:confirmar-certificado', digital]]);
+  invocar.mockClear();
+  for (const invalido of ['', undefined, 42]) expect(() => api.confirmarCertificado(invalido)).toThrow('Certificado inválido');
+  expect(invocar).not.toHaveBeenCalled();
+});
+
+it.each([
+  ['codigosFalhaListaRepsGdl', codigosFalhaListaRepsGdl],
+  ['etapasFalhaListaRepsGdl', etapasFalhaListaRepsGdl],
+  ['codigosSistemaFalhaGdl', codigosSistemaFalhaGdl],
+])('mantém a cópia local de %s igual à lista compartilhada', (nome, compartilhada) => {
+  const declaracao = fonte.match(new RegExp(`const ${nome} = \\[([^\\]]*)\\]`))?.[1];
+  expect([...(declaracao ?? '').matchAll(/'([^']+)'/g)].map(([, item]) => item)).toEqual([...compartilhada]);
 });

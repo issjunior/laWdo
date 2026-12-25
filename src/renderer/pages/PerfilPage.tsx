@@ -23,7 +23,8 @@ import {
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { lerUsuarioSessao, salvarUsuarioSessao } from '@/lib/usuario-sessao';
+import { lerUsuarioSessao, salvarUsuarioSessao, type UsuarioSessao } from '@/lib/usuario-sessao';
+import { useEsperaSenha } from '@/hooks/useEsperaSenha';
 
 const perfilValidationSchema = z.object({
   nome: z.string().min(2, 'Nome deve ter pelo menos 2 caracteres'),
@@ -32,11 +33,16 @@ const perfilValidationSchema = z.object({
   cargo: z.enum(['Perito Oficial Criminal', 'Técnico de Perícia Oficial']),
   forma_tratamento: z.enum(['masculino', 'feminino']),
   lotacao: z.string().min(3, 'Lotação deve ter pelo menos 3 caracteres'),
+  senhaAtual: z.string().optional(),
   senha: z.string().optional(),
   confirmarSenha: z.string().optional(),
+}).refine(data => !data.senha || Boolean(data.senhaAtual), {
+  message: 'Informe a senha atual',
+  path: ['senhaAtual']
 }).refine(data => {
-  if (data.senha && data.senha.length > 0) {
-    return data.senha.length >= 6;
+  // Preencher só parte dos campos indica que a troca de senha foi pretendida.
+  if (data.senha || data.senhaAtual || data.confirmarSenha) {
+    return (data.senha ?? '').length >= 6;
   }
   return true;
 }, {
@@ -61,6 +67,7 @@ type PerfilUpdatePayload = {
   forma_tratamento: PerfilUpdateFormValues['forma_tratamento'];
   lotacao: string;
   senha?: string;
+  senhaAtual?: string;
 };
 
 const getString = (valor: unknown): string =>
@@ -68,6 +75,11 @@ const getString = (valor: unknown): string =>
 
 const getCargo = (valor: unknown): PerfilUpdateFormValues['cargo'] =>
   valor === 'Técnico de Perícia Oficial' ? valor : 'Perito Oficial Criminal';
+
+// O Select emite valor vazio quando o formulário é preenchido pelo código; isso apagaria o dado salvo.
+const aoEscolher = (alterar: (valor: string) => void) => (valor: string) => {
+  if (valor) alterar(valor);
+};
 
 const getMensagemErro = (erro: unknown, fallback: string): string =>
   erro instanceof Error ? erro.message : fallback;
@@ -79,6 +91,7 @@ export const PerfilPage: React.FC = () => {
   const [success, setSuccess] = useState<string | null>(null);
   const [userId, setUserId] = useState<string | null>(null);
   const [isChangingPassword, setIsChangingPassword] = useState(false);
+  const { emEspera, textoEspera, iniciarEspera } = useEsperaSenha();
   const [fotoUrl, setFotoUrl] = useState<string | null>(null);
   const [uploadDialogOpen, setUploadDialogOpen] = useState(false);
 
@@ -91,6 +104,7 @@ export const PerfilPage: React.FC = () => {
       cargo: 'Perito Oficial Criminal',
       forma_tratamento: 'masculino',
       lotacao: '',
+      senhaAtual: '',
       senha: '',
       confirmarSenha: '',
     },
@@ -115,10 +129,7 @@ export const PerfilPage: React.FC = () => {
     setFotoUrl(null);
   }, []);
 
-  useEffect(() => {
-    const user = lerUsuarioSessao();
-    if (!user) return;
-    setUserId(getString(user.id));
+  const preencherFormulario = useCallback((user: UsuarioSessao) => {
     form.reset({
       nome: getString(user.name) || getString(user.nome),
       username: getString(user.username),
@@ -126,11 +137,19 @@ export const PerfilPage: React.FC = () => {
       cargo: getCargo(user.cargo),
       forma_tratamento: user.forma_tratamento,
       lotacao: getString(user.lotacao),
+      senhaAtual: '',
       senha: '',
       confirmarSenha: '',
     });
+  }, [form]);
+
+  useEffect(() => {
+    const user = lerUsuarioSessao();
+    if (!user) return;
+    setUserId(getString(user.id));
+    preencherFormulario(user);
     void loadAvatar();
-  }, [form, loadAvatar]);
+  }, [preencherFormulario, loadAvatar]);
 
   const onSubmit = async (data: PerfilUpdateFormValues) => {
     if (!userId) {
@@ -146,11 +165,19 @@ export const PerfilPage: React.FC = () => {
       const updatePayload: PerfilUpdatePayload = { nome: data.nome, email: data.email, cargo: data.cargo, forma_tratamento: data.forma_tratamento, lotacao: data.lotacao };
       if (isChangingPassword && data.senha) {
         updatePayload.senha = data.senha;
+        updatePayload.senhaAtual = data.senhaAtual;
       }
       const result = await window.ipcAPI.user.updateProfile(updatePayload);
 
       if (!result.success) {
-        throw new Error(result.error || 'Erro ao atualizar perfil');
+        const mensagem = result.error || 'Erro ao atualizar perfil';
+        // `esperaMs` só vem quando a senha atual foi recusada: o erro fica junto do campo.
+        if (typeof result.esperaMs === 'number') {
+          iniciarEspera(result.esperaMs);
+          form.setError('senhaAtual', { message: mensagem }, { shouldFocus: true });
+          return;
+        }
+        throw new Error(mensagem);
       }
 
       // Atualiza o sessionStorage com o novo nome
@@ -168,9 +195,11 @@ export const PerfilPage: React.FC = () => {
 
       setSuccess('Perfil atualizado com sucesso.');
       // Limpa e oculta a senha após sucesso
+      form.setValue('senhaAtual', '');
       form.setValue('senha', '');
       form.setValue('confirmarSenha', '');
       setIsChangingPassword(false);
+      if (updatePayload.senha) iniciarEspera(undefined);
     } catch (err: unknown) {
       setError(getMensagemErro(err, 'Erro ao atualizar perfil.'));
     } finally {
@@ -323,7 +352,7 @@ export const PerfilPage: React.FC = () => {
                   render={({ field }) => (
                     <FormItem>
                       <FormLabel>Cargo *</FormLabel>
-                      <Select onValueChange={field.onChange} value={field.value}>
+                      <Select onValueChange={aoEscolher(field.onChange)} value={field.value}>
                         <FormControl>
                           <SelectTrigger>
                             <SelectValue placeholder="Selecione o cargo" />
@@ -347,7 +376,7 @@ export const PerfilPage: React.FC = () => {
                   render={({ field }) => (
                     <FormItem>
                       <FormLabel>Forma de tratamento no laudo</FormLabel>
-                      <Select onValueChange={field.onChange} value={field.value}>
+                      <Select onValueChange={aoEscolher(field.onChange)} value={field.value}>
                         <FormControl><SelectTrigger><SelectValue /></SelectTrigger></FormControl>
                         <SelectContent>
                           <SelectItem value="masculino">Masculino</SelectItem>
@@ -388,8 +417,23 @@ export const PerfilPage: React.FC = () => {
                   <div className="space-y-4 bg-gray-50 dark:bg-slate-900 p-4 rounded-lg border">
                     <h3 className="font-medium flex items-center gap-2">
                       <KeyRound className="h-4 w-4" />
-                      Nova Senha
+                      Alterar Senha
                     </h3>
+
+                    <FormField
+                      control={form.control}
+                      name="senhaAtual"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Digite a senha atual</FormLabel>
+                          <FormControl>
+                            <Input type="password" autoComplete="current-password" {...field} />
+                          </FormControl>
+                          <FormMessage />
+                          {textoEspera && <p className="text-sm font-medium tabular-nums text-destructive">{textoEspera}</p>}
+                        </FormItem>
+                      )}
+                    />
 
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                       <FormField
@@ -427,8 +471,10 @@ export const PerfilPage: React.FC = () => {
                       size="sm"
                       onClick={() => {
                         setIsChangingPassword(false);
+                        form.setValue('senhaAtual', '');
                         form.setValue('senha', '');
                         form.setValue('confirmarSenha', '');
+                        form.clearErrors('senhaAtual');
                         form.clearErrors('senha');
                         form.clearErrors('confirmarSenha');
                       }}
@@ -443,19 +489,11 @@ export const PerfilPage: React.FC = () => {
                 <Button type="button" variant="outline" onClick={() => {
                   const user = lerUsuarioSessao();
                   setIsChangingPassword(false);
-                  form.reset({
-                    nome: getString(user?.name) || getString(user?.nome),
-                    username: getString(user?.username),
-                    email: getString(user?.email),
-                    cargo: getCargo(user?.cargo),
-                    lotacao: getString(user?.lotacao),
-                    senha: '',
-                    confirmarSenha: '',
-                  });
+                  if (user) preencherFormulario(user);
                 }}>
                   Restaurar
                 </Button>
-                <Button type="submit" disabled={saving}>
+                <Button type="submit" disabled={saving || (isChangingPassword && emEspera)}>
                   {saving ? 'Salvando...' : 'Atualizar Perfil'}
                 </Button>
               </div>

@@ -6,8 +6,8 @@ import { executeNonQuery, executeQuery, withTransaction } from '../database/sqli
 import { getSchemaVersion } from '../database/index.js';
 import { normalizarPersistenciaPlaceholders } from '../database/placeholders.migration.js';
 import { criarArquivoBackup, type EntradaBackup, type ManifestoBackup } from './backup-arquivo.service.js';
-import { configuracaoService } from './configuracao.service.js';
 import { safeStorageService } from './safe-storage.service.js';
+import { CHAVES_SEGREDOS_BACKUP, lerSegredoPortatil, protegerSegredoRestaurado, tipoSegredoRestaurado } from './segredos-backup.service.js';
 
 type Linha = Record<string, string | number | null>;
 
@@ -20,12 +20,13 @@ const CHAVES_PORTATEIS = new Set([
   'cabecalho_laudo', 'cabecalho_paginas', 'cabecalho_documento', 'fechamento_laudo', 'pdf_margins', 'margens_pdf',
   'provedor_ia', 'api_key_groq', 'api_key_gemini', 'modelo_ia_padrao', 'modelo_gemini_padrao',
   'privacidade_ia', 'qualidade_imagem_ia', 'perfil_resposta_ia', 'instrucoes_figuras_ia', 'instrucao_reescrita_ia', 'perfil_previa_editor', 'perfil_figura_laudo',
-  'gdl_ambiente', 'gdl_homologacao_habilitada', 'gdl_url_producao', 'gdl_url_homologacao',
+  'gdl_ambiente', 'gdl_homologacao_habilitada',
   'gdl_login_producao', 'gdl_login_homologacao',
   'gdl_senha_producao', 'gdl_senha_homologacao',
   'gdl_cpf_usuario_producao', 'gdl_cpf_usuario_homologacao',
 ]);
-const CHAVES_SECRETAS = new Set(['api_key_groq', 'api_key_gemini', 'gdl_senha_producao', 'gdl_senha_homologacao']);
+// O endereço do GDL é fixo no código; o que vier em um backup é descartado.
+const CHAVES_DESCARTADAS = new Set(['gdl_url_producao', 'gdl_url_homologacao']);
 
 interface Perfil {
   nome: string;
@@ -58,7 +59,7 @@ async function montarDados(): Promise<{ dados: DadosConfiguracao; arquivos: Entr
   for (const registro of await executeQuery<Linha>('SELECT * FROM configuracoes')) {
     const chave = registro.chave;
     if (typeof chave !== 'string' || !CHAVES_PORTATEIS.has(chave)) continue;
-    configuracoes.push({ ...registro, valor: CHAVES_SECRETAS.has(chave) ? await configuracaoService.obter(chave) : registro.valor });
+    configuracoes.push({ ...registro, valor: CHAVES_SEGREDOS_BACKUP.has(chave) ? await lerSegredoPortatil(chave) : registro.valor });
   }
   const usuario = await usuarioUnico();
   const dados: DadosConfiguracao = {
@@ -113,7 +114,7 @@ export async function previaConfiguracao(diretorio: string, manifesto: Manifesto
     tipo: 'configuracao', criadoEm: manifesto.criadoEm,
     quantidades: Object.fromEntries(TABELAS.map(tabela => [tabela, dados.tabelas[tabela].length])),
     possuiAvatar: Boolean(dados.avatar),
-    possuiCredenciais: dados.configuracoes.some(item => typeof item.chave === 'string' && CHAVES_SECRETAS.has(item.chave)),
+    possuiCredenciais: dados.configuracoes.some(item => typeof item.chave === 'string' && CHAVES_SEGREDOS_BACKUP.has(item.chave)),
     aviso: 'A configuração atual será substituída. REPs e laudos não são importados.',
   };
 }
@@ -132,7 +133,7 @@ export async function restaurarConfig(diretorio: string, manifesto: ManifestoBac
   const [reps] = await executeQuery<{ total: number }>('SELECT COUNT(*) AS total FROM reps');
   const [laudos] = await executeQuery<{ total: number }>('SELECT COUNT(*) AS total FROM laudos');
   if ((reps?.total ?? 0) > 0 || (laudos?.total ?? 0) > 0) throw new Error('Há REPs ou laudos vinculados à configuração atual. Restauração bloqueada.');
-  if (dados.configuracoes.some(item => typeof item.chave === 'string' && CHAVES_SECRETAS.has(item.chave)) && !safeStorageService.isAvailable()) {
+  if (dados.configuracoes.some(item => typeof item.chave === 'string' && CHAVES_SEGREDOS_BACKUP.has(item.chave)) && !safeStorageService.isAvailable()) {
     throw new Error('A proteção local das credenciais não está disponível.');
   }
   const usuario = await usuarioUnico();
@@ -149,11 +150,12 @@ export async function restaurarConfig(diretorio: string, manifesto: ManifestoBac
       for (const chave of CHAVES_PORTATEIS) await executeNonQuery('DELETE FROM configuracoes WHERE chave = ?', [chave]);
       for (const registro of dados.configuracoes) {
         const chave = registro.chave;
+        if (typeof chave === 'string' && CHAVES_DESCARTADAS.has(chave)) continue;
         if (typeof chave !== 'string' || !CHAVES_PORTATEIS.has(chave)) throw new Error('Chave de configuração inválida.');
-        const valor = CHAVES_SECRETAS.has(chave) && typeof registro.valor === 'string'
-          ? safeStorageService.encrypt(registro.valor) : registro.valor;
+        const segredo = CHAVES_SEGREDOS_BACKUP.has(chave) && typeof registro.valor === 'string';
+        const valor = segredo ? protegerSegredoRestaurado(String(registro.valor)) : registro.valor;
         await executeNonQuery('INSERT INTO configuracoes (chave, valor, tipo, descricao) VALUES (?, ?, ?, ?)',
-          [chave, valor ?? null, registro.tipo ?? 'texto', registro.descricao ?? null]);
+          [chave, valor ?? null, segredo ? tipoSegredoRestaurado(chave) : registro.tipo ?? 'texto', registro.descricao ?? null]);
       }
       await executeNonQuery('UPDATE users SET nome = ?, matricula = ?, telefone = ?, cargo = ?, lotacao = ?, foto_url = ? WHERE id = ?',
         [dados.perfil.nome, dados.perfil.matricula, dados.perfil.telefone, dados.perfil.cargo, dados.perfil.lotacao, avatarDestino, usuario.id]);

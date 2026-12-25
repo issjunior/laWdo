@@ -9,6 +9,7 @@ import { exportarConfig, previaConfiguracao, restaurarConfig } from '../../servi
 import { extrairArquivoBackup, type TipoBackupSistema } from '../../services/backup-arquivo.service.js';
 import { auditBackup, auditExport } from '../../services/audit-log.service.js';
 import { userService } from '../../services/user.service.js';
+import { MENSAGEM_ESPERA_SENHA, tentativasSenhaService } from '../../services/tentativas-senha.service.js';
 
 interface Selecao {
   janelaId: number;
@@ -29,7 +30,6 @@ interface Preparacao {
 
 const preparacoes = new Map<string, Preparacao>();
 const selecoes = new Map<string, Selecao>();
-const tentativasSenha = new Map<number, { quantidade: number; ultimaEm: number }>();
 
 function janelaAutenticada(evento: Electron.IpcMainInvokeEvent): BrowserWindow {
   authSessaoService.exigir(evento.sender.id);
@@ -64,23 +64,23 @@ export const registerBackupHandlers = (): void => {
     try {
       const janela = janelaAutenticada(evento);
       if (!tipoValido(tipo) || typeof senha !== 'string' || !senha) throw new Error('Parâmetros do backup inválidos.');
-      const tentativa = tentativasSenha.get(evento.sender.id);
-      if (tentativa && tentativa.quantidade >= 3 && Date.now() - tentativa.ultimaEm < 30_000) {
-        throw new Error('Muitas tentativas de senha. Aguarde 30 segundos.');
-      }
       const usuarioId = authSessaoService.exigir(evento.sender.id);
       const usuario = await userService.findById(usuarioId);
       if (!usuario) throw new Error('Usuário da sessão não encontrado. Faça login novamente.');
       const hash = usuario.senha_hash || '';
-      const senhaCorreta = /^\$2[aby]\$/.test(hash) ? await bcrypt.compare(senha, hash) : senha === hash;
-      if (!senhaCorreta) {
-        tentativasSenha.set(evento.sender.id, {
-          quantidade: tentativa && Date.now() - tentativa.ultimaEm < 30_000 ? tentativa.quantidade + 1 : 1,
-          ultimaEm: Date.now(),
-        });
-        throw new Error('A senha informada não corresponde à senha de acesso ao laWdo.');
+      const verificacao = await tentativasSenhaService.verificar(async () => {
+        const senhaCorreta = /^\$2[aby]\$/.test(hash) ? await bcrypt.compare(senha, hash) : senha === hash;
+        return senhaCorreta || null;
+      });
+      if (verificacao.situacao !== 'correta') {
+        return {
+          success: false,
+          error: verificacao.situacao === 'aguardando'
+            ? MENSAGEM_ESPERA_SENHA
+            : 'A senha informada não corresponde à senha de acesso ao laWdo.',
+          esperaMs: verificacao.esperaMs,
+        };
       }
-      tentativasSenha.delete(evento.sender.id);
       const selecionado = await dialog.showSaveDialog(janela, {
         title: tipo === 'completo' ? 'Salvar backup completo' : 'Salvar backup de configuração',
         defaultPath: `lawdo_${tipo}_${new Date().toISOString().slice(0, 10)}.lawdo-backup`,

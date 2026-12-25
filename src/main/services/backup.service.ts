@@ -7,8 +7,8 @@ import { closeDatabase, criarBackupConsistente, executeQuery } from '../database
 import { CURRENT_SCHEMA_VERSION, getSchemaVersion } from '../database/index.js';
 import { criarArquivoBackup, type EntradaBackup, type ManifestoBackup } from './backup-arquivo.service.js';
 import { abrirBancoBackup, consultarBackup, encerrarBancoBackup, executarBackup, verificarBancoBackup } from './backup-sqlite.service.js';
-import { configuracaoService } from './configuracao.service.js';
 import { safeStorageService } from './safe-storage.service.js';
+import { CHAVES_SEGREDOS_BACKUP, lerSegredoPortatil, protegerSegredoRestaurado, tipoSegredoRestaurado } from './segredos-backup.service.js';
 import { conversaIaService, PASTA_CONVERSAS_IA } from './conversa-ia.service.js';
 
 const DIRETORIO_DADOS = app.getPath('userData');
@@ -18,7 +18,6 @@ const DIRETORIO_AVATARES = path.join(DIRETORIO_DADOS, 'avatars');
 const DIRETORIO_CONVERSAS = path.join(DIRETORIO_DADOS, PASTA_CONVERSAS_IA);
 const ENTRADA_CONVERSA = new RegExp(`^${PASTA_CONVERSAS_IA}/([A-Za-z0-9_-]+)\\.json$`);
 const MARCADOR_RESTAURACAO = path.join(DIRETORIO_DADOS, 'restauracao-pendente.json');
-const CHAVES_SECRETAS = ['api_key_groq', 'api_key_gemini', 'gdl_senha_producao', 'gdl_senha_homologacao'];
 
 interface UsuarioOrigem {
   id: string;
@@ -123,7 +122,7 @@ async function prepararBancoCompleto(diretorio: string): Promise<{ banco: string
     laudosEmElaboracao = (await consultarBackup<{ id: string }>(conexao, "SELECT id FROM laudos WHERE status = 'Em andamento'")).map(laudo => laudo.id);
     await executarBackup(conexao, 'UPDATE users SET username = ?, email = ?, senha_hash = ? WHERE id = ?',
       [`backup-${usuario.id}`, `backup-${usuario.id}@invalid.local`, randomUUID(), usuario.id]);
-    for (const chave of CHAVES_SECRETAS) await executarBackup(conexao, 'UPDATE configuracoes SET valor = NULL WHERE chave = ?', [chave]);
+    for (const chave of CHAVES_SEGREDOS_BACKUP) await executarBackup(conexao, 'UPDATE configuracoes SET valor = NULL WHERE chave = ?', [chave]);
     await executarBackup(conexao, "DELETE FROM configuracoes WHERE chave LIKE 'google_drive_%'");
   } finally {
     await encerrarBancoBackup(conexao);
@@ -151,8 +150,8 @@ async function prepararBancoCompleto(diretorio: string): Promise<{ banco: string
     if (conversa) entradas.push({ nome: `${PASTA_CONVERSAS_IA}/${laudoId}.json`, conteudo: Buffer.from(conversa, 'utf8') });
   }
   const segredos: SegredoPortatil[] = [];
-  for (const chave of CHAVES_SECRETAS) {
-    const valor = await configuracaoService.obter(chave);
+  for (const chave of CHAVES_SEGREDOS_BACKUP) {
+    const valor = await lerSegredoPortatil(chave);
     if (valor) segredos.push({ chave, valor });
   }
   entradas.push({ nome: 'segredos.json', conteudo: Buffer.from(JSON.stringify(segredos), 'utf8') });
@@ -225,12 +224,13 @@ async function prepararBancoRestaurado(diretorio: string, manifesto: ManifestoBa
     await executarBackup(banco, 'UPDATE users SET foto_url = ? WHERE id = ?',
       [avatar ? path.join(DIRETORIO_AVATARES, path.basename(avatar.nome)) : null, origem.id]);
     const lido: unknown = JSON.parse(await readFile(path.join(diretorio, 'segredos.json'), 'utf8'));
-    if (!Array.isArray(lido) || !lido.every(item => item && typeof item === 'object' && CHAVES_SECRETAS.includes(String(item.chave)) && typeof item.valor === 'string')) {
+    if (!Array.isArray(lido) || !lido.every(item => item && typeof item === 'object' && CHAVES_SEGREDOS_BACKUP.has(String(item.chave)) && typeof item.valor === 'string')) {
       throw new Error('Credenciais do backup inválidas.');
     }
     if (lido.length > 0 && !safeStorageService.isAvailable()) throw new Error('Proteção local de credenciais indisponível.');
     for (const segredo of lido as SegredoPortatil[]) {
-      await executarBackup(banco, 'UPDATE configuracoes SET valor = ? WHERE chave = ?', [safeStorageService.encrypt(segredo.valor), segredo.chave]);
+      await executarBackup(banco, 'UPDATE configuracoes SET valor = ?, tipo = ? WHERE chave = ?',
+        [protegerSegredoRestaurado(segredo.valor), tipoSegredoRestaurado(segredo.chave), segredo.chave]);
     }
     await verificarBancoBackup(banco);
   } finally {

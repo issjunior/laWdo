@@ -2447,9 +2447,9 @@ export const REPsPage: React.FC = () => {
                   </div>
 
                   {totalPendencias > 0 && (
-                    <Alert className="mt-6 border-amber-300 bg-amber-50 dark:border-amber-800 dark:bg-amber-950/20">
+                    <Alert variant="atencao" className="mt-6">
                       <AlertTriangle size={16} />
-                      <AlertDescription className="space-y-3 text-amber-900 dark:text-amber-100">
+                      <AlertDescription className="space-y-3">
                         <p>
                           Preencha os campos obrigatórios para liberar o botão {editingRep ? 'Atualizar REP' : 'Criar REP'}.
                         </p>

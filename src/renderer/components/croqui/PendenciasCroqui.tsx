@@ -33,7 +33,7 @@ export function PendenciasCroqui({ laudoId, pendentes }: { laudoId: string; pend
 
   return (
     <div className="space-y-2">
-      <Alert className="border-amber-200 bg-amber-50 py-3 text-amber-950 dark:border-amber-900/70 dark:bg-amber-950/30 dark:text-amber-100">
+      <Alert variant="atencao" className="py-3">
         <AlertDescription>
           Croquis fora do laudo: <strong>{foraDoLaudo}</strong>. Com alterações não aplicadas: <strong>{naoAplicados}</strong>.
           Concluir mantém as figuras já inseridas e descarta os croquis editáveis e essas pendências.
