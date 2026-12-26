@@ -2,11 +2,10 @@
 
 ## Escopo e fontes de verdade
 
-Este domínio documenta as automações de integração, atualização de dependências, preparação e promoção de releases. As fontes canônicas são:
+Este domínio documenta as automações de integração, preparação e promoção de releases. As fontes canônicas são:
 
 - `.github/workflows/ci.yml` para a CI;
 - `.github/workflows/e2e-smoke.yml` para o smoke E2E manual no Electron;
-- `.github/dependabot.yml` para a automação gerenciada **Dependabot Updates**;
 - `.github/workflows/release.yml` para **Preparar release**;
 - `.github/workflows/promover-release.yml` para **Promover release**;
 - `scripts/release/**` para validação, manifesto, assinatura e geração do feed;
@@ -40,13 +39,11 @@ Mudanças em versão do manifesto, serialização canônica, chave, canal, plata
 |---|---|---|---|
 | CI | `workflow_dispatch`, `pull_request` para `main` e `push` em `main` | validar tipos, lint, testes funcionais, scripts de release e build | nenhuma |
 | Smoke E2E Electron | `workflow_dispatch` | criar e salvar um laudo em Electron real, com perfil isolado | nenhuma |
-| Dependabot Updates | agenda de `.github/dependabot.yml` | abrir PRs mensais conjuntos de atualização para npm e GitHub Actions | PRs na `main`, gerenciados pelo GitHub |
 | Preparar release | `workflow_dispatch` | validar a solicitação, construir pacotes, assinar o manifesto e criar release em rascunho | tag e rascunho no GitHub Releases |
 | Promover release | `workflow_dispatch` | promover, reprocessar ou suspender uma release e implantar o feed assinado | release pública, GitHub Pages e remoção de instaladores antigos |
 
 ```text
-Dependabot Updates ─┐
-branch/PR ──────────┴─> CI
+branch/PR -> CI
 
 main + despacho manual
   -> Preparar release
@@ -82,23 +79,19 @@ O workflow manual **Smoke E2E Electron** executa em Windows e roda `npm run buil
 
 O grupo de concorrência combina workflow e PR ou referência. `cancel-in-progress: true` descarta a execução anterior da mesma origem quando chega uma revisão nova.
 
-A CI não recebe segredo de assinatura e não cria tag, release, deployment ou asset. PRs criados pelo Dependabot também disparam este workflow. Pela semântica do GitHub, essas execuções são tratadas como vindas de fork, com `GITHUB_TOKEN` somente leitura e sem acesso aos secrets comuns; o workflow atual é compatível porque só solicita leitura e não consome secrets.
+A CI não recebe segredo de assinatura e não cria tag, release, deployment ou asset. Se o Dependabot abrir um PR, ele também dispara este workflow. Pela semântica do GitHub, essa execução é tratada como vinda de fork, com `GITHUB_TOKEN` somente leitura e sem acesso aos secrets comuns; o workflow atual é compatível porque só solicita leitura e não consome secrets.
 
 O requisito do projeto é Node.js `>=24.21.0 <25` com npm `>=11.17.0 <12`. `.nvmrc`, CI, preparação e promoção fixam Node.js 24.21.0. Todos os jobs que instalam dependências usam `npm ci --strict-allow-scripts`; novos lifecycle scripts falham até serem classificados em `allowScripts`. Ao elevar qualquer versão, revisar em conjunto `.nvmrc`, `package.json`, lockfile e todos os workflows.
 
 Limitação atual: `actions/checkout@v7` e `actions/setup-node@v7` são referenciadas por tag na CI. Os workflows de release fixam as Actions por SHA completo.
 
-## Dependabot Updates
+## Alertas do Dependabot
 
-**Dependabot Updates** é uma automação hospedada pelo GitHub, não um quarto arquivo em `.github/workflows/`. `.github/dependabot.yml` define o grupo multi-ecossistema `atualizacoes-mensais`, direcionado à `main`, no fuso `America/Sao_Paulo`:
+O Dependabot é usado somente para alertas de vulnerabilidade e de malware, exibidos na aba *Security* do GitHub. O repositório não tem `.github/dependabot.yml`, portanto não há agenda de atualização de versões nem PRs automáticos dessa origem.
 
-| Escopo | Agenda | Limite de PRs abertos | Agrupamento |
-|---|---|---:|---|
-| npm + github-actions | dia 1 de cada mês, 09:00 | 1 para o grupo | atualizações de versão entram no mesmo PR multi-ecossistema |
-| segurança npm | conforme o Dependabot | — | grupo `npm-seguranca` |
-| segurança GitHub Actions | conforme o Dependabot | — | grupo `github-actions-seguranca` |
+A política é manter desligadas, em *Settings > Advanced Security*, as opções *Dependabot security updates* e *Grouped security updates*, que abrem PRs de correção. Essas opções ficam no GitHub, fora do controle de versão. *Dependency graph* permanece ligado, pois os alertas dependem dele.
 
-As atualizações de versão de npm e GitHub Actions pertencem ao mesmo PR mensal. As atualizações de segurança permanecem agrupadas separadamente por ecossistema. Os PRs resultantes seguem o mesmo fluxo de revisão e CI dos demais PRs. A configuração não habilita auto-merge nem concede acesso a segredos.
+As atualizações de dependências são manuais, em branch de trabalho, e seguem o mesmo fluxo de revisão e CI dos demais PRs. Os alertas não avisam sobre versões novas sem vulnerabilidade conhecida.
 
 ## Preparar release
 
@@ -257,7 +250,7 @@ A própria CI executa esses testes, e o workflow de preparação dispara e conso
 | Alteração | Revisar em conjunto |
 |---|---|
 | comandos ou gates da CI | `.github/workflows/ci.yml`, `package.json` e testes afetados |
-| política de dependências | `.github/dependabot.yml`, CI e proteção da `main` |
+| política de dependências | opções do Dependabot no GitHub, CI e proteção da `main` |
 | plataforma, arquitetura ou formato | `release.yml`, `electron-builder.yml`, `gerar-manifesto.mjs`, `manifesto.mjs`, atualizador e testes |
 | manifesto ou assinatura | scripts de release, chave pública do aplicativo, serviço de atualização e testes |
 | versão do projeto | `package.json`, os dois campos de versão do `package-lock.json`, `planejar-versao.mjs`, workflow de preparação e testes |

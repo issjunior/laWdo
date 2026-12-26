@@ -51,7 +51,7 @@ Sem estratégia definida, preferir merge commit (`--no-ff`).
 
 ## Dependências e PRs automáticos
 
-`Dependency graph` e Dependabot estão ativos para `npm` e `github-actions`. Agenda e grupos: `.github/dependabot.yml` e [Workflows](../11%20github%20actions/workflows_github_actions.md#dependabot-updates). Versões instaladas e baseline de Node: `package.json`, `package-lock.json`, `.nvmrc` e CI.
+O Dependabot emite somente alertas, sem agenda de atualização de versões; as atualizações de `npm` e `github-actions` são manuais. Política: [Workflows](../11%20github%20actions/workflows_github_actions.md#alertas-do-dependabot). Versões instaladas e baseline de Node: `package.json`, `package-lock.json`, `.nvmrc` e CI.
 
 Ao revisar PRs, especialmente automáticos:
 
