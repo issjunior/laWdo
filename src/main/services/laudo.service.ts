@@ -3,6 +3,7 @@ import { esquemaRespostasIncorporadas } from '../../shared/types/laudo-bkp.types
 import { capturarApresentacaoLaudo } from './apresentacao-laudo.service.js';
 import { obterPreviaEditorImagemLaudo } from './imagem-laudo.service.js';
 import { criarRevisaoSecaoB601, preservarComplementoB601, preservarDescricaoAgrupadaB601, preservarRevisoesB601, preservarTextoPecasB601, reterDescricoesPendentesB601, revisarPecasAusentesB601, sinalizarDescricaoDesatualizadaB601 } from './b601-secoes.service.js';
+import { preservarArmasB602 } from './b602-secoes.service.js';
 import { calcularNumeracaoSecoes } from '../../shared/utils/numeracao-secoes.js';
 import { BaseService } from './base.service.js';
 import { LaudoRow } from '../types/database.js';
@@ -630,7 +631,8 @@ class LaudoService extends BaseService<LaudoRow> {
             ? blocoAtual.conteudo
             : preservarTextoPecasB601(blocoBase.conteudo, htmlAtual, camposEspecificos.b601);
         } else {
-          conteudoBaseEscolhido = this._preservarBlocosPericiaisB602(blocoBase.conteudo, blocoAtual?.conteudo || '');
+          const conteudoAtual = blocoAtual?.conteudo || '';
+          conteudoBaseEscolhido = preservarArmasB602(this._preservarBlocosPericiaisB602(blocoBase.conteudo, conteudoAtual), conteudoAtual);
         }
       }
       if (camposEspecificos.b601) {

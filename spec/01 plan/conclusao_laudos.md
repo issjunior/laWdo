@@ -2,6 +2,8 @@
 
 A conclusão dos laudos passará a acompanhar a quantidade, as peças, os resultados e os lacres de cada REP, em texto editável e igual em qualquer template. O plano ainda não foi implementado e depende de autorização.
 
+Os itens a e b de cada arma e a preservação do texto do perito ao atualizar a REP estão no plano das [características da arma](caracteristicas_arma.md), que deve vir antes. Ordem recomendada: características da arma, lacres, conclusão.
+
 **Andamento**
 
 - [x] Plano avaliado e decisões registradas
@@ -19,8 +21,9 @@ A conclusão dos laudos passará a acompanhar a quantidade, as peças, os result
 | Cartuchos | Começam como "eficientes", com um seletor por linha da REP e a mesma cor e pendência |
 | Itens c e d de cada arma | Sincronizados com a conclusão |
 | I-801 | Seletor com frases prontas, incluindo remarcação e revelação; o inconclusivo indica o motivo, escolhido em lista; destinação só quando houver lacre de saída |
-| Correções nos modelos e no código | As oito encontradas na avaliação entram no plano |
+| Correções nos modelos e no código | As oito encontradas na avaliação foram aprovadas; a 1 e a 2 ficam no plano das características da arma |
 | Dado ausente | `XXX`, com a formatação já existente |
+| Frases automáticas | Sem edição geral, pois variam por gênero, quantidade, resultado e lacre; ajuste pontual por duplo clique |
 
 ## Situação atual
 
@@ -192,7 +195,7 @@ Reutilizar o campo reservado existente, sem marcação nem estilo novos: `criarC
 
 ### 1. Módulo compartilhado: `src/shared/conclusao/`
 
-- `pecas.ts`: item normalizado (chave, referência, código, quantidade, unidade, lacres, resultado) e mapa por código com singular, plural e gênero, incluindo os tipos do I-801. Tipo informado mas fora do mapa vira "item/itens"; medida não unitária ou decimal mantém número e unidade.
+- `pecas.ts`: item normalizado (chave, referência, código, quantidade, unidade, lacres, resultado) e mapa por código com singular, plural e gênero, incluindo os tipos do I-801. Para as armas, reutiliza e amplia `b602-nomes-armas.catalogo.ts`, criado no plano das características da arma. Tipo informado mas fora do mapa vira "item/itens"; medida não unitária ou decimal mantém número e unidade.
 - `lacres.ts`: agrupamento por lacre, resumo, parágrafo de destinação e linhas da tabela. Tem junção própria, com vírgula ou ponto e vírgula, pois `juntarComE` ficaria ambíguo com as referências.
 - `resultado.ts`: opções por natureza, valor inicial, estado (confirmado, a confirmar ou pendente) e frases concordadas. Lê `funcionamento` (57, 56, 100).
 - [numero-extenso.ts](../../src/shared/utils/numero-extenso.ts): parâmetro opcional de gênero (uma, duas, duzentas); o padrão continua masculino.
@@ -213,12 +216,12 @@ Reutilizar o campo reservado existente, sem marcação nem estilo novos: `criarC
 
 ### 3. Modelos
 
-- Novas versões em `src/main/templates/integrados/`, sem alterar as publicadas: B-602 v13, B-601 v4, B-601 Local com Necropsia v6 e I-801 v3. Atualizar `catalogo.ts`.
+- Novas versões em `src/main/templates/integrados/`, sem alterar as publicadas: B-602 v14 (a v13 é a das características da arma), B-601 v4, B-601 Local com Necropsia v6 e I-801 v3. Atualizar `catalogo.ts`.
 - **Um único bloco condicional por seção**, com a variação dentro dos placeholders. Blocos separados para singular e plural não voltariam depois de removidos na sincronização.
 - **I-801 ganha CONSIDERAÇÕES FINAIS.** Como seção própria, ela é criada pela sincronização quando o lacre é preenchido depois do laudo. O comportamento foi conferido na montagem de seções, com a condição equivalente do B-602; falta validar no aplicativo.
 - Sem `<div>` dentro do bloco. Não usar as condições de cartuchos ou estojos na CONCLUSÃO, pois a seção passaria a ser refeita a partir da REP e perderia edições.
 - Os itens c e d do B-602 passam a usar `b602_arma_1_texto_eficiencia` e `b602_arma_1_texto_coleta`. Não editar `TEXTOS_ESTOJOS_B602`, do qual versões publicadas dependem.
-- **Itens c e d na arma certa:** `_preservarBlocosPericiaisB602` ([laudo.service.ts](../../src/main/services/laudo.service.ts)) devolve o bloco antigo como estava. Ao preservar, usar os atributos de identidade do bloco novo (`data-cond-bloco`, `data-cond-origem` e `data-arma-indice`) e as referências `b602_arma_<n>_` da posição atual. Texto, escolha e supressão vêm do bloco antigo. Sem isso, remover uma arma anterior elimina os blocos das seguintes, e reordenar mostraria o resultado de outra.
+- **Itens c e d na arma certa:** depende da [Etapa 1 das características da arma](caracteristicas_arma.md#etapa-1-preservar-o-que-o-perito-escreveu), que preserva a arma inteira e atualiza sua posição. A escolha do seletor acompanha a arma. Sem essa etapa, reordenar as armas mostraria o resultado de outra.
 
 ### 4. Condições dos blocos
 
@@ -257,8 +260,8 @@ Reutilizar o campo reservado existente, sem marcação nem estilo novos: `criarC
 
 ### 7. Etapas de entrega
 
-1. **Lacres:** módulo comum, resumo, tabela, menu desses itens, contagem de `XXX`, correção do bloco da arma e correções 6 a 8.
-2. **Conclusão:** resultado, destinação, itens c e d, seletores, cor, condições, correções 1 a 5 e novas versões dos modelos, publicadas uma única vez.
+1. **Lacres:** módulo comum, resumo, tabela, menu desses itens, contagem de `XXX` e correções 6 a 8.
+2. **Conclusão:** resultado, destinação, itens c e d, seletores, cor, condições, correções 3 a 5 e novas versões dos modelos, publicadas uma única vez.
 
 A segunda etapa concentra o risco, por causa dos seletores sincronizados. Separá-la permite usar os lacres antes.
 
@@ -276,16 +279,16 @@ Encontradas na avaliação e aprovadas para o plano.
 
 | Nº | Onde | Problema | Correção |
 |---|---|---|---|
-| 1 | B-602, item a e título da arma | "Trata-se de PISTOLA(S) marca..." | "Trata-se de pistola marca...", pelo mapa de nomes do módulo, na v13 |
-| 2 | B-602, item b | "Caracteristicas" sem acento | "Características", na v13 |
-| 3 | B-602, MATERIAL APRESENTADO | "Foi encaminhado... os seguintes materiais" | "Foram encaminhados", na v13 |
+| 1 | B-602, item a e título da arma | "Trata-se de PISTOLA(S) marca..." | Movida para as [características da arma](caracteristicas_arma.md) |
+| 2 | B-602, item b | "Caracteristicas" sem acento | Movida para as [características da arma](caracteristicas_arma.md) |
+| 3 | B-602, MATERIAL APRESENTADO | "Foi encaminhado... os seguintes materiais" | "Foram encaminhados", na v14 |
 | 4 | I-801, DO EXAME | "da motocicleta" fixo; "constatou se" | Tipo da REP com artigo e "constatou-se", na v3 |
 | 5 | I-801, PREÂMBULO | "o Perito" fixo; "veículo adiante descrito, recebidos" | Placeholders de tratamento e "recebido", na v3 |
 | 6 | I-801, tabela de itens | "TABELA – ITENS EXAMINADOS" nunca é numerada | "TABELA 1 – ITENS EXAMINADOS" |
 | 7 | [pendencias-conclusao-laudo.ts](../../src/renderer/lib/pendencias-conclusao-laudo.ts) | Conta o PREÂMBULO, que não tem número, e desloca em um a seção indicada no aviso | Usar `calcularNumeracaoSecoes` |
 | 8 | Referências a `01 planejamento/`, pasta que não existe mais | `AGENTS.md` e `manifesto.json` a citam como spec, e a auditoria sugere criar documentos nela; `workflows_github_actions.md` aponta para um plano já removido | No `AGENTS.md`, descrever `01 plan/` como planos de implementação e progresso, fora das specs. Retirar o grupo do manifesto e a citação ao plano removido |
 
-- As correções 1 a 5 valem para laudos novos. O nome da arma na correção 1 usa placeholder próprio, sem mudar `b602_arma_N_tipo`, que laudos existentes utilizam.
+- As correções 3 a 5 valem para laudos novos.
 - A correção 6 alcança também laudos existentes que usam a tabela.
 
 ## Validação
@@ -296,7 +299,7 @@ Encontradas na avaliação e aprovadas para o plano.
 4. **`XXX`:** cada linha da tabela de dado ausente, no editor, na tabela e na exportação. Conferir destaque, aviso e contagem ao concluir, e que tudo some ao preencher.
 5. **A confirmar:** importar do GDL sem Funcionamento; confirmar a própria sugestão; mudar a REP depois da escolha; mudar o resultado com texto personalizado e usar "Manter este texto"; conferir a cor nos dois temas, a contagem no aviso e a ausência da marca na exportação.
 6. **Seletor:** trocar na conclusão e nos itens c e d, nos dois modos do editor; preencher o número do relatório; desfazer e refazer; salvar e reabrir; restaurar; exportar sem sobrar controle no documento.
-7. **Sincronização:** duas armas com resultados diferentes, remover a primeira e conferir que os textos da segunda permanecem; atualizar pelo GDL e manter a escolha; preencher e apagar o lacre do I-801 com o laudo já criado; abrir REP antiga sem perder o bloco de lacres.
+7. **Sincronização:** duas armas com resultados diferentes, remover a primeira, reordenar e conferir que a escolha do seletor continua na arma certa; atualizar pelo GDL e manter a escolha; preencher e apagar o lacre do I-801 com o laudo já criado; abrir REP antiga sem perder o bloco de lacres.
 8. **Outros templates:** inserir conclusão, destinação e tabela pelo menu em um modelo clonado e em um laudo existente.
 9. **Abrir e sair sem editar:** nenhum aviso de alteração pendente.
 10. **Tabelas de lacres e de itens do I-801:** numeração, largura e exportação.
@@ -304,7 +307,7 @@ Encontradas na avaliação e aprovadas para o plano.
 
 **Antes do PR, com aprovação do usuário:**
 
-- Testes de regressão do módulo de conclusão, do `XXX`, do estado a confirmar, do seletor, das condições dos blocos, da preservação dos itens c e d e do menu.
+- Testes de regressão do módulo de conclusão, do `XXX`, do estado a confirmar, do seletor, das condições dos blocos, da escolha do seletor por arma e do menu. A preservação do texto da arma é testada no plano das características da arma.
 - Atualização, via `/spec`, de [modelos integrados](../03%20laudo/templates_integrados.md), [bloco condicional](../03%20laudo/bloco_condicional.md), [menu de contexto](../03%20laudo/menu_contexto.md), [B-601](../03%20laudo/b601.md), [padrão de elaboração](../03%20laudo/padrao/padrao_elaboracao.md), [nova natureza de exame](../03%20laudo/padrao/nova_natureza_exame.md), [ciclo do placeholder](../05%20placeholder/ciclo_placeholder.md) e [registro central](../05%20placeholder/registro_central.md).
 
 ## Critérios de conclusão
