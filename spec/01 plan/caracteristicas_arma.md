@@ -117,7 +117,7 @@ Vale para laudos existentes e não depende de modelo novo. Testes em [preservaca
 
 **Modelo**
 
-- B-602 v13, derivada da v12. Item a usa `b602_arma_1_identificacao`; o título usa `b602_arma_1_nome`. Resolve as correções 1 e 2 do plano da conclusão.
+- B-602 v14, derivada da v13. Item a usa `b602_arma_1_identificacao`; o título usa `b602_arma_1_nome`. Resolve a correção 1 do plano da conclusão; o acento da correção 2 já saiu na v13.
 - Item b em um bloco `data-bloco-pericial="caracteristicas"`, com tópicos em lista e sem `<div>` interno.
 - Condição própria `b602_arma_N_caracteristicas_v1`, registrada em `normalizarCondicaoPorArma` e `avaliarCondicaoBloco` ([secao-builder.service.ts](../../src/main/services/secao-builder.service.ts)) e ativa para toda arma. Não usar `exibeBlocosPericiais`: é falso em REPs antigas, e o item b sumiria delas.
 - As letras dos itens não mudam.

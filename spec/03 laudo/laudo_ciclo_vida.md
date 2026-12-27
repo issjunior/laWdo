@@ -40,6 +40,8 @@ Concluir e excluir o laudo apagam a conversa do Assistente IA. Reabrir, inclusiv
 
 Mudar o laudo para **Concluído** ou **Entregue** apaga os rascunhos de croqui na mesma transação, mantendo as figuras inseridas; excluir o laudo também os apaga. A verificação de pendências da conclusão lista croquis não inseridos ou alterados depois da inserção. O `.bkp` de laudo em andamento leva os rascunhos, e a identidade conferida na importação considera as revisões deles (ver [Croqui de acidentes de trânsito](../16%20ferramentas/croqui_transito.md)).
 
+Antes de concluir ou entregar, a página carrega o conteúdo salvo e a REP, resolve os placeholders e conta por seção os `XXX` e as figuras-modelo. A resolução é necessária porque uma tabela da REP é gravada só como chave: seus `XXX` não existem no conteúdo salvo. O aviso numera as seções com `calcularNumeracaoSecoes()`, como no laudo, e permite prosseguir mesmo com pendências. Se o laudo ou a REP não puder ser carregado, a página mostra o erro e não muda o status. Reabrir não faz essa verificação. `laudos-conclusao.component.test.tsx` cobre esses casos.
+
 Os testes cobrem criação, seções repetíveis, blocos versionados, editor, salvamento concorrente, IA e undo. `atualizacao-rep-gdl.service.test.ts` verifica o encaminhamento do estado anterior à sincronização e `atualizar-rep-gdl-dialog.component.test.tsx` o fechamento após aplicação. A reconciliação GDL contra SQLite e HTML real ainda não tem teste de integração dedicado; aceitação visual ampla de docks e janelas destacadas permanece manual.
 
 ## Conteúdo salvo, pendências e concorrência

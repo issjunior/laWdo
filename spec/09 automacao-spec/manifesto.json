@@ -348,6 +348,7 @@
         "src/renderer/components/rep/exam-fields/integracao-gdl-b602.utils.ts",
         "src/renderer/components/rep/exam-fields/services/b602.service.ts",
         "src/shared/types/b602-gdl.types.ts",
+        "src/shared/utils/b602-pecas-projecao.ts",
         "src/shared/catalogos/b602-gdl.catalogo.ts",
         "src/shared/catalogos/b602-marcas-armas.catalogo.ts"
       ]
@@ -637,6 +638,7 @@
         "src/renderer/components/editor/**",
         "src/renderer/pages/TemplatesPage.tsx",
         "src/shared/utils/campo-reservado.ts",
+        "src/renderer/lib/campos-reservados.ts",
         "src/renderer/lib/apresentacao-placeholders.ts",
         "src/renderer/lib/exportacao-placeholders.ts",
         "src/shared/utils/b601-descricao-agrupada.ts",

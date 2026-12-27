@@ -2,7 +2,7 @@
 
 ## Significado e formato
 
-O marcador de dado pendente é `<span class="campo-reservado" data-reservado="true">XXX</span>`. Ele recebe destaque âmbar no TinyMCE e no HTML de saída. Diferente de uma chave de placeholder, o conteúdo do campo reservado é editável quando usado em templates.
+O marcador de dado pendente é `<span class="campo-reservado" data-reservado="true">XXX</span>`. Ele recebe destaque âmbar no TinyMCE e na pré-visualização em PDF. Nos arquivos exportados pelo editor (PDF, DOCX e ODT) o `XXX` sai como texto comum, sem destaque. Diferente de uma chave de placeholder, o conteúdo do campo reservado é editável quando usado em templates.
 
 ## Templates
 
@@ -16,9 +16,11 @@ O duplo clique em `XXX` âmbar ou placeholder azul elegível pela política de e
 
 `preencherCampoReservado()` grava o HTML codificado em `data-placeholder-personalizado-html`, troca o destaque por violeta e preserva `data-placeholder` quando a ocorrência veio de chave da REP. Sem chave, grava `data-placeholder-personalizado-livre`. O modal oferece **Restaurar valor da REP** apenas para ocorrência vinculada personalizada; a ação exige confirmação assíncrona, revalida a ocorrência, remove a sobreposição local e reaplica o mapa atual sem consultar GDL. A alteração nunca é enviada à REP ou ao GDL.
 
+Na coluna **Dito no Ofício**, `criarDitoNoOficio()` (`src/shared/placeholders/tabelas.ts`) deixa as aspas fora do campo e os espaços do `" XXX "` dentro dele. `obterHtmlCampo()` retira os espaços das pontas de um campo pendente ao abrir o diálogo; assim, o texto preenchido fica entre aspas e sem espaços sobrando.
+
 ## Laudos e exportação
 
-No laudo, `XXX` também representa ausência de valor resolvido e conteúdo narrativo vazio de bloco pericial não suprimido. Nesses casos ele é produzido pelo resolvedor de exportação e pelo modo `Dados da REP`, não por conversão do texto autoral. O campo pendente não impede preview, PDF, ODT ou exportação.
+No laudo, `XXX` também representa ausência de valor resolvido e conteúdo narrativo vazio de bloco pericial não suprimido. Nesses casos ele é produzido pelo resolvedor de exportação e pelo modo `Dados da REP`, não por conversão do texto autoral. O campo pendente não impede preview, PDF, ODT ou exportação, mas entra no aviso de pendências ao concluir o laudo (ver [Ciclo de vida](../03%20laudo/laudo_ciclo_vida.md)).
 
 A normalização anterior ao salvamento remove apenas atributos transitórios de apresentação de placeholders; preserva campos reservados que já pertençam ao conteúdo autoral. Um campo preenchido manualmente deixa de ser pendência; se havia chave de placeholder, ela continua no HTML canônico junto ao valor local codificado. Blocos suprimidos são removidos na exportação e, portanto, não recebem `XXX`.
 
@@ -37,7 +39,7 @@ A diferença entre `XXX` autoral e `XXX` derivado precisa ser preservada para qu
 
 ## Verificação
 
-`campos-reservados.test.ts` cobre personalização, restauração e rejeição de valor vazio; `editor-campo-laudo.component.test.tsx` cobre valor inicial estável, tipografia herdada, recuo e reabertura. Os padrões de tipografia e medidas são compartilhados em `tipografia-editor-laudo.ts` e `recuo-editor-laudo.ts`, conforme `spec/03 laudo/editor_texto.md`. A interação real de duplo clique e foco do diálogo permanece sujeita a smoke manual no TinyMCE.
+`campos-reservados.test.ts` cobre personalização, restauração, rejeição de valor vazio e preenchimento entre aspas; `dito-no-oficio.test.ts` cobre a coluna do ofício no B-601 e no B-602; `editor-campo-laudo.component.test.tsx` cobre valor inicial estável, tipografia herdada, recuo e reabertura. Os padrões de tipografia e medidas são compartilhados em `tipografia-editor-laudo.ts` e `recuo-editor-laudo.ts`, conforme `spec/03 laudo/editor_texto.md`. A interação real de duplo clique e foco do diálogo permanece sujeita a smoke manual no TinyMCE.
 
 ## Pendências estruturadas do B-601
 

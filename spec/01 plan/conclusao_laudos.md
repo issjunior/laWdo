@@ -186,10 +186,10 @@ Reutilizar o campo reservado existente, sem marcação nem estilo novos: `criarC
 - **Seletor pendente:** usa o estilo existente `seletor-tabela-pendente`. Na exportação sai o campo reservado, sem o controle.
 - Preencher o dado na REP ou escolher no seletor elimina o `XXX`.
 
-**Contagem ao concluir.** `identificarPendenciasConclusaoLaudo` lê o conteúdo salvo, em que o placeholder guarda só a chave. Por isso, um `XXX` vindo de placeholder não entra no aviso. Em `handleUpdateStatus` ([LaudosPage.tsx](../../src/renderer/pages/LaudosPage.tsx)), resolver os placeholders com `criarSessaoPlaceholders` antes de contar.
+**Contagem ao concluir (feita).** `handleUpdateStatus` ([LaudosPage.tsx](../../src/renderer/pages/LaudosPage.tsx)) resolve os placeholders com `montarSessaoPlaceholdersDaRep` antes de contar. Assim, o aviso já inclui os `XXX` vindos da REP. Falta incluir as sugestões a confirmar.
 
 - Contar as sugestões a confirmar **antes** da limpeza da exportação. Ela remove a marca, e a contagem no resultado final daria sempre zero.
-- O aviso passa a incluir campos pendentes de **qualquer** seção, também em laudos existentes.
+- O aviso já inclui campos pendentes de **qualquer** seção, também em laudos existentes.
 
 ## Implementação
 
@@ -216,7 +216,7 @@ Reutilizar o campo reservado existente, sem marcação nem estilo novos: `criarC
 
 ### 3. Modelos
 
-- Novas versões em `src/main/templates/integrados/`, sem alterar as publicadas: B-602 v14 (a v13 é a das características da arma), B-601 v4, B-601 Local com Necropsia v6 e I-801 v3. Atualizar `catalogo.ts`.
+- Novas versões em `src/main/templates/integrados/`, sem alterar as publicadas: B-602 v15 (a v14 é a das características da arma), B-601 v6, B-601 Local com Necropsia v7 e I-801 v4. Atualizar `catalogo.ts`.
 - **Um único bloco condicional por seção**, com a variação dentro dos placeholders. Blocos separados para singular e plural não voltariam depois de removidos na sincronização.
 - **I-801 ganha CONSIDERAÇÕES FINAIS.** Como seção própria, ela é criada pela sincronização quando o lacre é preenchido depois do laudo. O comportamento foi conferido na montagem de seções, com a condição equivalente do B-602; falta validar no aplicativo.
 - Sem `<div>` dentro do bloco. Não usar as condições de cartuchos ou estojos na CONCLUSÃO, pois a seção passaria a ser refeita a partir da REP e perderia edições.
@@ -260,8 +260,8 @@ Reutilizar o campo reservado existente, sem marcação nem estilo novos: `criarC
 
 ### 7. Etapas de entrega
 
-1. **Lacres:** módulo comum, resumo, tabela, menu desses itens, contagem de `XXX` e correções 6 a 8.
-2. **Conclusão:** resultado, destinação, itens c e d, seletores, cor, condições, correções 3 a 5 e novas versões dos modelos, publicadas uma única vez.
+1. **Lacres:** módulo comum, resumo, tabela, menu desses itens e correção 8.
+2. **Conclusão:** resultado, destinação, itens c e d, seletores, cor, condições, o que resta da correção 4 e novas versões dos modelos, publicadas uma única vez.
 
 A segunda etapa concentra o risco, por causa dos seletores sincronizados. Separá-la permite usar os lacres antes.
 
@@ -280,12 +280,12 @@ Encontradas na avaliação e aprovadas para o plano.
 | Nº | Onde | Problema | Correção |
 |---|---|---|---|
 | 1 | B-602, item a e título da arma | "Trata-se de PISTOLA(S) marca..." | Movida para as [características da arma](caracteristicas_arma.md) |
-| 2 | B-602, item b | "Caracteristicas" sem acento | Movida para as [características da arma](caracteristicas_arma.md) |
-| 3 | B-602, MATERIAL APRESENTADO | "Foi encaminhado... os seguintes materiais" | "Foram encaminhados", na v14 |
-| 4 | I-801, DO EXAME | "da motocicleta" fixo; "constatou se" | Tipo da REP com artigo e "constatou-se", na v3 |
-| 5 | I-801, PREÂMBULO | "o Perito" fixo; "veículo adiante descrito, recebidos" | Placeholders de tratamento e "recebido", na v3 |
-| 6 | I-801, tabela de itens | "TABELA – ITENS EXAMINADOS" nunca é numerada | "TABELA 1 – ITENS EXAMINADOS" |
-| 7 | [pendencias-conclusao-laudo.ts](../../src/renderer/lib/pendencias-conclusao-laudo.ts) | Conta o PREÂMBULO, que não tem número, e desloca em um a seção indicada no aviso | Usar `calcularNumeracaoSecoes` |
+| 2 | B-602, item b | "Caracteristicas" sem acento | Acento corrigido na v13; o item b é refeito nas [características da arma](caracteristicas_arma.md) |
+| 3 | B-602, MATERIAL APRESENTADO | "Foi encaminhado... os seguintes materiais" | Feita na v13 |
+| 4 | I-801, DO EXAME | "da motocicleta" fixo; "constatou se" | "constatou-se" feita na v3, com "do veículo" fixo. Falta o tipo da REP com artigo, na v4 |
+| 5 | I-801, PREÂMBULO | "o Perito" fixo; "veículo adiante descrito, recebidos" | Feita na v3 |
+| 6 | I-801, tabela de itens | "TABELA – ITENS EXAMINADOS" nunca é numerada | Feita: "TABELA 1 – ITENS EXAMINADOS" |
+| 7 | [pendencias-conclusao-laudo.ts](../../src/renderer/lib/pendencias-conclusao-laudo.ts) | Conta o PREÂMBULO, que não tem número, e desloca em um a seção indicada no aviso | Feita, com `calcularNumeracaoSecoes` |
 | 8 | Referências a `01 planejamento/`, pasta que não existe mais | `AGENTS.md` e `manifesto.json` a citam como spec, e a auditoria sugere criar documentos nela; `workflows_github_actions.md` aponta para um plano já removido | No `AGENTS.md`, descrever `01 plan/` como planos de implementação e progresso, fora das specs. Retirar o grupo do manifesto e a citação ao plano removido |
 
 - As correções 3 a 5 valem para laudos novos.
