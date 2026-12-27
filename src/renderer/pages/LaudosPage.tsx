@@ -16,6 +16,7 @@ import { useAtalhoSalvarLaudo } from '@/hooks/useAtalhoSalvarLaudo';
 import { useEsperaSenha } from '@/hooks/useEsperaSenha';
 import { avaliarPendenciasCroqui, useCroquiLaudo } from '@/hooks/useCroquiLaudo';
 import type { CroquiPendente } from '@/components/croqui/PendenciasCroqui';
+import type { ParteApresentacaoLaudo } from '@shared/configuracoes/apresentacao-laudo';
 import { permiteCroqui } from '@shared/croqui/catalogo';
 import { useBuscaTextoLaudo } from '@/hooks/useBuscaTextoLaudo';
 import { BarraBuscaLaudo } from '@/components/laudo/editor/BarraBuscaLaudo';
@@ -243,6 +244,7 @@ const isLaudoConteudo = (valor: unknown): valor is LaudoConteudo => (
 
 const PendenciasCroqui = React.lazy(() => import('@/components/croqui/PendenciasCroqui').then(modulo => ({ default: modulo.PendenciasCroqui })));
 const CroquiLaudoDialog = React.lazy(() => import('@/components/croqui/CroquiLaudoDialog').then(modulo => ({ default: modulo.CroquiLaudoDialog })));
+const ApresentacaoLaudoDialog = React.lazy(() => import('@/components/cabecalho/ApresentacaoLaudoDialog').then(modulo => ({ default: modulo.ApresentacaoLaudoDialog })));
 const FerramentaProjeteis = React.lazy(() => import('@/components/projeteis/FerramentaProjeteis').then(modulo => ({ default: modulo.FerramentaProjeteis })));
 
 async function buscarConteudoLaudo(id: string): Promise<LaudoConteudo> {
@@ -1360,6 +1362,8 @@ export const LaudosPage: React.FC = () => {
   };
 
   const botaoCroquiRef = useRef<HTMLElement | null>(null);
+  const [apresentacaoAberta, setApresentacaoAberta] = useState<ParteApresentacaoLaudo | null>(null);
+  const botaoApresentacaoRef = useRef<HTMLElement | null>(null);
   const croqui = useCroquiLaudo({
     laudoId: editando?.id,
     editorUnico: editorMode === 'single',
@@ -2874,6 +2878,7 @@ export const LaudosPage: React.FC = () => {
     aberturaLaudoRef.current += 1;
     setConsultaProjeteis(null);
     croqui.fechar();
+    setApresentacaoAberta(null);
     setEditando(null);
     cacheComparacaoRef.current = null;
     setSecoes([]);
@@ -3056,13 +3061,13 @@ export const LaudosPage: React.FC = () => {
   };
 
   const salvarPeloAtalho = () => {
-    if (!editando || inicializando || salvando || carregandoPreview || exportando || projeteisAberto || croqui.aberto) return;
+    if (!editando || inicializando || salvando || carregandoPreview || exportando || projeteisAberto || croqui.aberto || apresentacaoAberta !== null) return;
     void handleSalvar();
   };
 
   useAtalhoSalvarLaudo({
     ativo: Boolean(editando),
-    bloqueado: inicializando || salvando || carregandoPreview || exportando || projeteisAberto || croqui.aberto,
+    bloqueado: inicializando || salvando || carregandoPreview || exportando || projeteisAberto || croqui.aberto || apresentacaoAberta !== null,
     onSalvar: salvarPeloAtalho,
   });
 
@@ -3570,6 +3575,10 @@ export const LaudosPage: React.FC = () => {
               onModoConteudoChange={setModoVisualizacaoPlaceholders}
               onModoOrganizacaoChange={handleEditorModeChange}
               onAbrirIndicePlaceholders={abrirIndicePlaceholders}
+              onEditarApresentacao={editando.status === 'Em andamento' ? parte => {
+                botaoApresentacaoRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+                setApresentacaoAberta(parte);
+              } : undefined}
             />
 
 
@@ -3888,6 +3897,22 @@ export const LaudosPage: React.FC = () => {
         {croqui.aberto && <React.Suspense fallback={<div className="fixed inset-0 z-50 flex items-center justify-center bg-background/70 text-sm text-muted-foreground" role="status">Carregando croqui...</div>}>
           <CroquiLaudoDialog key={editando.id} laudoId={editando.id} situarFigura={croqui.situarFigura} aplicarFigura={croqui.aplicarFigura}
             onFechar={() => { croqui.fechar(); queueMicrotask(() => botaoCroquiRef.current?.focus()); }} />
+        </React.Suspense>}
+        {apresentacaoAberta && <React.Suspense fallback={<div className="fixed inset-0 z-50 flex items-center justify-center bg-background/70 text-sm text-muted-foreground" role="status">Carregando cabeçalho e fechamento...</div>}>
+          <ApresentacaoLaudoDialog
+            key={editando.id}
+            abaInicial={apresentacaoAberta}
+            laudoId={editando.id}
+            apresentacaoJson={editando.apresentacao_json}
+            categorias={categorias}
+            placeholders={placeholders}
+            placeholderChaves={placeholderChaves}
+            onSalvo={salvo => {
+              setEditando(atual => atual?.id === salvo.id ? { ...atual, apresentacao_json: salvo.apresentacao_json, updated_at: salvo.updated_at } : atual);
+              setLaudos(atuais => atuais.map(item => item.id === salvo.id ? { ...item, updated_at: salvo.updated_at } : item));
+            }}
+            onFechar={() => { setApresentacaoAberta(null); queueMicrotask(() => botaoApresentacaoRef.current?.focus()); }}
+          />
         </React.Suspense>}
         <AtalhosLaudoDialog aberto={atalhosLaudoAberto} onAbertoChange={setAtalhosLaudoAberto} />
         <CorretorOrtograficoDialog aberto={corretorAberto} onAbertoChange={definirCorretorAberto} />

@@ -1,4 +1,5 @@
 import { obterContextoWizardLaudo, calcularPecasDoLaudo } from '../../services/laudo-estrutura.service.js';
+import { esquemaPersonalizacaoLaudo } from '../../../shared/configuracoes/apresentacao-laudo.js';
 import { esquemaRespostasIncorporadas } from '../../../shared/types/laudo-bkp.types.js';
 import { authSessaoService } from '../../services/auth-sessao.service.js';
 import { STATUS_LAUDO } from '../../utils/data-civil.js';
@@ -154,6 +155,33 @@ export const registerLaudoHandlers = (): void => {
         success: false,
         error: error instanceof Error ? error.message : 'Erro desconhecido',
       };
+    }
+  });
+
+  /**
+   * Atualizar o cabeçalho e/ou o fechamento somente de um laudo
+   */
+  ipcMain.handle('laudo:atualizarApresentacao', async (event, laudoId: unknown, personalizacao: unknown) => {
+    try {
+      const usuarioId = authSessaoService.exigir(event.sender.id);
+      if (typeof laudoId !== 'string' || !laudoId) return { success: false, error: 'ID do laudo inválido' };
+      const validado = esquemaPersonalizacaoLaudo.safeParse(personalizacao);
+      if (!validado.success) return { success: false, error: 'Cabeçalho ou fechamento inválido' };
+      const { cabecalho, fechamento } = validado.data;
+      const laudo = await laudoService.atualizarApresentacao(laudoId, validado.data);
+
+      const rep = await repService.findById(laudo.rep_id);
+      const partes = cabecalho && fechamento ? 'Cabeçalho e fechamento' : cabecalho ? 'Cabeçalho' : 'Fechamento';
+      auditCicloVida(usuarioId, 'laudo', laudoId, 'atualizacao',
+        `Personalização do laudo da Requisição ${rep?.numero ?? laudo.rep_id}: ${partes}`,
+        null,
+        { versao: laudo.versao },
+      );
+
+      return { success: true, data: { id: laudo.id, apresentacao_json: laudo.apresentacao_json, updated_at: laudo.updated_at } };
+    } catch (error) {
+      logError('Erro ao atualizar cabeçalho e fechamento do laudo', { laudoId, error });
+      return { success: false, error: error instanceof Error ? error.message : 'Erro inesperado' };
     }
   });
 

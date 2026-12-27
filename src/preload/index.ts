@@ -79,6 +79,7 @@ import type { AmostraDesempenho, EstadoCapturaDesempenho, EventoDesempenhoEntrad
 import type { EstadoCapturaLogs, ResumoCapturaLogs, SondaCapturaLogs } from '../shared/captura-logs/contratos.js';
 import type { EventoEditorLaudo } from '../shared/diagnostico/contratos.js';
 import type { LaudoConteudo, LaudoResumoLista } from '../shared/types/laudo.types.js';
+import type { PersonalizacaoLaudo } from '../shared/configuracoes/apresentacao-laudo.js';
 
 // O preload sandboxado não pode carregar módulos locais em tempo de execução.
 function progressoIaValidoNoPreload(valor: unknown): valor is ProgressoIa {
@@ -378,6 +379,7 @@ export interface IpcAPI {
     findById: (id: string) => Promise<UserResponse<LaudoConteudo | null>>;
     findByRepId: (repId: string) => Promise<UserResponse>;
     updateConteudo: (laudoId: string, conteudo: string) => Promise<UserResponse>;
+    atualizarApresentacao: (laudoId: string, personalizacao: PersonalizacaoLaudo) => Promise<UserResponse>;
     create: (data: { rep_id: string; template_id: string }) => Promise<UserResponse>;
     delete: (laudoId: string) => Promise<UserResponse>;
     updateStatus: (laudoId: string, status: string) => Promise<UserResponse>;
@@ -778,6 +780,7 @@ const ALLOWED_CHANNELS = new Set([
   'laudo:contextoWizard',
   'laudo:calcularPecasWizard',
   'laudo:updateConteudo',
+  'laudo:atualizarApresentacao',
   'laudo:create',
   'laudo:delete',
   'laudo:updateStatus',
@@ -1895,6 +1898,7 @@ contextBridge.exposeInMainWorld('ipcAPI', {
     findById: (id: string) => invocarComDiagnostico('laudo:findById', id),
     findByRepId: (repId: string) => invocarComDiagnostico('laudo:findByRepId', repId),
     updateConteudo: (laudoId: string, conteudo: string) => invocarComDiagnostico('laudo:updateConteudo', laudoId, conteudo),
+    atualizarApresentacao: (laudoId: string, personalizacao: PersonalizacaoLaudo) => invocarComDiagnostico('laudo:atualizarApresentacao', laudoId, personalizacao),
     create: (data: { rep_id: string; template_id: string }) => invocarComDiagnostico('laudo:create', data),
     delete: (laudoId: string) => invocarComDiagnostico('laudo:delete', laudoId),
     updateStatus: (laudoId: string, status: string) => invocarComDiagnostico('laudo:updateStatus', laudoId, status),

@@ -92,22 +92,26 @@ export function AlteracoesPendentesProvider({ children }: { children: ReactNode 
 
   const salvar = useCallback(async () => {
     if (ocupadoRef.current) return;
-    const registro = registroAtivo();
-    if (!registro) { concluir(); return; }
+    // Mais de uma tela pode ter alterações, como o texto e o cabeçalho do mesmo laudo.
+    const pendentes = Array.from(registrosRef.current.values()).filter(registro => registro.verificar() || registro.salvando);
+    if (pendentes.length === 0) { concluir(); return; }
     ocupadoRef.current = true;
     setSalvando(true);
     setErro(null);
     try {
-      const salvo = await registro.salvar();
-      if (salvo) concluir();
-      else setErro(registro.erro() || 'Não foi possível salvar todas as alterações. Tente novamente.');
+      for (const registro of pendentes) {
+        if (await registro.salvar()) continue;
+        setErro(registro.erro() || 'Não foi possível salvar todas as alterações. Tente novamente.');
+        return;
+      }
+      concluir();
     } catch (falha: unknown) {
       setErro(falha instanceof Error ? falha.message : 'Não foi possível salvar o laudo.');
     } finally {
       ocupadoRef.current = false;
       setSalvando(false);
     }
-  }, [concluir, registroAtivo]);
+  }, [concluir]);
 
   const listarPendencias = useCallback(() => {
     return Array.from(registrosRef.current.entries())
@@ -116,6 +120,7 @@ export function AlteracoesPendentesProvider({ children }: { children: ReactNode 
         ? 'O Editor de Laudos possui alterações não salvas.'
         : chave === 'importacao-template' ? 'A revisão de importação de template possui alterações não salvas.'
         : chave === 'cadastro-rep-b601' ? 'O cadastro da REP B-601 possui alterações não salvas.'
+        : chave === 'apresentacao-laudo' ? 'O cabeçalho ou o fechamento do laudo possui alterações não salvas.'
         : chave === 'croqui' ? 'O croqui possui alterações não salvas.'
         : 'O Wizard de Laudos possui alterações não salvas.');
   }, []);
