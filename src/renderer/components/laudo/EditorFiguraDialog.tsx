@@ -5,7 +5,7 @@ import { RotateCcw, RotateCw, FlipHorizontal2, FlipVertical2, Crop, Type, Plus, 
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Slider } from '@/components/ui/slider';
-import { carregarImagemFigura, desenharTextosFigura, normalizarAnguloFigura, renderizarFigura, type AreaTextoFigura } from '@/lib/renderizacao-figura';
+import { carregarImagemFigura, codificarFiguraEditada, desenharTextosFigura, normalizarAnguloFigura, renderizarFigura, type AreaTextoFigura } from '@/lib/renderizacao-figura';
 import type { TextoFigura, AjustesFigura } from '@shared/types/imagem-laudo.types';
 
 export type { AjustesFigura } from '@shared/types/imagem-laudo.types';
@@ -205,7 +205,7 @@ export function EditorFiguraDialog({ aberto, origem, ajustesIniciais, onAbertoCh
       if (!imagem) throw new Error('Aguarde o carregamento da imagem.');
       const canvas = renderizarFigura(imagem, ajustes);
       if (ajustes.textos?.length) desenharTextosFigura(canvas, ajustes.textos);
-      await onAplicar(canvas.toDataURL('image/png'), ajustes);
+      await onAplicar(codificarFiguraEditada(canvas, origem), ajustes);
       onAbertoChange(false);
     }
     catch (falha) { setErro(falha instanceof Error ? falha.message : 'Não foi possível salvar a figura.'); }

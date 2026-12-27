@@ -104,8 +104,21 @@ export function renderizarFigura(imagem: HTMLImageElement, ajustes: AjustesFigur
   return resultado;
 }
 
+const QUALIDADE_JPEG_FIGURA_EDITADA = 0.92;
+
+/** Fotografias saem em JPEG, muito menor que PNG; croquis e capturas em PNG conservam traços e letras nítidos. */
+export function codificarFiguraEditada(canvas: HTMLCanvasElement, origem: string): string {
+  return /^data:image\/(?:jpeg|webp);/i.test(origem)
+    ? canvas.toDataURL('image/jpeg', QUALIDADE_JPEG_FIGURA_EDITADA)
+    : canvas.toDataURL('image/png');
+}
+
+export function nomeArquivoFiguraEditada(nome: string, dataUri: string): string {
+  return `${nome}.${/^data:image\/jpeg;/i.test(dataUri) ? 'jpg' : 'png'}`;
+}
+
 export async function transformarFigura(origem: string, ajustes: AjustesFigura): Promise<string> {
   const canvas = renderizarFigura(await carregarImagemFigura(origem), ajustes);
   if (ajustes.textos?.length) desenharTextosFigura(canvas, ajustes.textos);
-  return canvas.toDataURL('image/png');
+  return codificarFiguraEditada(canvas, origem);
 }

@@ -21,7 +21,7 @@ describe('recorte visual de figura', () => {
       fillStyle: '', fillRect: vi.fn(), translate: vi.fn(), rotate: vi.fn(), scale: vi.fn(), drawImage: vi.fn(),
     };
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(contexto as unknown as CanvasRenderingContext2D);
-    vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue('data:image/png;base64,AAAA');
+    vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockImplementation(tipo => `data:${tipo};base64,AAAA`);
     const aplicar = vi.fn<(dataUri: string, ajustes: AjustesFigura) => void>();
     render(<EditorFiguraDialog aberto origem="data:image/jpeg;base64,AAAA" onAbertoChange={vi.fn()} onAplicar={aplicar} />);
 
@@ -36,7 +36,7 @@ describe('recorte visual de figura', () => {
     expect(screen.getByRole('button', { name: 'Remover recorte' })).toBeTruthy();
     await waitFor(() => expect(screen.getByRole('button', { name: 'Aplicar ajustes' })).toBeEnabled());
     fireEvent.click(screen.getByRole('button', { name: 'Aplicar ajustes' }));
-    await waitFor(() => expect(aplicar).toHaveBeenCalledWith('data:image/png;base64,AAAA', expect.objectContaining({
+    await waitFor(() => expect(aplicar).toHaveBeenCalledWith('data:image/jpeg;base64,AAAA', expect.objectContaining({
       corte: { x: 10, y: 10, largura: 50, altura: 50 },
     })));
     expect(contexto.drawImage).toHaveBeenLastCalledWith(expect.anything(), 60, 40, 300, 200, 0, 0, 300, 200);

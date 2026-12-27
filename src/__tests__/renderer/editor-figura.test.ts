@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { calcularCorteFigura, pontoPercentualFigura, transformarFigura } from '../../renderer/components/laudo/EditorFiguraDialog';
-import { normalizarAnguloFigura, renderizarFigura } from '../../renderer/lib/renderizacao-figura';
+import { nomeArquivoFiguraEditada, normalizarAnguloFigura, renderizarFigura } from '../../renderer/lib/renderizacao-figura';
 import { ajustesFiguraValidos } from '../../shared/types/imagem-laudo.types';
 
 describe('edição de figura', () => {
@@ -46,6 +46,25 @@ describe('edição de figura', () => {
     expect(contexto.fillText.mock.calls.map(chamada => chamada[0])).toEqual(['Amostra', '01']);
     expect(contexto.fillText.mock.invocationCallOrder[0]).toBeGreaterThan(contexto.drawImage.mock.invocationCallOrder.at(-1)!);
     expect(contexto.strokeText).toHaveBeenCalledTimes(2);
+    simular.mockRestore();
+    codificar.mockRestore();
+  });
+
+  it.each([
+    ['jpeg', 'jpeg', 'jpg'], ['webp', 'jpeg', 'jpg'],
+    ['png', 'png', 'png'], ['gif', 'png', 'png'], ['bmp', 'png', 'png'],
+  ])('salva a edição de uma base %s em %s, com a extensão correspondente', async (base, formato, extensao) => {
+    class ImagemSimulada { width = 100; height = 50; src = ''; async decode() { return undefined; } }
+    vi.stubGlobal('Image', ImagemSimulada);
+    const contexto = { fillRect: vi.fn(), translate: vi.fn(), rotate: vi.fn(), scale: vi.fn(), drawImage: vi.fn() };
+    const simular = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(contexto as unknown as CanvasRenderingContext2D);
+    const codificar = vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockImplementation(tipo => `data:${tipo};base64,AAAA`);
+    const resultado = await transformarFigura(`data:image/${base};base64,AAAA`, {
+      angulo: 0, espelharHorizontal: false, espelharVertical: false, corte: { x: 0, y: 0, largura: 100, altura: 100 },
+    });
+    expect(resultado).toBe(`data:image/${formato};base64,AAAA`);
+    expect(nomeArquivoFiguraEditada('figura-editada-1', resultado)).toBe(`figura-editada-1.${extensao}`);
+    if (formato === 'jpeg') expect(codificar).toHaveBeenCalledWith('image/jpeg', 0.92);
     simular.mockRestore();
     codificar.mockRestore();
   });

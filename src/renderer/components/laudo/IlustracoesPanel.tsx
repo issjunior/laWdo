@@ -71,6 +71,7 @@ import { SeletorFiguraDialog } from '@/components/laudo/SeletorFiguraDialog';
 import { AvisoGeracaoLegenda } from '@/components/laudo/AvisoGeracaoLegenda';
 import { useGeracaoLegendaIa, type AcoesLegendaIa, type AvisoLegendaIa } from '@/components/laudo/useGeracaoLegendaIa';
 import { EditorFiguraDialog, type AjustesFigura } from '@/components/laudo/EditorFiguraDialog';
+import { nomeArquivoFiguraEditada } from '@/lib/renderizacao-figura';
 import { PreencherDummiesDialog } from '@/components/laudo/PreencherDummiesDialog';
 import type { ImagemRepGdlAdicionadaAoLaudo } from '@shared/types/gdl-arquivos.types';
 import type { ImagemLaudoResumo, ResultadoAtualizacaoFiguras, ResultadoExclusaoArquivoImagem, ResultadoInsercaoFiguras } from '@shared/types/imagem-laudo.types';
@@ -697,7 +698,7 @@ export const IlustracoesPanel: React.FC<IlustracoesPanelProps> = ({
     try {
       const id = crypto.randomUUID();
       const resposta = await window.ipcAPI.ilustracoes.salvarImagem(laudoId, {
-        id, nomeArquivo: `figura-editada-${indiceEdicao + 1}.png`, dataUri,
+        id, nomeArquivo: nomeArquivoFiguraEditada(`figura-editada-${indiceEdicao + 1}`, dataUri), dataUri,
         legenda: figura.legenda, origem: 'local', sequencia: indiceEdicao + 1,
         imagemOrigemId: imagemBaseEdicaoId, ajustesJson: JSON.stringify(ajustes),
       });
@@ -1377,7 +1378,7 @@ export const IlustracoesPanel: React.FC<IlustracoesPanelProps> = ({
               if (!preparacaoOriginal.success) throw new Error(preparacaoOriginal.error || 'Não foi possível preservar a imagem original.');
               const id = crypto.randomUUID();
               const resposta = await window.ipcAPI.ilustracoes.salvarImagem(laudoId, {
-                id, nomeArquivo: `figura-inserida-${id}.png`, dataUri: imagemEditada.dataUri, legenda, origem: 'local',
+                id, nomeArquivo: nomeArquivoFiguraEditada(`figura-inserida-${id}`, imagemEditada.dataUri), dataUri: imagemEditada.dataUri, legenda, origem: 'local',
                 sequencia: selecionada.sequencia, imagemOrigemId: selecionada.id,
                 ajustesJson: JSON.stringify(imagemEditada.ajustes),
               });
@@ -1431,7 +1432,7 @@ export const IlustracoesPanel: React.FC<IlustracoesPanelProps> = ({
               if (!preparacaoOriginal.success) throw new Error(preparacaoOriginal.error || 'Não foi possível preservar a imagem original.');
               const id = crypto.randomUUID();
               const resposta = await window.ipcAPI.ilustracoes.salvarImagem(laudoId, {
-                id, nomeArquivo: `figura-substituida-${id}.png`, dataUri: imagemEditada.dataUri,
+                id, nomeArquivo: nomeArquivoFiguraEditada(`figura-substituida-${id}`, imagemEditada.dataUri), dataUri: imagemEditada.dataUri,
                 legenda, origem: 'local', sequencia: imagem.sequencia,
                 imagemOrigemId: imagem.id, ajustesJson: JSON.stringify(imagemEditada.ajustes),
               });

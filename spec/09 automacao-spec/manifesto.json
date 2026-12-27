@@ -388,6 +388,7 @@
         "src/renderer/pages/LaudosPage.tsx",
         "src/renderer/lib/figuras.ts",
         "src/renderer/lib/figura-html.ts",
+        "src/renderer/lib/renderizacao-figura.ts",
         "src/renderer/lib/ilustracoes-secoes.ts",
         "src/renderer/pages/IlustracoesPanelWindow.tsx",
         "src/main/services/imagem-laudo.service.ts",
