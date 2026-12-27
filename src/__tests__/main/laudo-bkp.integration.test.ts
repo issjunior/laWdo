@@ -178,9 +178,9 @@ describe('transferência portável de um laudo', () => {
     await servico.exportarPacoteLaudo(id, path.join(diretorio, 'segunda.bkp'));
   });
 
-  it('inclui a apresentação original somente no pacote destinado ao Google Drive', async () => {
+  it('inclui o cabeçalho e o fechamento do laudo no pacote', async () => {
     const pacoteDrive = path.join(diretorio, 'drive.bkp');
-    await servico.exportarPacoteLaudo('laudo', pacoteDrive, { incluirApresentacao: true });
+    await servico.exportarPacoteLaudo('laudo', pacoteDrive);
     const lido = await servico.lerPacoteLaudo(pacoteDrive, path.join(diretorio, 'drive-extraido'));
     expect(lido.laudo.apresentacao_json).toContain('Origem');
   });
@@ -423,8 +423,7 @@ describe('BKP cifrado de um laudo', () => {
 
     expect(previa.conversaNoArquivo).toBe(situacao);
     expect(mensagens.map(mensagem => mensagem.content)).toEqual(esperadas);
-    // A apresentação do perito de origem só acompanha o pacote do Google Drive.
-    expect(pacote.laudo.apresentacao_json).toBeNull();
+    expect(pacote.laudo.apresentacao_json).toContain('"cabecalho"');
   });
 
   it('recusa senha errada sem extrair nada', async () => {

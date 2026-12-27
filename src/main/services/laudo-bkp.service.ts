@@ -13,6 +13,7 @@ import { esquemaPacoteLaudo, type PacoteLaudo, type PreviaBkpLaudo } from '../..
 import { executeNonQuery, executeQuery, withTransaction } from '../database/sqlite.js';
 import { capturarEstruturaLaudo } from './laudo-estrutura.service.js';
 import { capturarApresentacaoLaudo } from './apresentacao-laudo.service.js';
+import { lerApresentacaoLaudo } from '../../shared/configuracoes/apresentacao-laudo.js';
 import { laudoService } from './laudo.service.js';
 import { conversaIaService, descartarConversaSemFalhar, interpretarConversa } from './conversa-ia.service.js';
 import { croquiLaudoService, esquemaCroquiPacote, exigirDocumentoDoLaudo, type CroquiPacote } from './croqui-laudo.service.js';
@@ -39,7 +40,15 @@ function referenciasImagens(html: string): Set<string> {
   return new Set(DomUtils.findAll(elemento => 'data-image-id' in elemento.attribs, documento.children).map(elemento => elemento.attribs['data-image-id']));
 }
 
-function validarHtml(html: string): void {
+/** HTML do cabeçalho e do fechamento gravados no laudo; vazio quando o laudo ou o BKP não os traz. */
+function fontesApresentacao(json: string | null | undefined): string[] {
+  if (!json) return [];
+  const { cabecalho, fechamento } = lerApresentacaoLaudo(json);
+  return [cabecalho.primeiraPagina, cabecalho.todasPaginas, fechamento.conteudo];
+}
+
+/** `permitirImagemExterna` recusa só conteúdo ativo: cabeçalhos já copiados podem apontar para imagens de outros endereços. */
+function validarHtml(html: string, permitirImagemExterna = false): void {
   const documento = parseDocument(html);
   const elementos = DomUtils.findAll(() => true, documento.children);
   const imagemSvgDePlaceholder = (elemento: (typeof elementos)[number], valor: string): boolean => {
@@ -56,16 +65,16 @@ function validarHtml(html: string): void {
     if (['script', 'iframe', 'object', 'embed', 'base', 'link', 'meta', 'style', 'form', 'input', 'button'].includes(elemento.name)) throw new Error('O BKP contém conteúdo ativo não permitido.');
     for (const [chave, valor] of Object.entries(elemento.attribs)) {
       if (/^on/i.test(chave) || ['srcdoc', 'formaction', 'action'].includes(chave)
-        || (chave === 'style' && /url\s*\(|expression\s*\(|@import|behavior\s*:/i.test(valor))
+        || (chave === 'style' && (permitirImagemExterna ? /(?:javascript|vbscript):|expression\s*\(|@import|behavior\s*:/i : /url\s*\(|expression\s*\(|@import|behavior\s*:/i).test(valor))
         || (['href', 'src', 'xlink:href'].includes(chave) && /^\s*(javascript|vbscript):/i.test(valor))) throw new Error('Atributo ativo não permitido no BKP.');
-      if (chave === 'src' && elemento.name === 'img' && !/^data:image\/(?:jpeg|png|gif|bmp|webp);base64,/i.test(valor)
+      if (!permitirImagemExterna && chave === 'src' && elemento.name === 'img' && !/^data:image\/(?:jpeg|png|gif|bmp|webp);base64,/i.test(valor)
         && !(elemento.parent && 'attribs' in elemento.parent && elemento.parent.attribs['data-dummy'] === 'true')
         && !imagemSvgDePlaceholder(elemento, valor)) throw new Error('Imagem externa não permitida no BKP.');
     }
   }
 }
 
-interface OpcoesPacoteLaudo { incluirApresentacao?: boolean; incluirConversa?: boolean }
+interface OpcoesPacoteLaudo { incluirConversa?: boolean }
 
 async function montarEntradasLaudo(laudoId: string, opcoes: OpcoesPacoteLaudo): Promise<EntradaArquivoLaudo[]> {
   const entradas: EntradaArquivoLaudo[] = [];
@@ -109,7 +118,7 @@ async function montarEntradasLaudo(laudoId: string, opcoes: OpcoesPacoteLaudo): 
     if (!bruto || typeof bruto !== 'object' || Array.isArray(bruto)) throw new Error('Respostas do wizard inválidas.');
     const respostas = Object.fromEntries(Object.entries(bruto).filter(([chave]) => !chave.startsWith('_')));
     const todas = await executeQuery<Record<string, unknown>>('SELECT chave, valor, descricao FROM placeholders');
-    const fontes = [laudo.conteudo, ...estrutura.template.secoes.map(secao => secao.conteudo ?? ''), ...(estrutura.wizard?.pecas.map(peca => peca.conteudo) ?? [])];
+    const fontes = [laudo.conteudo, ...estrutura.template.secoes.map(secao => secao.conteudo ?? ''), ...(estrutura.wizard?.pecas.map(peca => peca.conteudo) ?? []), ...fontesApresentacao(laudo.apresentacao_json)];
     const referencias = new Set(fontes.flatMap(fonte => extrairReferencias(fonte)));
     const cadastrados = esquemaPacoteLaudo.shape.placeholders.parse(todas).filter(item => placeholderService.entraNoPacote(item));
     let expandiu = true;
@@ -122,9 +131,8 @@ async function montarEntradasLaudo(laudoId: string, opcoes: OpcoesPacoteLaudo): 
       }
     }
     const placeholders = cadastrados.filter(item => referencias.has(item.chave));
-    const { apresentacao_json, ...laudoSemApresentacao } = laudo;
     return esquemaPacoteLaudo.parse({ formato: 1, rep, tipoExame, solicitante: solicitante ?? null,
-      laudo: { ...laudoSemApresentacao, ...(opcoes.incluirApresentacao ? { apresentacao_json } : {}), respostas }, estrutura, placeholders, imagens: selecionadas.map(item => item.imagem) });
+      laudo: { ...laudo, respostas }, estrutura, placeholders, imagens: selecionadas.map(item => item.imagem) });
   });
   validarPacoteConteudo(pacote);
   // Os rascunhos editáveis acompanham o laudo enquanto ele está em elaboração.
@@ -148,14 +156,15 @@ export async function exportarPacoteLaudo(laudoId: string, destino: string, opco
 }
 
 /** `.bkp` entregue ao perito, sempre cifrado com a senha informada na exportação. */
-export async function exportarBkpLaudo(laudoId: string, destino: string, senha: string, opcoes: { incluirConversa?: boolean } = {}): Promise<void> {
-  const entradas = await montarEntradasLaudo(laudoId, { incluirConversa: opcoes.incluirConversa });
+export async function exportarBkpLaudo(laudoId: string, destino: string, senha: string, opcoes: OpcoesPacoteLaudo = {}): Promise<void> {
+  const entradas = await montarEntradasLaudo(laudoId, opcoes);
   await criarArquivoBackup(destino, senha, 'laudo', app.getVersion(), await getSchemaVersion(), entradas);
 }
 
 function validarPacoteConteudo(pacote: PacoteLaudo): void {
   const fontes = [pacote.laudo.conteudo, ...pacote.estrutura.template.secoes.map(secao => secao.conteudo ?? ''), ...(pacote.estrutura.wizard?.pecas.map(peca => peca.conteudo) ?? []), ...pacote.placeholders.map(item => item.valor)];
   for (const fonte of fontes) validarHtml(fonte);
+  for (const fonte of fontesApresentacao(pacote.laudo.apresentacao_json)) validarHtml(fonte, true);
   const imagens = new Set(pacote.imagens.map(imagem => imagem.id));
   for (const referencia of referenciasImagens(pacote.laudo.conteudo)) if (!imagens.has(referencia)) throw new Error('Figura referenciada ausente no BKP.');
 }
@@ -359,13 +368,18 @@ export async function importarBkpLaudo(pacote: PacoteLaudo, diretorio: string, u
       if (conflitos.repId) await executeNonQuery(`UPDATE reps SET ${colunasRep.map(coluna => `${coluna} = ?`).join(', ')}, updated_at = CURRENT_TIMESTAMP WHERE id = ?`, [...Object.values(dadosRep), repId]);
       else await executeNonQuery(`INSERT INTO reps (id, ${colunasRep.join(', ')}) VALUES (?, ${colunasRep.map(() => '?').join(', ')})`, [repId, ...Object.values(dadosRep)]);
       const id = laudoIdDestino;
-      // BKPs antigos não incluem a apresentação; nesses casos preservamos o comportamento local.
-      const apresentacaoJson = pacote.laudo.apresentacao_json ?? JSON.stringify(await capturarApresentacaoLaudo(usuarioId));
+      // Cabeçalho e fechamento vêm do BKP; os dados do perito são os de quem importa. BKPs antigos não trazem a apresentação e usam a local.
+      const apresentacao = await capturarApresentacaoLaudo(usuarioId);
+      if (pacote.laudo.apresentacao_json) {
+        const { cabecalho, fechamento } = lerApresentacaoLaudo(pacote.laudo.apresentacao_json);
+        apresentacao.cabecalho = { ...cabecalho, primeiraPagina: remapear(cabecalho.primeiraPagina), todasPaginas: remapear(cabecalho.todasPaginas) };
+        apresentacao.fechamento = { ...fechamento, conteudo: remapear(fechamento.conteudo) };
+      }
       const respostas = Object.fromEntries(Object.entries(pacote.laudo.respostas).filter(([chave]) => !chave.startsWith('_')).map(([chave, valor]) => [idNovo(chave), Array.isArray(valor) ? valor.map(item => ids.get(item) ?? item) : ids.get(valor) ?? valor]));
       const dadosLaudo = { rep_id: repId, perito_id: usuarioId, template_id: null, conteudo: remapear(pacote.laudo.conteudo), status: pacote.laudo.status,
         data_inicio: pacote.laudo.data_inicio, data_conclusao: pacote.laudo.data_conclusao, data_entrega: pacote.laudo.data_entrega,
         versao: pacote.laudo.versao, tipo_criacao: pacote.laudo.tipo_criacao, wizard_id: null, respostas_wizard: JSON.stringify(respostas),
-        apresentacao_json: apresentacaoJson, estrutura_incorporada_json: JSON.stringify(estrutura) };
+        apresentacao_json: JSON.stringify(apresentacao), estrutura_incorporada_json: JSON.stringify(estrutura) };
       const colunasLaudo = Object.keys(dadosLaudo);
       if (conflitos.laudoId) {
         const antigas = await executeQuery<{ caminho_relativo: string }>('SELECT DISTINCT caminho_relativo FROM imagens_laudo WHERE laudo_id = ?', [id]);
