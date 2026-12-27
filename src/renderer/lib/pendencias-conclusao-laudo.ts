@@ -1,4 +1,5 @@
 import { parsearSecoesEstruturais } from '@/lib/estrutura-laudo';
+import { calcularNumeracaoSecoes } from '@shared/utils/numeracao-secoes';
 
 interface PendenciaSecaoConclusaoLaudo {
   titulo: string;
@@ -39,23 +40,17 @@ function identificarPendenciasNoConteudo(html: string): Omit<PendenciaSecaoConcl
   };
 }
 
+/** Recebe o laudo com os placeholders resolvidos: no conteúdo salvo, uma tabela da REP é só a chave, sem os `XXX`. */
 export function identificarPendenciasConclusaoLaudo(html: string): PendenciasConclusaoLaudo {
   if (!html) return { camposReservados: 0, figurasDummy: 0, secoes: [] };
 
-  let indiceH2 = 0;
-  let indiceH3 = 0;
-  const secoes = parsearSecoesEstruturais(html)
-    .map(secao => {
-      if (secao.nivel === 2) {
-        indiceH2 += 1;
-        indiceH3 = 0;
-      } else {
-        indiceH3 += 1;
-      }
-
-      const numeracao = secao.nivel === 2 ? `${indiceH2}.` : `${indiceH2}.${indiceH3}`;
-      return { titulo: `${numeracao} ${secao.titulo}`, ...identificarPendenciasNoConteudo(secao.conteudo) };
-    })
+  const estrutura = parsearSecoesEstruturais(html);
+  const numeracoes = calcularNumeracaoSecoes(estrutura);
+  const secoes = estrutura
+    .map((secao, indice) => ({
+      titulo: [numeracoes[indice], secao.titulo].filter(Boolean).join(' '),
+      ...identificarPendenciasNoConteudo(secao.conteudo),
+    }))
     .filter(secao => secao.camposReservados > 0 || secao.figurasDummy > 0);
 
   return secoes.reduce<PendenciasConclusaoLaudo>((acumulado, secao) => ({

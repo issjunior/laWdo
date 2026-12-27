@@ -128,13 +128,14 @@ import {
   type ModoVisualizacaoPlaceholders,
 } from '@/lib/apresentacao-placeholders';
 import { buildPdfHeaderConfig, ErroCabecalhoPdf, montarCabecalhoPrimeiraPagina } from '@/lib/pdf-header';
-import { criarSessaoPlaceholders } from '@/lib/placeholders/sessao';
+import { criarSessaoPlaceholders, type SessaoPlaceholders } from '@/lib/placeholders/sessao';
 import { mensagemFalhaPdf, validarFalhaPdf } from '@/lib/falha-pdf';
 import type { FalhaPdf } from '@shared/types/pdf.types';
 import {
   construirMapaPlaceholdersResolvidos,
   limparIndicadoresCondicionais,
   type MapaPlaceholdersResolvidos,
+  type ExportacaoContext,
 } from '@/lib/exportacao-placeholders';
 import { IndicadoresSecao } from '@/components/ui/indicadores-secao';
 import { criarIndicadoresSecaoHtml } from '@/lib/indicadores-secao';
@@ -253,6 +254,48 @@ async function buscarConteudoLaudo(id: string): Promise<LaudoConteudo> {
     throw new Error(resposta.error || 'Não foi possível carregar o conteúdo do laudo.');
   }
   return resposta.data;
+}
+
+/** Placeholders de um laudo salvo, sem depender de ele estar aberto no editor. */
+async function montarSessaoPlaceholdersDaRep(
+  repData: ExportacaoContext['repData'] & { solicitante_id?: string | null; tipo_exame_id?: string | null },
+  placeholdersPersonalizados: ExportacaoContext['placeholdersPersonalizados'],
+  operacao: string,
+): Promise<SessaoPlaceholders> {
+  let solicitanteNome = '';
+  let tipoExameNome = '';
+  let tipoExameCodigo = '';
+  if (repData.solicitante_id) {
+    try {
+      const rSol = await window.ipcAPI.solicitante.findById(repData.solicitante_id);
+      if (rSol.success && rSol.data) solicitanteNome = rSol.data.nome || '';
+    } catch (erro) {
+      window.ipcAPI.logWarning('laudo', `Solicitante indisponível em ${operacao}: ${obterMensagemErro(erro, 'erro inesperado')}`);
+    }
+  }
+  if (repData.tipo_exame_id) {
+    try {
+      const rTipo = await window.ipcAPI.tipoExame.findById(repData.tipo_exame_id);
+      if (rTipo.success && rTipo.data) {
+        tipoExameNome = rTipo.data.nome || '';
+        tipoExameCodigo = rTipo.data.codigo || '';
+      }
+    } catch (erro) {
+      window.ipcAPI.logWarning('laudo', `Tipo de exame indisponível em ${operacao}: ${obterMensagemErro(erro, 'erro inesperado')}`);
+    }
+  }
+
+  const margensTabelas = await getMargens();
+  const preferenciasGdl = await obterPreferenciasAmbienteGdlEstritas().catch(() => null);
+  return criarSessaoPlaceholders({
+    larguraUtilTabelasCm: 21 - margensTabelas.left - margensTabelas.right,
+    ambienteGdl: preferenciasGdl?.ambiente ?? null,
+    repData,
+    solicitanteNome,
+    tipoExameNome,
+    tipoExameCodigo,
+    placeholdersPersonalizados,
+  });
 }
 
 type LaudoItem = LaudoResumoLista;
@@ -2259,40 +2302,7 @@ export const LaudosPage: React.FC = () => {
       }
       const repData = rRep.data;
 
-      let solicitanteNome = '';
-      let tipoExameNome = '';
-      let tipoExameCodigo = '';
-      if (repData.solicitante_id) {
-        try {
-          const rSol = await window.ipcAPI.solicitante.findById(repData.solicitante_id);
-          if (rSol.success && rSol.data) solicitanteNome = rSol.data.nome || '';
-        } catch (erro) {
-          window.ipcAPI.logWarning('laudo', `Solicitante indisponível no preview: ${obterMensagemErro(erro, 'erro inesperado')}`);
-        }
-      }
-      if (repData.tipo_exame_id) {
-        try {
-          const rTipo = await window.ipcAPI.tipoExame.findById(repData.tipo_exame_id);
-          if (rTipo.success && rTipo.data) {
-            tipoExameNome = rTipo.data.nome || '';
-            tipoExameCodigo = rTipo.data.codigo || '';
-          }
-        } catch (erro) {
-          window.ipcAPI.logWarning('laudo', `Tipo de exame indisponível no preview: ${obterMensagemErro(erro, 'erro inesperado')}`);
-        }
-      }
-
-      const margensTabelas = await getMargens();
-      const preferenciasGdl = await obterPreferenciasAmbienteGdlEstritas().catch(() => null);
-      const sessaoPlaceholders = criarSessaoPlaceholders({
-        larguraUtilTabelasCm: 21 - margensTabelas.left - margensTabelas.right,
-        ambienteGdl: preferenciasGdl?.ambiente ?? null,
-        repData,
-        solicitanteNome,
-        tipoExameNome,
-        tipoExameCodigo,
-        placeholdersPersonalizados: placeholders,
-      });
+      const sessaoPlaceholders = await montarSessaoPlaceholdersDaRep(repData, placeholders, 'preview');
 
       const { headerTemplate, cabecalhoPrimeiraPagina, fechamentoHtml } = await buildPdfHeaderConfig({
         numeroRepFallback: repData.numero || '',
@@ -3185,8 +3195,13 @@ export const LaudosPage: React.FC = () => {
   const handleUpdateStatus = useCallback(async (laudo: LaudoItem, novoStatus: string) => {
     if (novoStatus === 'Concluído' || novoStatus === 'Entregue') {
       try {
-        const conteudo = await buscarConteudoLaudo(laudo.id);
-        const pendencias = identificarPendenciasConclusaoLaudo(conteudo.conteudo);
+        const [conteudo, rRep] = await Promise.all([
+          buscarConteudoLaudo(laudo.id),
+          window.ipcAPI.rep.findById(laudo.rep_id),
+        ]);
+        if (!rRep.success || !rRep.data) throw new Error('Não foi possível carregar a REP para verificar as pendências do laudo. Tente novamente.');
+        const sessao = await montarSessaoPlaceholdersDaRep(rRep.data, placeholders, 'verificação de pendências');
+        const pendencias = identificarPendenciasConclusaoLaudo(sessao.aplicarEmHtml(conteudo.conteudo));
         const croquis = await avaliarPendenciasCroqui(laudo.id, conteudo.conteudo);
         if (possuiPendenciasConclusaoLaudo(pendencias) || croquis.length) {
           setAtualizacaoStatusPendente({ laudo, novoStatus, pendencias, croquis });
@@ -3199,7 +3214,7 @@ export const LaudosPage: React.FC = () => {
     }
 
     await atualizarStatus(laudo, novoStatus);
-  }, [atualizarStatus]);
+  }, [atualizarStatus, placeholders]);
 
   const confirmarAtualizacaoStatus = useCallback(() => {
     const pendencia = atualizacaoStatusPendente;

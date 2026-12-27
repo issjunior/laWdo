@@ -59,4 +59,12 @@ describe('pendências para conclusão do laudo', () => {
     ]);
     expect(identificarPendenciasConclusaoLaudo(html.replace('<p><span data-reservado="true">XXX</span></p>', '')).secoes).toEqual([]);
   });
+
+  it('numera como o laudo quando o preâmbulo não conta na numeração', () => {
+    const html = '<h2 data-estrutura-nivel="2" data-ocultar-titulo="true" data-contar-na-numeracao="false">PREÂMBULO</h2><p>XXX</p>'
+      + '<h2 data-estrutura-nivel="2">OBJETIVO</h2><p>Sem pendência</p>'
+      + '<h2 data-estrutura-nivel="2">DO EXAME</h2><h3 data-estrutura-nivel="3">DOS PROJÉTEIS</h3><p>XXX</p>';
+
+    expect(identificarPendenciasConclusaoLaudo(html).secoes.map(secao => secao.titulo)).toEqual(['PREÂMBULO', '2.1 DOS PROJÉTEIS']);
+  });
 });
