@@ -1,3 +1,4 @@
+import { isTag } from 'domhandler';
 import { DomUtils, parseDocument } from 'htmlparser2';
 import { normalizarTipoReiteracao } from '../../shared/gdl/reiteracao.js';
 import type { MinhaRepGdl, PaginaMinhasRepsGdl, StatusMinhaRepGdl } from '../../shared/types/gdl-minhas-reps.types.js';
@@ -48,7 +49,7 @@ function buscarPorId(raiz: ReturnType<typeof parseDocument> | ElementoHtml, id: 
 }
 
 function filhosComNome(elemento: ElementoHtml, nome: string): ElementoHtml[] {
-  return elemento.children.filter((filho): filho is ElementoHtml => DomUtils.isTag(filho) && filho.name === nome);
+  return elemento.children.filter((filho): filho is ElementoHtml => isTag(filho) && filho.name === nome);
 }
 
 function obterStatus(celula: ElementoHtml): StatusMinhaRepGdl | null {

@@ -1,3 +1,4 @@
+import { isTag } from 'domhandler';
 import { parseDocument, DomUtils } from 'htmlparser2';
 import { randomUUID } from 'crypto';
 import type { AvisoImportacaoTemplate } from '../../../shared/types/importacao-template.types.js';
@@ -35,20 +36,20 @@ export function blocosDeHtml(html: string, pagina?: number): BlocoImportacao[] {
   const blocos: BlocoImportacao[] = [];
   const visitar = (nos: NoDocumento[]) => {
     for (const no of nos) {
-      if (DomUtils.isTag(no) && ['html', 'body', 'div', 'section'].includes(no.name)) {
+      if (isTag(no) && ['html', 'body', 'div', 'section'].includes(no.name)) {
         visitar(no.children);
         continue;
       }
       const texto = DomUtils.textContent(no).trim();
-      const tag = DomUtils.isTag(no) ? no.name : '';
-      if (!texto && !DomUtils.isTag(no)) continue;
+      const tag = isTag(no) ? no.name : '';
+      if (!texto && !isTag(no)) continue;
       const titulo = /^h[1-6]$/.test(tag)
         || (tag === 'p' && texto.length <= 120 && /^(?:\d+[.)ºª\-–—]\s+\D|PRE[ÂA]MBULO$)/i.test(texto));
       const tipo = titulo ? 'titulo' : tag === 'table' ? 'tabela' : tag === 'figure' ? 'figura'
         : ['ol', 'ul'].includes(tag) ? 'lista' : tag === 'p' ? 'paragrafo' : 'outro';
-      const id = DomUtils.isTag(no) && no.attribs['data-importacao-elemento'] || randomUUID();
-      if (DomUtils.isTag(no)) no.attribs['data-importacao-elemento'] = id;
-      blocos.push({ id, tipo, html: DomUtils.isTag(no) ? DomUtils.getOuterHTML(no) : `<p data-importacao-elemento="${id}">${escaparHtml(texto)}</p>`, titulo: titulo ? texto : undefined, pagina });
+      const id = isTag(no) && no.attribs['data-importacao-elemento'] || randomUUID();
+      if (isTag(no)) no.attribs['data-importacao-elemento'] = id;
+      blocos.push({ id, tipo, html: isTag(no) ? DomUtils.getOuterHTML(no) : `<p data-importacao-elemento="${id}">${escaparHtml(texto)}</p>`, titulo: titulo ? texto : undefined, pagina });
     }
   };
   visitar(documento.children);

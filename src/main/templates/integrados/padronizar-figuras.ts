@@ -1,3 +1,4 @@
+import { isTag } from 'domhandler';
 import { DomUtils, parseDocument } from 'htmlparser2';
 import { URL_FIGURA_DUMMY } from '../../../shared/figura/html.js';
 import type { DefinicaoTemplateIntegrado } from './tipos.js';
@@ -14,8 +15,8 @@ export function padronizarFigurasTemplate(template: DefinicaoTemplateIntegrado, 
         const imagem = DomUtils.findOne(elemento => elemento.name === 'img', figura.children);
         if (imagem) imagem.attribs.src = URL_FIGURA_DUMMY;
         let ancestral = figura.parent;
-        while (ancestral && !(DomUtils.isTag(ancestral) && ancestral.name === 'table')) ancestral = ancestral.parent;
-        if (!ancestral || !DomUtils.isTag(ancestral)) continue;
+        while (ancestral && !(isTag(ancestral) && ancestral.name === 'table')) ancestral = ancestral.parent;
+        if (!ancestral || !isTag(ancestral)) continue;
         ancestral.attribs.border = '0';
         for (const elemento of [ancestral, ...DomUtils.findAll(no => no.name === 'td' || no.name === 'th', ancestral.children)]) {
           const estilo = (elemento.attribs.style ?? '').split(';').filter(regra => !/^\s*border(?:-(?:top|right|bottom|left|width|style|color)(?:-(?:width|style|color))?)?\s*:/i.test(regra));

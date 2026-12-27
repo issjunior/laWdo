@@ -1,6 +1,7 @@
 import AdmZip from 'adm-zip';
 import { inflateRawSync } from 'zlib';
-import { Parser, parseDocument, DomUtils } from 'htmlparser2';
+import { isTag } from 'domhandler';
+import { Parser, parseDocument } from 'htmlparser2';
 import { validarArvore, type ElementoDocumento } from './estrutura.js';
 
 interface EntradaZip {
@@ -82,7 +83,7 @@ function namespace(elemento: ElementoDocumento, prefixo: string): string {
   while (no) {
     const valor = no.attribs[prefixo ? `xmlns:${prefixo}` : 'xmlns'];
     if (valor !== undefined) return valor;
-    no = no.parent && DomUtils.isTag(no.parent) ? no.parent : null;
+    no = no.parent && isTag(no.parent) ? no.parent : null;
   }
   return '';
 }
