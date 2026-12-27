@@ -27,10 +27,18 @@ A migration v31 permanece responsável por normalizar os marcadores da seção r
 
 ## Sincronização e migração
 
-Ao sincronizar seção derivada, `laudoService` indexa blocos periciais por `data-arma-chave:data-bloco-pericial` e reaproveita o HTML atual quando a peça ainda existe. Assim preserva texto editado e a exclusão persistida, sem transferir conteúdo para outra arma. O wrapper excluído conserva `data-cond-suprimido="true"` para não reaparecer na recomposição; não há restauração disponível na interface atual.
+Salvar a REP ou atualizá-la pelo GDL recompõe `DAS ARMAS`. `preservarArmasB602()`, em `b602-secoes.service.ts`, mantém o que o perito escreveu em cada arma que continua na REP, sem transferir conteúdo para outra. O conteúdo de uma arma vai do seu título (`data-repeat-item="arma"`) até o título da seguinte.
+
+- A associação usa `data-arma-chave`. Arma sem chave ou com chave `legado-N` é associada pela posição, somente quando a quantidade de armas não muda; caso contrário, essas armas voltam ao modelo e o texto escrito nelas é perdido.
+- A arma mantida conserva título, textos, fotos e supressões e segue a ordem atual da REP. Mudanças no template não alcançam esse conteúdo; só entram, na ordem do modelo, os blocos condicionais ausentes cuja condição é atendida.
+- Arma acrescentada usa o modelo; arma removida sai com o seu texto.
+- Índices de placeholders e de molduras vazias, condição e `data-cond-origem` acompanham a posição atual. A citação a outra arma continua apontando para ela; se ela sair da REP, vira campo reservado.
+- Texto antes da primeira arma e depois do grupo de armas é preservado. Título apagado pelo perito não é recriado: o texto daquela arma permanece junto ao da anterior e, na primeira, os blocos periciais a identificam.
+
+O wrapper excluído conserva `data-cond-suprimido="true"` para não reaparecer na recomposição; não há restauração disponível na interface atual.
 
 Atualização de REP e sincronização de laudo não formam uma transação única; falha na sincronização é registrada sem desfazer a REP. A expansão é em memória e cresce com a quantidade de seções e armas.
 
 ## Limites e verificação
 
-Testes de `secao-builder.service`, da projeção B-602 e da migration v31 cobrem elegibilidade, normalização dos marcadores, atributos de identidade e o conteúdo atualizado do template padrão. `templates-integrados.test.ts` protege a definição B-602, a repetição por armas e a estabilidade do checksum diante de artefatos transitórios do editor.
+Testes de `secao-builder.service`, da projeção B-602 e da migration v31 cobrem elegibilidade, normalização dos marcadores, atributos de identidade e o conteúdo atualizado do template padrão. `templates-integrados.test.ts` protege a definição B-602, a repetição por armas e a estabilidade do checksum diante de artefatos transitórios do editor. `preservacao-armas-b602.integration.test.ts` cobre a preservação de textos e fotos, a remoção, a reordenação, o acréscimo de armas, as citações cruzadas e os laudos sem chave.

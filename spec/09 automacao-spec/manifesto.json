@@ -361,7 +361,9 @@
         "src/renderer/components/rep/exam-fields/b602.tsx",
         "src/main/services/secao-builder.service.ts",
         "src/main/services/laudo.service.ts",
-        "src/renderer/pages/LaudosPage.tsx"
+        "src/renderer/pages/LaudosPage.tsx",
+        "src/main/services/b602-secoes.service.ts",
+        "src/__tests__/main/preservacao-armas-b602.integration.test.ts"
       ]
     },
     {
@@ -489,7 +491,8 @@
         "src/renderer/pages/TemplatesPage.tsx",
         "src/main/services/atualizacao-bloco-gdl.service.ts",
         "src/main/services/atualizacao-rep-gdl.service.ts",
-        "src/renderer/lib/adaptadores-conteudo-laudo.ts"
+        "src/renderer/lib/adaptadores-conteudo-laudo.ts",
+        "src/main/services/b602-secoes.service.ts"
       ]
     },
     {
@@ -637,7 +640,8 @@
         "src/renderer/lib/exportacao-placeholders.ts",
         "src/shared/utils/b601-descricao-agrupada.ts",
         "src/renderer/lib/b601-campos-projetil.ts",
-        "src/shared/placeholders/pendente.ts"
+        "src/shared/placeholders/pendente.ts",
+        "src/main/services/b602-secoes.service.ts"
       ]
     },
     {
@@ -1267,7 +1271,8 @@
         ".github/regras_seguranca.md",
         "package.json",
         ".github/dependabot.yml",
-        "scripts/saude/**"
+        "scripts/saude/**",
+        "src/__tests__/main/gravacao-html-laudo.test.ts"
       ]
     },
     {
