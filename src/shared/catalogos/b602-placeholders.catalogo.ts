@@ -57,6 +57,7 @@ export const PLACEHOLDERS_B602: readonly PlaceholderB602[] = [
   { chave: 'b602_resumo_lacres_saida', descricao: 'Resumo dos lacres de saída', rotulo: 'Resumo dos lacres de saída (B-602)', formato: 'html-inline' },
   tabela('tabela_dados_investigacao', 'Tabela dos dados de investigação', 'Tabela de Dados da Investigação (B-602)'),
   tabela('tabela_material_enc', 'Tabela de material encaminhado', 'Tabela de Material Encaminhado (B-602)'),
+  tabela('tabela_material_oficio', 'Tabela de material encaminhado, com o dito no ofício a preencher', 'Tabela de Material Encaminhado, ofício a preencher (B-602)'),
   tabela('tabela_cartuchos', 'Tabela de cartuchos', 'Tabela de Cartuchos (B-602)'),
   tabela('tabela_estojos', 'Tabela de estojos', 'Tabela de Estojos (B-602)'),
   tabela('tabela_armas', 'Tabela das armas periciadas', 'Tabela Armas (B-602)'),

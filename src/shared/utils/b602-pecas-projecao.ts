@@ -3,6 +3,8 @@ import type { PecaB602 } from '../types/b602-gdl.types.js'
 
 export interface ProjecaoB602Laudo {
   materialEncaminhado: Record<string, unknown>[]
+  /** Nas peças, `dito_oficio` traz a identificação da peça; só no formulário manual é o texto do ofício. */
+  ditoNoOficioDigitado: boolean
   cartuchos: Record<string, unknown>[]
   estojos: Record<string, unknown>[]
   armas: ArmaProjetadaB602[]
@@ -144,13 +146,14 @@ export function listarItensLacreB602(b602: unknown): ItemLacreB602[] {
 
 export function projetarB602ParaLaudo(b602: unknown): ProjecaoB602Laudo {
   if (!ehRegistro(b602)) {
-    return { materialEncaminhado: [], cartuchos: [], estojos: [], armas: [] }
+    return { materialEncaminhado: [], ditoNoOficioDigitado: false, cartuchos: [], estojos: [], armas: [] }
   }
 
   const pecas = Array.isArray(b602.pecas) ? b602.pecas.filter(ehPecaB602) : []
   if (pecas.length === 0) {
     return {
       materialEncaminhado: lerColecaoLegada(b602, 'material_enc'),
+      ditoNoOficioDigitado: true,
       cartuchos: lerColecaoLegada(b602, 'cartuchos'),
       estojos: lerColecaoLegada(b602, 'estojos'),
       armas: lerColecaoLegada(b602, 'armas').map((arma, indice) => ({
@@ -167,6 +170,7 @@ export function projetarB602ParaLaudo(b602: unknown): ProjecaoB602Laudo {
 
   return {
     materialEncaminhado: pecas.map(projetarMaterialEncaminhado),
+    ditoNoOficioDigitado: false,
     cartuchos: pecas.filter(peca => peca.tipoCodigo === '17').map(projetarCartucho),
     estojos: pecas.filter(peca => peca.tipoCodigo === '101').map(projetarEstojo),
     armas: pecas

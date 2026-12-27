@@ -175,7 +175,8 @@ export const EXAM_MENU_REGISTRY: Record<string, MenuSection[]> = {
       { type: 'field', name: 'b601_solicitante_nome', label: 'Unidade policial' },
     ] },
     { id: 'b601-pecas', label: 'Material encaminhado', icone: Package, items: [
-      { type: 'field', name: 'b601_tabela_material_enc', label: 'Tabela completa' },
+      { type: 'field', name: 'b601_tabela_material_oficio', label: 'Tabela completa (dito no ofício a preencher)' },
+      { type: 'field', name: 'b601_tabela_material_enc', label: 'Tabela completa (com a identificação da peça)' },
       { type: 'group', label: 'Peça', prefix: 'b601_peca_', plano: true,
         fields: CAMPOS_PECA_PLACEHOLDERS_B601.map(campo => ({ name: campo.chave, label: campo.label })) },
     ] },

@@ -40,9 +40,9 @@ export function assinaturaDescricaoB601(dados: unknown, tipo: TipoDescricaoB601)
 
 const reservarManual = (campo: string, identificador: string) => criarHtmlCampoReservado(`Campo de preenchimento manual no laudo: ${campo} — ${identificador}`)
 const reservarOrigem = (item: number) => criarHtmlCampoReservado(`Campo pendente na REP: ORIGEM/COLETA — Item ${item}`, `b601_peca_${item}_origem_coleta`)
-const celula = (texto: string, cabecalho = false) => `<${cabecalho ? 'th' : 'td'} style="text-align:center;vertical-align:middle${cabecalho ? ';background-color:#e8e8e8;color:#000' : ''}">${texto}</${cabecalho ? 'th' : 'td'}>`
+const celula = (texto: string, cabecalho = false) => `<${cabecalho ? 'th' : 'td'} style="border:1px solid #000;text-align:center;vertical-align:middle${cabecalho ? ';background-color:#e8e8e8;color:#000' : ''}">${texto}</${cabecalho ? 'th' : 'td'}>`
 const estiloTabela = 'font-family:Arial,Helvetica,sans-serif;font-size:12px;border-collapse:collapse;width:100%'
-const estiloTitulo = 'background-color:#d9d9d9;color:#000;text-align:center;vertical-align:middle'
+const estiloTitulo = 'border:1px solid #000;background-color:#d9d9d9;color:#000;text-align:center;vertical-align:middle'
 
 function gerarBlocosManuaisB601(dados: unknown, tipo: TipoDescricaoB601, dono: string): string {
   const projecao = projetarB601ParaLaudo(dados)

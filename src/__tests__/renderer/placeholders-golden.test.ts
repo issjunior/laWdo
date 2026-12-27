@@ -3,17 +3,17 @@ import { buildPlaceholderMapping, resolverPlaceholdersExportacao } from '@/lib/e
 import { buildPdfHeaderConfig } from '@/lib/pdf-header';
 import { criarSessaoPlaceholders } from '@/lib/placeholders/sessao';
 import { CABECALHO_LAUDO_PADRAO, FECHAMENTO_LAUDO_PADRAO } from '@shared/configuracoes/apresentacao-laudo';
-import { laudoPadraoB601V3 } from '../../main/templates/integrados/b601/laudo-padrao-b601.v3';
-import { laudoPadraoB601LocalNecropsiaV5 } from '../../main/templates/integrados/b601/laudo-padrao-b601-local-necropsia.v5';
-import { laudoPadraoB602V12 } from '../../main/templates/integrados/b602/laudo-padrao-b602.v12';
-import { laudoPadraoI801V2 } from '../../main/templates/integrados/i801/laudo-padrao-i801.v2';
+import { laudoPadraoB601V5 } from '../../main/templates/integrados/b601/laudo-padrao-b601.v5';
+import { laudoPadraoB601LocalNecropsiaV6 } from '../../main/templates/integrados/b601/laudo-padrao-b601-local-necropsia.v6';
+import { laudoPadraoB602V13 } from '../../main/templates/integrados/b602/laudo-padrao-b602.v13';
+import { laudoPadraoI801V3 } from '../../main/templates/integrados/i801/laudo-padrao-i801.v3';
 import { CONTEXTOS_GOLDEN, PERITO_SESSAO } from '../fixtures/placeholders/reps';
 
 const MODELOS: Record<string, Array<{ secoes: ReadonlyArray<{ conteudo: string }> }>> = {
-  b601: [laudoPadraoB601V3, laudoPadraoB601LocalNecropsiaV5],
-  b602: [laudoPadraoB602V12],
-  'b602-muitas-pecas': [laudoPadraoB602V12],
-  i801: [laudoPadraoI801V2],
+  b601: [laudoPadraoB601V5, laudoPadraoB601LocalNecropsiaV6],
+  b602: [laudoPadraoB602V13],
+  'b602-muitas-pecas': [laudoPadraoB602V13],
+  i801: [laudoPadraoI801V3],
 };
 
 // Chaves antigas que o mapa emitia e hoje resolvem por alias.
@@ -65,7 +65,7 @@ describe.runIf(process.env.MEDIR_PLACEHOLDERS)('tempo no B-602 com muitas peças
   it('registra a mediana de cinco execuções', async () => {
     vi.useRealTimers();
     const contexto = CONTEXTOS_GOLDEN['b602-muitas-pecas'];
-    const corpo = laudoPadraoB602V12.secoes.map(secao => secao.conteudo).join('');
+    const corpo = laudoPadraoB602V13.secoes.map(secao => secao.conteudo).join('');
     const apresentacaoJson = { versao: 1, cabecalho: CABECALHO_LAUDO_PADRAO, fechamento: FECHAMENTO_LAUDO_PADRAO, perito: { perito_nome: 'Perita' } };
     const tempos: number[] = [];
     for (let execucao = 0; execucao < 5; execucao++) {

@@ -37,6 +37,7 @@ export function obterHtmlCampo(campo: HTMLElement): string {
   if (salvo) {
     try { return normalizarHtmlCampo(decodeURIComponent(salvo)); } catch { return ''; }
   }
+  if (campo.getAttribute('data-reservado') === 'true') return campo.innerHTML.replace(/^(?:\s|&nbsp;)+|(?:\s|&nbsp;)+$/g, '');
   return campo.innerHTML;
 }
 

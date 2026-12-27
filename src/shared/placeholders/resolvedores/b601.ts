@@ -2,7 +2,7 @@ import { esquemaRepsMesmoCasoGdl, sugerirRepColeta } from '../../gdl/reps-mesmo-
 import { projetarB601ParaLaudo } from '../../utils/b601-pecas-projecao.js';
 import { escaparHtml } from '../escape.js';
 import { definicoesPorExame } from '../registro.js';
-import { buildDadosInvestigacaoTable, buildNumberedTable, MarcacaoTabela } from '../tabelas.js';
+import { buildDadosInvestigacaoTable, buildNumberedTable, criarDitoNoOficio, MarcacaoTabela } from '../tabelas.js';
 import type { EntradaResolvedor, ResolvedorNatureza } from '../tipos.js';
 import { criarCampoReservado, formatarNumeroLacre, isRecord, juntarComE } from '../valores.js';
 
@@ -29,16 +29,19 @@ function resolver({ contexto: ctx, especificos, valores: mapping, nomeSolicitant
     numero_bo: valorInvestigacao('b601_numero_bo'), numero_ip: valorInvestigacao('b601_numero_ip'),
     solicitante_nome: valorInvestigacao('b601_solicitante_nome'),
   }, undefined, typeof dadosSolicitacao?.cidade === 'string' ? dadosSolicitacao.cidade : undefined);
-  mapping.b601_tabela_material_enc = dados.semPecas
+  const montarTabelaMaterial = (ditoNoOficio: (peca: typeof pecas[number]) => MarcacaoTabela) => dados.semPecas
     ? '<p>REP declarada sem peças para exame.</p>'
     : buildNumberedTable('TABELA 2 – MATERIAL ENCAMINHADO', ['Natureza', 'Qtd', 'Tipo', 'Dito no Ofício', 'Nº do Lacre'],
       pecas.map(peca => {
         const prefixo = `b601_peca_${peca.indice}_`;
         const quantidade = escaparHtml(peca.campos.quantidade) + ' ' + ausente(peca.campos.medida, prefixo + 'medida');
-        return [ausente(peca.campos.natureza, prefixo + 'natureza'), quantidade,
-          ausente(peca.campos.tipo, prefixo + 'tipo'), ausente(peca.campos.identificacao, prefixo + 'identificacao'),
-          ausente(peca.campos.lacre_entrada, prefixo + 'lacre_entrada')].map(marcar);
+        return [marcar(ausente(peca.campos.natureza, prefixo + 'natureza')), marcar(quantidade),
+          marcar(ausente(peca.campos.tipo, prefixo + 'tipo')), ditoNoOficio(peca),
+          marcar(ausente(peca.campos.lacre_entrada, prefixo + 'lacre_entrada'))];
       }));
+  // Laudos já criados usam a primeira chave; ela continua mostrando a identificação da peça.
+  mapping.b601_tabela_material_enc = montarTabelaMaterial(peca => marcar(ausente(peca.campos.identificacao, `b601_peca_${peca.indice}_identificacao`)));
+  mapping.b601_tabela_material_oficio = montarTabelaMaterial(() => criarDitoNoOficio());
   const referencias = esquemaRepsMesmoCasoGdl.safeParse(integracaoGdl?.repsMesmoCaso);
   const identificacaoColeta = String(repData.numero || '').match(/^([\d.\s]+)\s*[-/]\s*(\d{4})$/);
   const snapshot = referencias.success && (ctx.ambienteGdl === undefined || referencias.data.ambiente === ctx.ambienteGdl) && identificacaoColeta

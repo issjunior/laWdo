@@ -899,7 +899,8 @@ export const B602_MENU_STRUCTURE: MenuSection[] = [
     label: 'Material Encaminhado',
     icone: Package,
     items: [
-      { type: 'field', name: 'b602_tabela_material_enc', label: 'Tabela completa' },
+      { type: 'field', name: 'b602_tabela_material_oficio', label: 'Tabela completa (dito no ofício a preencher)' },
+      { type: 'field', name: 'b602_tabela_material_enc', label: 'Tabela completa (com a identificação da peça)' },
       { type: 'field', name: 'b602_total_material_enc', label: 'Total' },
       {
         type: 'group',

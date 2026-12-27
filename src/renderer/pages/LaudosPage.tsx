@@ -2684,7 +2684,7 @@ export const LaudosPage: React.FC = () => {
     window.ipcAPI?.desempenho?.registrar({
       origem: 'placeholder', categoria: 'visualizacao', evento: 'fallback',
       operacao: 'fallback_visualizacao_completa',
-      metadados: { falhou: Boolean(ancora), tabelaB602: chave === 'b602_tabela_material_enc', fallback: true },
+      metadados: { falhou: Boolean(ancora), tabelaB602: /^b602_tabela_material_(enc|oficio)$/.test(chave), fallback: true },
     });
     aplicarModoNoEditor(editor);
   }, [aplicarModoNoEditor, conferirTabelasEditores, mapaPlaceholdersResolvidos, modoVisualizacaoPlaceholders, placeholders]);

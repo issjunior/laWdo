@@ -498,14 +498,14 @@ const SortableSecaoTemplateItem: React.FC<SortableSecaoTemplateItemProps> = ({
         <p className="text-xs text-muted-foreground">Prévia com cinco unidades. No laudo, a quantidade e a origem vêm da REP.</p>
         {blocosColeta.length ? blocosColeta.map((bloco, indiceBloco) => (
           <div key={bloco.origem} className="space-y-3">
-            <div className="overflow-x-auto text-xs [&_table]:w-full [&_table]:border-collapse [&_td]:border [&_td]:border-border [&_td]:p-2 [&_th]:border [&_th]:border-border [&_th]:bg-muted [&_th]:p-2 [&_p]:my-2" dangerouslySetInnerHTML={{ __html: prepararHtmlPreviaSeguro(bloco.descricao) }} />
+            <div className="overflow-x-auto text-xs [&_table]:w-full [&_table]:border-collapse [&_td]:border [&_td]:border-border dark:[&_td]:border-border! [&_td]:p-2 [&_th]:border [&_th]:border-border dark:[&_th]:border-border! [&_th]:bg-muted [&_th]:p-2 [&_p]:my-2" dangerouslySetInnerHTML={{ __html: prepararHtmlPreviaSeguro(bloco.descricao) }} />
             <Label>Fotografias — {bloco.origem}</Label>
             <p className="text-xs text-muted-foreground">Edite as figuras e legendas neste quadro. Use o botão de inserir figura para adicionar espaços para imagens.</p>
             <TinyMceEditor key={`template-secao-${getSecaoRef(secao)}-fotos-${secao.repetir_para || 'unico'}-${indiceBloco}`} editorId={`template-secao-${getSecaoRef(secao)}-fotos-${indiceBloco}`} initialValue={bloco.fotos}
               onChange={html => updateSecao(index, 'conteudo', conteudoAtual => atualizarFotosColetaTemplateB601(conteudoAtual, bloco.origem, html))}
               agruparAlteracoes somenteLeitura={bloqueado} height={300} placeholder="Figuras e legendas..." placeholderChaves={placeholderChaves} autoConverterReservados={true} condToggles={exameToggles} />
           </div>
-        )) : <div className="overflow-x-auto text-xs [&_table]:w-full [&_table]:border-collapse [&_td]:border [&_td]:border-border [&_td]:p-2 [&_th]:border [&_th]:border-border [&_th]:bg-muted [&_th]:p-2 [&_p]:my-2" dangerouslySetInnerHTML={{ __html: prepararHtmlPreviaSeguro(gerarPreviaColetaTemplateB601(secao.conteudo, secao.repetir_para || '')) }} />}
+        )) : <div className="overflow-x-auto text-xs [&_table]:w-full [&_table]:border-collapse [&_td]:border [&_td]:border-border dark:[&_td]:border-border! [&_td]:p-2 [&_th]:border [&_th]:border-border dark:[&_th]:border-border! [&_th]:bg-muted [&_th]:p-2 [&_p]:my-2" dangerouslySetInnerHTML={{ __html: prepararHtmlPreviaSeguro(gerarPreviaColetaTemplateB601(secao.conteudo, secao.repetir_para || '')) }} />}
         </div>
       ) : <PlaceholderContextMenu
         editorId={`template-secao-${getSecaoRef(secao)}`}
@@ -1203,12 +1203,14 @@ export const TemplatesPage: React.FC = () => {
   const montarHtmlPreview = useCallback(async (
     secoesFonte: SecaoPreview[],
     tipoExameNome: string,
+    tipoExameCodigo: string,
   ): Promise<{ fullHtml: string; headerTemplate: string }> => {
     const personalizados = await window.ipcAPI.placeholder.findAll();
     const sessaoPlaceholders = criarSessaoPlaceholders({
       repData: { numero: '321.654-2026' },
       solicitanteNome: 'Delegacia de Polícia Civil',
       tipoExameNome,
+      tipoExameCodigo,
       placeholdersPersonalizados: personalizados.success ? personalizados.data ?? [] : [],
     });
     const { headerTemplate, cabecalhoPrimeiraPagina, fechamentoHtml } = await buildPdfHeaderConfig({
@@ -1268,8 +1270,8 @@ export const TemplatesPage: React.FC = () => {
       setShowPreview(true);
       const secoesParaPreview = obterSecoesAtuais();
 
-      const tipoExameNome = tiposExame.find(t => t.id === templateForm.tipo_exame_id)?.nome || '';
-      const { fullHtml, headerTemplate } = await montarHtmlPreview(secoesParaPreview, tipoExameNome);
+      const tipoExame = tiposExame.find(t => t.id === templateForm.tipo_exame_id);
+      const { fullHtml, headerTemplate } = await montarHtmlPreview(secoesParaPreview, tipoExame?.nome || '', tipoExame?.codigo || '');
       await gerarEExibirPdf(fullHtml, headerTemplate);
     } catch (err: unknown) {
       toast.error(obterMensagemErro(err, 'Erro ao gerar PDF'));
@@ -1305,6 +1307,7 @@ export const TemplatesPage: React.FC = () => {
       const { fullHtml, headerTemplate } = await montarHtmlPreview(
         normalizarSecoesHierarquicas(loadedSecoes),
         template.tipo_exame_nome || '',
+        template.tipo_exame_codigo || '',
       );
       await gerarEExibirPdf(fullHtml, headerTemplate);
     } catch (err: unknown) {
