@@ -1195,7 +1195,10 @@
         "src/renderer/components/ui/opcao-cartao.tsx",
         "src/renderer/components/ui/ajuda-tooltip.tsx",
         "src/renderer/components/imagens/**",
-        "src/renderer/components/ui/alert.tsx"
+        "src/renderer/components/ui/alert.tsx",
+        "src/renderer/components/ui/alerta-andamento.tsx",
+        "src/renderer/components/ui/mensagem-curta.tsx",
+        "src/renderer/components/ui/falha-area.tsx"
       ]
     },
     {

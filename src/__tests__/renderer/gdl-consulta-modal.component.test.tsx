@@ -143,7 +143,7 @@ describe('GdlConsultaModal', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Configurar credenciais' }))
       expect(onConfigurarCredenciais).toHaveBeenCalledTimes(1)
     } else {
-      expect(alerta).toHaveClass('text-destructive')
+      expect(alerta).toHaveClass('bg-red-50')
       expect(screen.queryByRole('button', { name: 'Configurar credenciais' })).not.toBeInTheDocument()
     }
   })

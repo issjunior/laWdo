@@ -9,7 +9,7 @@ Na área de edição de Laudos, consulte também o [Padrão de elaboração](../
 ## Grupos atuais
 
 - Ações e status: `button.tsx`, `badge.tsx`.
-- Avisos e erros: `alert.tsx` e `alert-dialog.tsx` (ver [Mensagens, avisos e erros](#mensagens-avisos-e-erros)).
+- Mensagens: `alert.tsx`, `alerta-andamento.tsx`, `mensagem-curta.tsx`, `falha-area.tsx` e `alert-dialog.tsx` (ver [Mensagens, avisos e erros](#mensagens-avisos-e-erros)).
 - Containers e dados: `card.tsx`, `table.tsx`.
 - Entrada: `select.tsx`, `textarea.tsx`, `radio-group.tsx` (sobre Radix) e `opcao-cartao.tsx`, cartão inteiro como item de um `RadioGroup`, sem botões dentro.
 - Ajuda contextual: `ajuda-tooltip.tsx`, botão com nome acessível que abre um tooltip.
@@ -26,18 +26,26 @@ Na área de edição de Laudos, consulte também o [Padrão de elaboração](../
 | Tipo | Quando usar | Componente |
 |---|---|---|
 | Informação | Situação normal, sem ação necessária | `Alert` padrão, neutro |
-| Aviso | O usuário precisa agir ou conferir algo antes de prosseguir | `Alert variant="atencao"`, amarelo |
-| Erro | A operação falhou | `Alert variant="destructive"`, vermelho |
+| Sucesso | Resultado positivo que precisa permanecer na tela | `Alert variant="sucesso"`, verde |
+| Aviso | O usuário precisa agir ou conferir algo antes de prosseguir, ou só parte da operação deu certo | `Alert variant="atencao"`, amarelo |
+| Erro | A operação falhou, ou a ação é irreversível | `Alert variant="destructive"`, vermelho |
+| Andamento | Leitura ou teste em curso | `AlertaAndamento` ou, com cancelamento próprio, `Alert variant="andamento"`, azul |
+| Texto curto | Uma linha junto ao campo ou item a que se refere | `MensagemCurta`, sem caixa, na cor da categoria |
+| Falha de área | A falha ocupa o lugar do conteúdo | `FalhaArea`, ícone vermelho e texto centralizados |
 | Confirmação rápida | Resultado de uma ação, sem leitura demorada | `toast` do `sonner` (`success`, `error`, `warning`, `info`) |
 | Decisão | Não é possível continuar sem resposta | `AlertDialog` |
 
-- A cor vem da variante. Não escreva classes de amarelo ou vermelho em um `Alert`; `className` fica para espaçamento e disposição.
+- A cor e o ícone vêm da variante. Não escreva classes de cor nem inclua ícone em um `Alert` com variante; `className` fica para espaçamento e disposição. Somente a informação aceita ícone próprio, opcional.
+- Nenhuma mensagem prende a tela por tempo indefinido. `AlertaAndamento` exige `aoTentarNovamente` e, após `LIMITE_ANDAMENTO_MS` (15 segundos), vira aviso amarelo com **Tentar novamente**; a resposta atrasada da tentativa anterior deve ser descartada por quem carrega. `FalhaArea` exige `acao`, com nova tentativa ou outra saída. Diálogo que acompanha uma operação oferece cancelamento; a exceção é a instalação de atualização.
+- `MensagemCurta` usa tons próprios para texto pequeno, com `!` no tema escuro para vencer `.dark p` de `globals.css`. Não use `text-destructive` para mensagem.
 - O texto diz o que houve e como prosseguir, sem termo técnico. Quando houver solução na interface, o alerta traz o botão que leva a ela.
 - `toast` desaparece: o que o usuário precisa ler com calma ou resolver depois fica também em um `Alert` na tela.
-- Aviso e erro usam `role="alert"`, padrão do `Alert`. Informação que muda sozinha usa `role="status"`.
+- Informação, aviso e erro usam `role="alert"`, padrão do `Alert`; sucesso e andamento usam `role="status"`. Informação que muda sozinha recebe `role="status"` explícito. `MensagemCurta` não tem papel próprio: informe-o quando o texto surgir por ação do usuário.
 - Selos de status, contadores e destaques de campo não são mensagens e seguem o próprio componente.
 
 No GDL, credenciais, certificado, listagem desativada e falha da lista são avisos. Acesso fora da rede institucional é informação.
+
+`src/__tests__/components/ui/mensagens.test.tsx` cobre papel, cor e ícone das variantes, a saída da falha de área e o limite do andamento.
 
 ## Painéis, rolagem e sidebar
 
