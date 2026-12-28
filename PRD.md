@@ -49,6 +49,7 @@ O **laWdo** é uma aplicação desktop nativa em **Electron** para Peritos Crimi
 ### FR5: Gestão de Ilustrações
 
 - **Inserção de Imagens:** Upload de fotos locais para o diretório do laudo.
+- **Edição de Imagem:** Recorte, giro, espelhamento, luz e cor, marcações e textos em cada figura, com a foto original preservada durante a elaboração e nota opcional de tratamento abaixo da legenda.
 - **Placeholders de Imagem:** Inserção de figuras dummy (SVG placeholder) substituíveis por imagens reais via clique direto no editor ou via painel de ilustrações.
 - **Legendas Automáticas:** Sistema de numeração sequencial (Figura 1:, Figura 2:) com legendas.
 - **Seção de Ilustrações:** Geração automática de uma seção Ilustração se caso o usuario optar pelo uso de inserçao automática de figuras no laudo.

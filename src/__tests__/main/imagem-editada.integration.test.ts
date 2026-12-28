@@ -39,6 +39,15 @@ describe('imagem editada no laudo', () => {
         ajustesJson: JSON.stringify({ ...reaberta.ajustesFigura, textos: [{ id: 'x', conteudo: 'Texto', x: 101, y: 0, tamanho: 'medio', cor: 'branco' }] }),
       })).rejects.toThrow('Ajustes da figura inválidos.');
       expect(await sqlite.executeQuery('SELECT id FROM imagens_laudo WHERE id = ?', ['invalida'])).toHaveLength(0);
+      const completos = { ...reaberta.ajustesFigura, textos: [{ id: 'fora', conteudo: 'Fora do recorte', x: 130, y: -5, tamanho: 'medio', cor: 'branco', referencia: 'imagem' }],
+        tom: { brilho: -20, nitidez: 40, cinza: true }, tratamentosAnteriores: ['sombras'], informarTratamento: false,
+        marcacoes: [{ id: 'ponto', tipo: 'numero', pontos: [{ x: 40, y: 55 }], cor: 'vermelho', tamanho: 'medio', numero: 1 }] };
+      const salvarCom = (id: string, ajustes: unknown) => imagens.salvarImagemLaudo('laudo', {
+        id, nomeArquivo: `${id}.png`, dataUri: 'data:image/png;base64,AQID', legenda: '', origem: 'local', sequencia: 2, imagemOrigemId: base.id, ajustesJson: JSON.stringify(ajustes),
+      });
+      await salvarCom('completa', completos);
+      expect((await imagens.obterImagemLaudoPorId('laudo', 'completa')).ajustesFigura).toEqual(completos);
+      await expect(salvarCom('tom-invalido', { ...completos, tom: { brilho: 101 } })).rejects.toThrow('Ajustes da figura inválidos.');
       await expect(imagens.excluirImagemLaudo('laudo', base.id)).rejects.toThrow('base de uma figura editada');
       await sqlite.executeNonQuery("UPDATE laudos SET conteudo = ? WHERE id = 'laudo'", ['<figure data-image-id="editada"></figure>']);
       await expect(imagens.excluirImagemLaudo('laudo', derivada.id)).rejects.toThrow('laudo salvo');

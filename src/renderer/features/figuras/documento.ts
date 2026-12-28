@@ -5,29 +5,42 @@ import {
   AJUSTE_VISUAL_PADRAO_PAR_FIGURAS,
   ajusteVisualParFigurasValido,
   alturaEnquadramentoLegado,
+  alturaMaximaLinhaFiguras,
   alturaParFigurasValida,
   ALTURA_PADRAO_PAR_FIGURAS,
+  ATRIBUTO_FIGURA_LINHA,
   ATRIBUTO_LAYOUT_PARES_FIGURAS,
   enquadramentoParFigurasValido,
   normalizarAlturaParFiguras,
   normalizarAjusteVisualParFiguras,
+  tamanhoFiguraLinhaValido,
   type AjusteVisualParFiguras,
+  type TamanhoFiguraLinha,
 } from '@shared/figura/enquadramento';
-import { criarHtmlFigura, PREFIXO_LEGENDA_FIGURA } from '@shared/figura/html';
+import { criarHtmlFigura, PREFIXO_LEGENDA_FIGURA, SELETOR_NOTA_TRATAMENTO, URL_FIGURA_DUMMY } from '@shared/figura/html';
+import type { TratamentoFigura } from '@shared/types/imagem-laudo.types';
+import { criarHtmlNotaTratamento, definirNotaTratamento, lerNotaTratamento, separarNotaDaLegenda } from './nota-tratamento';
 
 export function criarFiguraLaudoHtml(
   url: string,
   imagemId: string,
   legenda: string,
-  opcoes: { dummy?: boolean; previa?: boolean; quebraFinal?: boolean } = {},
+  opcoes: { dummy?: boolean; previa?: boolean; quebraFinal?: boolean; tratamentos?: TratamentoFigura[] } = {},
 ): string {
-  let html = criarHtmlFigura(url, imagemId, legenda, opcoes.dummy).replace('<figure ', `<figure data-figure-id="${crypto.randomUUID()}" `);
+  // A legenda guardada com a imagem pode trazer a nota do formato anterior.
+  const separada = separarNotaDaLegenda(legenda);
+  const tratamentos = opcoes.tratamentos ?? separada.tratamentos;
+  let html = criarHtmlFigura(url, imagemId, separada.legenda, opcoes.dummy).replace('<figure ', `<figure data-figure-id="${crypto.randomUUID()}" `);
   if (opcoes.previa) html = html.replace('<figure ', '<figure data-imagem-previa="true" ');
+  if (tratamentos?.length) html = html.replace('</figure>', `${criarHtmlNotaTratamento(tratamentos)}</figure>`);
   return opcoes.quebraFinal ? `${html}<br>` : html;
 }
 
-export function criarFigurasLaudoHtml(imagens: Array<{ url: string; id: string; legenda: string; previa?: boolean }>): string {
-  return imagens.map(imagem => criarFiguraLaudoHtml(imagem.url, imagem.id, imagem.legenda, { previa: imagem.previa, quebraFinal: true })).join('');
+/** Imagem pronta para entrar no documento. */
+export interface FiguraInserida { url: string; id: string; legenda: string; previa?: boolean; tratamentos?: TratamentoFigura[] }
+
+export function criarFigurasLaudoHtml(imagens: FiguraInserida[]): string {
+  return imagens.map(imagem => criarFiguraLaudoHtml(imagem.url, imagem.id, imagem.legenda, { previa: imagem.previa, quebraFinal: true, tratamentos: imagem.tratamentos })).join('');
 }
 
 function prepararIdentidadesFiguras(raiz: ParentNode): void {
@@ -65,7 +78,7 @@ export function obterTabelaParFigura(figura: Element): HTMLTableElement | null {
 export function obterAtributosObservadosFiguras(): string[] {
   return [
     'src', 'style', 'data-image-id', 'data-image-original-id', 'data-dummy',
-    ATRIBUTO_LAYOUT_TABELA, ATRIBUTO_TABELA_SEM_BORDA, ATRIBUTO_LAYOUT_LINHA, ATRIBUTO_ALTURA_PAR, ATRIBUTO_AJUSTE_VISUAL_PAR, ATRIBUTO_ENQUADRAMENTO,
+    ATRIBUTO_LAYOUT_TABELA, ATRIBUTO_TABELA_SEM_BORDA, ATRIBUTO_LAYOUT_LINHA, ATRIBUTO_ALTURA_PAR, ATRIBUTO_AJUSTE_VISUAL_PAR, ATRIBUTO_ENQUADRAMENTO, ATRIBUTO_FIGURA_LINHA,
     ATRIBUTO_QUADRO_IMAGEM, ATRIBUTO_CONTÊINER_QUADRO,
   ];
 }
@@ -96,10 +109,10 @@ function removerEnquadramentoFigura(figura: HTMLElement): boolean {
   figura.removeAttribute(ATRIBUTO_ENQUADRAMENTO);
   figura.removeAttribute(ATRIBUTO_ALTURA_PAR);
   figura.removeAttribute(ATRIBUTO_AJUSTE_VISUAL_PAR);
-  if (figura.style.width === '100%') alterou = removerEstilo(figura, 'width') || alterou;
+  if (figura.style.width === '100%' || figura.style.width === '50%') alterou = removerEstilo(figura, 'width') || alterou;
   if (figura.style.display === 'block') alterou = removerEstilo(figura, 'display') || alterou;
   if (figura.style.boxSizing === 'border-box') alterou = removerEstilo(figura, 'boxSizing') || alterou;
-  if (figura.style.margin === '0px') alterou = removerEstilo(figura, 'margin') || alterou;
+  if (figura.style.margin === '0px' || figura.style.margin === '0px auto') alterou = removerEstilo(figura, 'margin') || alterou;
   const imagem = figura.querySelector<HTMLElement>('img');
   if (!imagem) return alterou;
   const conteiner = imagem.parentElement?.hasAttribute(ATRIBUTO_CONTÊINER_QUADRO)
@@ -159,12 +172,49 @@ function obterParFotografico(linha: HTMLTableRowElement): {
   };
 }
 
+interface LinhaUnica {
+  celula: HTMLTableCellElement;
+  figura: HTMLElement;
+  /** Ausente na figura apenas centralizada, que conserva o tamanho natural da imagem. */
+  tamanho?: TamanhoFiguraLinha;
+}
+
+function obterLinhaUnica(linha: HTMLTableRowElement): LinhaUnica | null {
+  const celulas = Array.from(linha.children).filter(ehCelulaTabela);
+  if (celulas.length !== 1 || celulas[0].colSpan !== 2 || celulas[0].rowSpan !== 1) return null;
+  const [celula] = celulas;
+  const figuras = Array.from(celula.querySelectorAll<HTMLElement>('figure.laudo-figure'))
+    .filter(figura => figura.closest('td, th') === celula);
+  if (figuras.length !== 1 || !celulaSemConteudoAlemDaFigura(celula, figuras[0])) return null;
+  const tamanho = linha.getAttribute(ATRIBUTO_FIGURA_LINHA);
+  return { celula, figura: figuras[0], tamanho: tamanhoFiguraLinhaValido(tamanho) ? tamanho : undefined };
+}
+
+interface LinhaFotografica {
+  celulas: HTMLTableCellElement[];
+  figuras: HTMLElement[];
+  /** Presente somente na linha com uma única figura. */
+  tamanho?: TamanhoFiguraLinha;
+}
+
+/** Linha cujas figuras usam quadro: um par ou uma figura única com tamanho definido. */
+function obterLinhaFotografica(linha: HTMLTableRowElement): LinhaFotografica | null {
+  const par = obterParFotografico(linha);
+  if (par) return par;
+  const unica = obterLinhaUnica(linha);
+  return unica?.tamanho ? { celulas: [unica.celula], figuras: [unica.figura], tamanho: unica.tamanho } : null;
+}
+
 function lerAlturaParAtributo(elemento: Element): number | undefined {
   const valor = Number(elemento.getAttribute(ATRIBUTO_ALTURA_PAR));
   return alturaParFigurasValida(valor) ? valor : undefined;
 }
 
-function obterAlturaParLinha(linha: HTMLTableRowElement, figuras: HTMLElement[]): number {
+function obterAlturaParLinha(linha: HTMLTableRowElement, { figuras, tamanho }: LinhaFotografica): number {
+  return Math.min(lerAlturaParLinha(linha, figuras), alturaMaximaLinhaFiguras(tamanho === 'inteira'));
+}
+
+function lerAlturaParLinha(linha: HTMLTableRowElement, figuras: HTMLElement[]): number {
   const alturaPersistida = lerAlturaParAtributo(linha)
     ?? figuras.map(lerAlturaParAtributo).find((valor): valor is number => valor !== undefined);
   if (alturaPersistida !== undefined) return alturaPersistida;
@@ -184,19 +234,17 @@ function obterAjusteVisualParLinha(linha: HTMLTableRowElement, figuras: HTMLElem
 }
 
 export function obterAlturaParFigura(figura: Element): number | undefined {
-  const linha = figura.closest<HTMLTableRowElement>('tr');
-  if (!linha) return undefined;
-  const par = obterParFotografico(linha);
-  if (!par || !par.figuras.includes(figura as HTMLElement)) return undefined;
-  return obterAlturaParLinha(linha, par.figuras);
+  const fotografica = obterLinhaDaFigura(figura);
+  return fotografica ? obterAlturaParLinha(fotografica.linha, fotografica) : undefined;
 }
 
 export function obterAjusteVisualParFigura(figura: Element): AjusteVisualParFiguras | undefined {
-  const linha = figura.closest<HTMLTableRowElement>('tr');
-  if (!linha) return undefined;
-  const par = obterParFotografico(linha);
-  if (!par || !par.figuras.includes(figura as HTMLElement)) return undefined;
-  return obterAjusteVisualParLinha(linha, par.figuras);
+  const fotografica = obterLinhaDaFigura(figura);
+  return fotografica ? obterAjusteVisualParLinha(fotografica.linha, fotografica.figuras) : undefined;
+}
+
+export function figuraOcupaLinhaInteira(figura: Element): boolean {
+  return obterLinhaDaFigura(figura)?.tamanho === 'inteira';
 }
 
 function centralizarFiguraRestante(
@@ -217,7 +265,7 @@ function centralizarFiguraRestante(
     if (celula.style.padding === '2px') removerEstilo(celula, 'padding');
   });
   const tabela = linha.closest<HTMLTableElement>('table');
-  if (tabela && !Array.from(tabela.rows).some(obterParFotografico)) {
+  if (tabela && !Array.from(tabela.rows).some(obterLinhaFotografica)) {
     const eraLayoutDePar = tabela.hasAttribute(ATRIBUTO_LAYOUT_TABELA);
     tabela.removeAttribute(ATRIBUTO_LAYOUT_TABELA);
     if (tabela.style.tableLayout === 'fixed') removerEstilo(tabela, 'tableLayout');
@@ -252,9 +300,33 @@ function removerFiguraEReorganizarPar(figura: HTMLElement): boolean {
   return true;
 }
 
+function removerFiguraELinhaUnica(figura: HTMLElement): boolean {
+  const linha = figura.closest<HTMLTableRowElement>('tr');
+  const unica = linha && obterLinhaUnica(linha);
+  if (!linha || !unica?.tamanho || unica.figura !== figura) return false;
+  const tabela = linha.closest<HTMLTableElement>('table');
+  if (tabela && tabela.rows.length > 1 && Array.from(tabela.rows).some(outra => outra !== linha && outra.querySelector('.laudo-figure'))) {
+    linha.remove();
+  } else if (tabela && !tabela.querySelector('caption')
+    && Array.from(tabela.rows).every(outra => outra === linha || !outra.textContent?.trim())) {
+    if (tabela.previousElementSibling || tabela.nextElementSibling) tabela.remove();
+    else {
+      const paragrafo = tabela.ownerDocument.createElement('p');
+      paragrafo.innerHTML = '&nbsp;';
+      tabela.replaceWith(paragrafo);
+    }
+  } else {
+    // A tabela com título permanece, com a célula livre para uma nova figura.
+    unica.celula.innerHTML = '<br>';
+    linha.removeAttribute(ATRIBUTO_FIGURA_LINHA);
+    normalizarParesFiguras(linha.ownerDocument.body);
+  }
+  return true;
+}
+
 export function removerOcorrenciaFigura(raiz: ParentNode, figura: HTMLElement): boolean {
   if (!raiz.contains(figura)) return false;
-  if (removerFiguraEReorganizarPar(figura)) return true;
+  if (removerFiguraEReorganizarPar(figura) || removerFiguraELinhaUnica(figura)) return true;
   const proximo = figura.nextElementSibling;
   figura.remove();
   if (proximo && (proximo.tagName === 'BR' || (proximo.tagName === 'P' && (proximo as HTMLElement).innerHTML === '&nbsp;'))) {
@@ -296,10 +368,10 @@ export function normalizarParesFiguras(raiz: ParentNode): boolean {
   const tabelasComPares = new Set<HTMLTableElement>();
 
   raiz.querySelectorAll<HTMLTableRowElement>('table tr').forEach(linha => {
-    const par = obterParFotografico(linha);
-    if (!par) return;
-    const { celulas, figuras } = par;
-    const alturaPercentual = obterAlturaParLinha(linha, figuras);
+    const fotografica = obterLinhaFotografica(linha);
+    if (!fotografica) return;
+    const { celulas, figuras, tamanho } = fotografica;
+    const alturaPercentual = obterAlturaParLinha(linha, fotografica);
     const ajusteVisual = obterAjusteVisualParLinha(linha, figuras);
     const alturaCss = `${alturaPercentual}%`;
     const tabela = linha.closest<HTMLTableElement>('table');
@@ -321,9 +393,10 @@ export function normalizarParesFiguras(raiz: ParentNode): boolean {
       alterou = true;
     }
     if (linha.hasAttribute(ATRIBUTO_LAYOUT_LINHA)) { linha.removeAttribute(ATRIBUTO_LAYOUT_LINHA); alterou = true; }
+    if (!tamanho && linha.hasAttribute(ATRIBUTO_FIGURA_LINHA)) { linha.removeAttribute(ATRIBUTO_FIGURA_LINHA); alterou = true; }
     celulas.forEach(celula => {
       alterou = definirEstilo(celula, 'verticalAlign', 'top') || alterou;
-      alterou = definirEstilo(celula, 'width', '50%') || alterou;
+      alterou = definirEstilo(celula, 'width', tamanho ? '100%' : '50%') || alterou;
       alterou = definirEstilo(celula, 'padding', '2px') || alterou;
     });
     figuras.forEach(figura => {
@@ -336,10 +409,10 @@ export function normalizarParesFiguras(raiz: ParentNode): boolean {
         alterou = true;
       }
       if (figura.hasAttribute(ATRIBUTO_ENQUADRAMENTO)) { figura.removeAttribute(ATRIBUTO_ENQUADRAMENTO); alterou = true; }
-      alterou = definirEstilo(figura, 'width', '100%') || alterou;
+      alterou = definirEstilo(figura, 'width', tamanho === 'metade' ? '50%' : '100%') || alterou;
       alterou = definirEstilo(figura, 'display', 'block') || alterou;
       alterou = definirEstilo(figura, 'boxSizing', 'border-box') || alterou;
-      alterou = definirEstilo(figura, 'margin', '0px') || alterou;
+      alterou = definirEstilo(figura, 'margin', tamanho === 'metade' ? '0px auto' : '0px') || alterou;
       const imagem = figura.querySelector<HTMLElement>('img');
       if (!imagem) return;
       let conteiner = imagem.parentElement?.hasAttribute(ATRIBUTO_CONTÊINER_QUADRO)
@@ -387,16 +460,18 @@ export function normalizarParesFiguras(raiz: ParentNode): boolean {
     });
   });
 
-  raiz.querySelectorAll<HTMLTableRowElement>(`tr[${ATRIBUTO_LAYOUT_LINHA}], tr[${ATRIBUTO_ALTURA_PAR}], tr[${ATRIBUTO_AJUSTE_VISUAL_PAR}]`).forEach(linha => {
+  raiz.querySelectorAll<HTMLTableRowElement>(`tr[${ATRIBUTO_LAYOUT_LINHA}], tr[${ATRIBUTO_ALTURA_PAR}], tr[${ATRIBUTO_AJUSTE_VISUAL_PAR}], tr[${ATRIBUTO_FIGURA_LINHA}]`).forEach(linha => {
     if (linhasEmPares.has(linha)) return;
     linha.removeAttribute(ATRIBUTO_LAYOUT_LINHA);
     linha.removeAttribute(ATRIBUTO_ALTURA_PAR);
     linha.removeAttribute(ATRIBUTO_AJUSTE_VISUAL_PAR);
+    const eraLinhaUnica = linha.hasAttribute(ATRIBUTO_FIGURA_LINHA);
+    linha.removeAttribute(ATRIBUTO_FIGURA_LINHA);
     alterou = true;
     Array.from(linha.children).filter(ehCelulaTabela)
       .forEach(celula => {
         if (celula.style.verticalAlign === 'top') alterou = removerEstilo(celula, 'verticalAlign') || alterou;
-        if (celula.style.width === '50%') alterou = removerEstilo(celula, 'width') || alterou;
+        if (celula.style.width === '50%' || (eraLinhaUnica && celula.style.width === '100%')) alterou = removerEstilo(celula, 'width') || alterou;
         if (celula.style.padding === '2px') alterou = removerEstilo(celula, 'padding') || alterou;
       });
   });
@@ -412,21 +487,17 @@ export function normalizarParesFiguras(raiz: ParentNode): boolean {
   return alterou;
 }
 
-function obterParDaFigura(figura: HTMLElement): {
-  linha: HTMLTableRowElement;
-  figuras: [HTMLElement, HTMLElement];
-} | null {
+function obterLinhaDaFigura(figura: Element): (LinhaFotografica & { linha: HTMLTableRowElement }) | null {
   const linha = figura.closest<HTMLTableRowElement>('tr');
-  if (!linha) return null;
-  const par = obterParFotografico(linha);
-  if (!par || !par.figuras.includes(figura)) return null;
-  return { linha, figuras: par.figuras };
+  const fotografica = linha && obterLinhaFotografica(linha);
+  if (!linha || !fotografica?.figuras.includes(figura as HTMLElement)) return null;
+  return { ...fotografica, linha };
 }
 
 export function previsualizarAlturaParFiguras(figura: HTMLElement, alturaPercentual: number): HTMLElement[] {
-  const par = obterParDaFigura(figura);
+  const par = obterLinhaDaFigura(figura);
   if (!par || !alturaParFigurasValida(alturaPercentual)) return [];
-  const alturaCss = `${alturaPercentual}%`;
+  const alturaCss = `${Math.min(alturaPercentual, alturaMaximaLinhaFiguras(par.tamanho === 'inteira'))}%`;
   for (const figuraPar of par.figuras) {
     const conteiner = figuraPar.querySelector<HTMLElement>(`[${ATRIBUTO_CONTÊINER_QUADRO}]`);
     if (conteiner) definirEstilo(conteiner, 'paddingBottom', alturaCss);
@@ -435,7 +506,7 @@ export function previsualizarAlturaParFiguras(figura: HTMLElement, alturaPercent
 }
 
 export function cancelarPrevisualizacaoAlturaParFiguras(figura: HTMLElement): boolean {
-  if (!obterParDaFigura(figura)) return false;
+  if (!obterLinhaDaFigura(figura)) return false;
   return normalizarParesFiguras(figura.ownerDocument.body);
 }
 
@@ -443,10 +514,10 @@ export function definirAlturaParFiguras(
   figura: HTMLElement,
   alturaPercentual: number,
 ): { alterou: boolean; alturaPercentual?: number; figuras: HTMLElement[] } {
-  const par = obterParDaFigura(figura);
+  const par = obterLinhaDaFigura(figura);
   if (!par) return { alterou: false, figuras: [] };
-  const altura = normalizarAlturaParFiguras(alturaPercentual);
-  const atual = obterAlturaParLinha(par.linha, par.figuras);
+  const altura = Math.min(normalizarAlturaParFiguras(alturaPercentual), alturaMaximaLinhaFiguras(par.tamanho === 'inteira'));
+  const atual = obterAlturaParLinha(par.linha, par);
   par.linha.setAttribute(ATRIBUTO_ALTURA_PAR, String(altura));
   par.linha.removeAttribute(ATRIBUTO_LAYOUT_LINHA);
   normalizarParesFiguras(par.linha.ownerDocument.body);
@@ -457,13 +528,186 @@ export function definirAjusteVisualParFiguras(
   figura: HTMLElement,
   ajusteVisual: AjusteVisualParFiguras,
 ): { alterou: boolean; ajusteVisual?: AjusteVisualParFiguras; figuras: HTMLElement[] } {
-  const par = obterParDaFigura(figura);
+  const par = obterLinhaDaFigura(figura);
   if (!par) return { alterou: false, figuras: [] };
   const ajuste = normalizarAjusteVisualParFiguras(ajusteVisual);
   const atual = obterAjusteVisualParLinha(par.linha, par.figuras);
   par.linha.setAttribute(ATRIBUTO_AJUSTE_VISUAL_PAR, ajuste);
   normalizarParesFiguras(par.linha.ownerDocument.body);
   return { alterou: atual !== ajuste, ajusteVisual: ajuste, figuras: par.figuras };
+}
+
+export const ACOES_REORGANIZACAO_FIGURAS = [
+  'uma-por-linha', 'usar-so-uma', 'tamanho-metade', 'tamanho-inteira',
+  'juntar-acima', 'juntar-abaixo', 'adicionar-ao-lado', 'adicionar-abaixo',
+] as const;
+export type AcaoReorganizacaoFiguras = typeof ACOES_REORGANIZACAO_FIGURAS[number];
+
+export interface OpcoesReorganizacaoFigura {
+  tamanho?: TamanhoFiguraLinha;
+  acoes: AcaoReorganizacaoFiguras[];
+}
+
+interface EstiloLinhaFiguras {
+  altura: number;
+  ajuste: AjusteVisualParFiguras;
+}
+
+function ehFiguraExemplo(figura: Element): boolean {
+  return figura.getAttribute('data-dummy') === 'true';
+}
+
+function tabelaComDuasColunas(tabela: HTMLTableElement): boolean {
+  return Array.from(tabela.rows).every(linha => {
+    const celulas = Array.from(linha.cells);
+    return celulas.every(celula => celula.rowSpan === 1)
+      && celulas.reduce((total, celula) => total + celula.colSpan, 0) === 2;
+  });
+}
+
+function obterUnicaVizinha(linha: HTMLTableRowElement, sentido: 'acima' | 'abaixo'): { linha: HTMLTableRowElement; unica: LinhaUnica } | null {
+  const vizinha = sentido === 'acima' ? linha.previousElementSibling : linha.nextElementSibling;
+  if (vizinha?.tagName !== 'TR') return null;
+  const unica = obterLinhaUnica(vizinha as HTMLTableRowElement);
+  return unica ? { linha: vizinha as HTMLTableRowElement, unica } : null;
+}
+
+/** Ações de reorganização aplicáveis à linha da figura; `null` quando ela não está em uma tabela de figuras. */
+export function obterAcoesReorganizacao(figura: HTMLElement): OpcoesReorganizacaoFigura | null {
+  const linha = figura.closest<HTMLTableRowElement>('tr');
+  const tabela = linha?.closest<HTMLTableElement>('table');
+  if (!linha || !tabela || !tabelaComDuasColunas(tabela)
+    || tabela.querySelector('.laudo-figure[data-imagem-processando="true"]')) return null;
+  const par = obterParFotografico(linha);
+  if (par?.figuras.includes(figura)) {
+    return { acoes: ['uma-por-linha', ...(par.figuras.some(ehFiguraExemplo) ? ['usar-so-uma' as const] : []), 'adicionar-abaixo'] };
+  }
+  const unica = obterLinhaUnica(linha);
+  if (unica?.figura !== figura) return null;
+  return {
+    tamanho: unica.tamanho,
+    acoes: [
+      'tamanho-metade', 'tamanho-inteira',
+      ...(obterUnicaVizinha(linha, 'acima') ? ['juntar-acima' as const] : []),
+      ...(obterUnicaVizinha(linha, 'abaixo') ? ['juntar-abaixo' as const] : []),
+      'adicionar-ao-lado', 'adicionar-abaixo',
+    ],
+  };
+}
+
+function obterEstiloLinha(linha: HTMLTableRowElement): EstiloLinhaFiguras | null {
+  const fotografica = obterLinhaFotografica(linha);
+  if (!fotografica) return null;
+  return { altura: obterAlturaParLinha(linha, fotografica), ajuste: obterAjusteVisualParLinha(linha, fotografica.figuras) };
+}
+
+/** Estilo das figuras em largura média mais próximas, para que o tamanho resultante seja o mesmo. */
+function obterEstiloMeiaLargura(linha: HTMLTableRowElement): EstiloLinhaFiguras {
+  const linhas = Array.from(linha.closest<HTMLTableElement>('table')?.rows ?? []);
+  const posicao = linhas.indexOf(linha);
+  const referencia = [linha, ...linhas.slice(0, posicao).reverse(), ...linhas.slice(posicao + 1)]
+    .find(candidata => {
+      const fotografica = obterLinhaFotografica(candidata);
+      return fotografica && fotografica.tamanho !== 'inteira';
+    });
+  return {
+    altura: (referencia && obterEstiloLinha(referencia)?.altura) ?? ALTURA_PADRAO_PAR_FIGURAS,
+    ajuste: (obterEstiloLinha(linha) ?? (referencia && obterEstiloLinha(referencia)))?.ajuste ?? AJUSTE_VISUAL_PADRAO_PAR_FIGURAS,
+  };
+}
+
+function aplicarEstiloLinha(linha: HTMLTableRowElement, { altura, ajuste }: EstiloLinhaFiguras): void {
+  linha.setAttribute(ATRIBUTO_ALTURA_PAR, String(altura));
+  linha.setAttribute(ATRIBUTO_AJUSTE_VISUAL_PAR, ajuste);
+}
+
+function preencherCelula(celula: HTMLTableCellElement, figura: HTMLElement, colunas: 1 | 2): void {
+  celula.replaceChildren(figura);
+  if (colunas === 2) celula.colSpan = 2;
+  else celula.removeAttribute('colspan');
+}
+
+function montarLinhaUnica(linha: HTMLTableRowElement, figura: HTMLElement, tamanho: TamanhoFiguraLinha, estilo: EstiloLinhaFiguras): void {
+  const [celula, ...demais] = Array.from(linha.cells);
+  preencherCelula(celula, figura, 2);
+  demais.forEach(outra => outra.remove());
+  linha.setAttribute(ATRIBUTO_FIGURA_LINHA, tamanho);
+  aplicarEstiloLinha(linha, estilo);
+}
+
+function montarLinhaPar(linha: HTMLTableRowElement, figuras: [HTMLElement, HTMLElement], estilo: EstiloLinhaFiguras): void {
+  const [celula] = Array.from(linha.cells);
+  const segunda = celula.cloneNode(false) as HTMLTableCellElement;
+  segunda.removeAttribute('id');
+  preencherCelula(celula, figuras[0], 1);
+  preencherCelula(segunda, figuras[1], 1);
+  celula.after(segunda);
+  linha.removeAttribute(ATRIBUTO_FIGURA_LINHA);
+  aplicarEstiloLinha(linha, estilo);
+}
+
+function inserirLinhaUnicaAbaixo(linha: HTMLTableRowElement, figura: HTMLElement, tamanho: TamanhoFiguraLinha, estilo: EstiloLinhaFiguras): void {
+  const nova = linha.cloneNode(false) as HTMLTableRowElement;
+  nova.removeAttribute('id');
+  const celula = linha.cells[0].cloneNode(false) as HTMLTableCellElement;
+  celula.removeAttribute('id');
+  nova.append(celula);
+  linha.after(nova);
+  montarLinhaUnica(nova, figura, tamanho, estilo);
+}
+
+function criarFiguraExemplo(documento: Document): HTMLElement {
+  const modelo = documento.createElement('div');
+  modelo.innerHTML = criarFiguraLaudoHtml(URL_FIGURA_DUMMY, crypto.randomUUID(), '', { dummy: true });
+  return modelo.firstElementChild as HTMLElement;
+}
+
+/** Aplica a ação à linha da figura. Move os próprios nós, preservando identidade, ordem e legendas. */
+export function reorganizarFiguras(figura: HTMLElement, acao: AcaoReorganizacaoFiguras): { alterou: boolean; figuras: HTMLElement[] } {
+  const semAlteracao = { alterou: false, figuras: [] };
+  const opcoes = obterAcoesReorganizacao(figura);
+  const linha = figura.closest<HTMLTableRowElement>('tr');
+  if (!linha || !opcoes?.acoes.includes(acao)) return semAlteracao;
+  const documento = figura.ownerDocument;
+  const par = obterParFotografico(linha);
+  const estiloMeiaLargura = obterEstiloMeiaLargura(linha);
+  const estiloInteira = { altura: ALTURA_PADRAO_PAR_FIGURAS, ajuste: estiloMeiaLargura.ajuste };
+  let figuras: HTMLElement[] = [figura];
+
+  if (acao === 'uma-por-linha' && par) {
+    figuras = par.figuras;
+    inserirLinhaUnicaAbaixo(linha, par.figuras[1], 'inteira', estiloInteira);
+    montarLinhaUnica(linha, par.figuras[0], 'inteira', estiloInteira);
+  } else if (acao === 'usar-so-uma' && par) {
+    const outra = par.figuras[1 - par.figuras.indexOf(figura)];
+    const mantida = ehFiguraExemplo(figura) && !ehFiguraExemplo(outra) ? outra : figura;
+    figuras = [mantida];
+    montarLinhaUnica(linha, mantida, 'inteira', estiloInteira);
+  } else if (acao === 'tamanho-metade' || acao === 'tamanho-inteira') {
+    const tamanho = acao === 'tamanho-metade' ? 'metade' : 'inteira';
+    if (opcoes.tamanho === tamanho) return semAlteracao;
+    montarLinhaUnica(linha, figura, tamanho, tamanho === 'metade' ? estiloMeiaLargura : estiloInteira);
+  } else if (acao === 'juntar-acima' || acao === 'juntar-abaixo') {
+    const vizinha = obterUnicaVizinha(linha, acao === 'juntar-acima' ? 'acima' : 'abaixo');
+    if (!vizinha) return semAlteracao;
+    const ordenadas: [HTMLElement, HTMLElement] = acao === 'juntar-acima'
+      ? [vizinha.unica.figura, figura] : [figura, vizinha.unica.figura];
+    montarLinhaPar(linha, ordenadas, estiloMeiaLargura);
+    vizinha.linha.remove();
+    figuras = ordenadas;
+  } else if (acao === 'adicionar-ao-lado') {
+    const exemplo = criarFiguraExemplo(documento);
+    montarLinhaPar(linha, [figura, exemplo], estiloMeiaLargura);
+    figuras = [figura, exemplo];
+  } else if (acao === 'adicionar-abaixo') {
+    const exemplo = criarFiguraExemplo(documento);
+    const inteira = opcoes.tamanho === 'inteira';
+    inserirLinhaUnicaAbaixo(linha, exemplo, inteira ? 'inteira' : 'metade', inteira ? obterEstiloLinha(linha) ?? estiloInteira : estiloMeiaLargura);
+    figuras = [exemplo];
+  } else return semAlteracao;
+
+  normalizarParesFiguras(documento.body);
+  return { alterou: true, figuras };
 }
 
 export function centralizarFigurasSozinhasHtml(html: string): string {
@@ -505,7 +749,7 @@ export function restaurarLegendaFigura(figura: Element, numero: number, descrica
   }
   const texto = `Figura ${String(numero).padStart(2, '0')}${descricao ? `: ${descricao}` : ''}`;
   legenda.textContent = texto;
-  if (!legenda.parentElement) figura.appendChild(legenda);
+  if (!legenda.parentElement) figura.insertBefore(legenda, figura.querySelector(SELETOR_NOTA_TRATAMENTO));
   const imagem = figura.querySelector('img');
   if (imagem) imagem.alt = texto;
   return true;
@@ -560,6 +804,8 @@ export function atualizarLegendaOcorrencia(raiz: ParentNode, imagemId: string, d
   const texto = `Figura ${numeroFormatado}${descricao ? `: ${descricao}` : ''}`;
   const imagem = figura.querySelector('img');
   if (legenda.textContent === texto && (!imagem || imagem.alt === texto)) return false;
+  // Uma nota ainda escrita na legenda passa à linha própria, para não se perder com o texto trocado.
+  definirNotaTratamento(figura, lerNotaTratamento(figura));
   legenda.textContent = texto;
   if (imagem) imagem.alt = texto;
   return true;
@@ -573,7 +819,7 @@ export function atualizarOrigemImagemFigura(imagem: HTMLImageElement, origem: st
 export function substituirImagemOcorrencia(
   raiz: ParentNode,
   figura: HTMLElement,
-  dados: { url: string; imagemId?: string; imagemOrigemId?: string; previa?: boolean },
+  dados: { url: string; imagemId?: string; imagemOrigemId?: string; previa?: boolean; tratamentos?: TratamentoFigura[] },
 ): boolean {
   if (!raiz.contains(figura)) return false;
   const imagem = figura.querySelector('img');
@@ -587,6 +833,8 @@ export function substituirImagemOcorrencia(
   if (!figura.hasAttribute('data-figure-id')) figura.setAttribute('data-figure-id', crypto.randomUUID());
   figura.removeAttribute('data-dummy');
   figura.style.cursor = '';
+  // A nota descreve a imagem que entrou; sem tratamento informado, a anterior sai.
+  definirNotaTratamento(figura, dados.tratamentos);
   normalizarParesFiguras(raiz);
   return true;
 }

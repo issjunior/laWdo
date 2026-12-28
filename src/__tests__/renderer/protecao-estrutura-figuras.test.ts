@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Editor as TinyMceEditorInstance } from 'tinymce';
 
+import { criarHtmlNotaTratamento } from '@/features/figuras/nota-tratamento';
 import { registrarProtecaoEstruturaFiguras } from '@/features/figuras/protecao-estrutura';
 
 type Manipulador = (evento: KeyboardEvent) => void;
@@ -14,14 +15,19 @@ function criarEditor(html: string, opcoes: { somenteLeitura?: boolean } = {}) {
   const corpo = document.getElementById('corpo') as HTMLElement;
   let intervalo = document.createRange();
   const manipuladores: Manipulador[] = [];
-  const notificar = vi.fn();
+  const transferencias: Array<(evento: Event) => void> = [];
+  const abertas: unknown[] = [];
+  const notificar = vi.fn(() => { const aviso = {}; abertas.push(aviso); return aviso; });
   const editor = {
     getBody: () => corpo,
     mode: { isReadOnly: () => Boolean(opcoes.somenteLeitura) },
-    on: (nome: string, manipulador: Manipulador) => { if (nome === 'keydown') manipuladores.push(manipulador); },
+    on: (nome: string, manipulador: Manipulador) => {
+      if (nome === 'keydown') manipuladores.push(manipulador);
+      if (nome === 'cut paste') transferencias.push(manipulador as (evento: Event) => void);
+    },
     off: vi.fn(),
     nodeChanged: vi.fn(),
-    notificationManager: { open: notificar },
+    notificationManager: { open: notificar, getNotifications: () => abertas },
     undoManager: { transact: (acao: () => void) => acao() },
     dom: {
       create: (tag: string, _atributos: Record<string, string>, conteudo: string) => {
@@ -68,12 +74,17 @@ function criarEditor(html: string, opcoes: { somenteLeitura?: boolean } = {}) {
     intervalo = document.createRange();
     configurar(intervalo);
   };
-  const teclar = (tecla: string) => {
-    const evento = new KeyboardEvent('keydown', { key: tecla, cancelable: true });
+  const teclar = (tecla: string, modificadores: KeyboardEventInit = {}) => {
+    const evento = new KeyboardEvent('keydown', { key: tecla, cancelable: true, ...modificadores });
     manipuladores.forEach(manipulador => manipulador(evento));
     return evento.defaultPrevented;
   };
-  return { corpo, definirIntervalo, teclar, solicitar, notificar, obterIntervalo: () => intervalo };
+  const transferir = (tipo: 'cut' | 'paste') => {
+    const evento = new Event(tipo, { cancelable: true });
+    transferencias.forEach(manipulador => manipulador(evento));
+    return evento.defaultPrevented;
+  };
+  return { corpo, definirIntervalo, teclar, transferir, solicitar, notificar, obterIntervalo: () => intervalo };
 }
 
 const texto = (elemento: Element | null) => elemento?.firstChild as Text;
@@ -164,5 +175,47 @@ describe('proteção da estrutura das figuras no editor', () => {
     definirIntervalo(r => { r.setStart(texto(corpo.querySelector('figcaption')), 3); r.collapse(true); });
 
     expect(teclar('Enter')).toBe(false);
+  });
+
+  describe('nota de tratamento', () => {
+    const comNota = (id: string) => figuraHtml(id).replace('</figure>', `${criarHtmlNotaTratamento(['brilho'])}</figure>`);
+    const nota = (corpo: HTMLElement) => corpo.querySelector('.nota-tratamento-figura') as HTMLElement;
+
+    it('não aceita digitar, apagar, colar nem recortar, com um só aviso por vez', () => {
+      const { corpo, definirIntervalo, teclar, transferir, notificar } = criarEditor(comNota('a'));
+      definirIntervalo(r => { r.selectNode(nota(corpo)); });
+
+      expect(['a', ' ', 'Delete', 'Backspace'].map(tecla => teclar(tecla))).toEqual([true, true, true, true]);
+      expect(teclar('/', { ctrlKey: true, altKey: true })).toBe(true);
+      expect([transferir('cut'), transferir('paste')]).toEqual([true, true]);
+      expect(notificar).toHaveBeenCalledTimes(1);
+      expect(notificar).toHaveBeenCalledWith(expect.objectContaining({ text: expect.stringContaining('Editar imagem') }));
+      expect(nota(corpo).textContent).toBe('Tratamento da imagem: brilho.');
+    });
+
+    it('protege também com o cursor ao lado dela', () => {
+      const { corpo, definirIntervalo, teclar } = criarEditor(comNota('a'));
+      const figura = corpo.querySelector('figure') as HTMLElement;
+      definirIntervalo(r => { r.setStart(figura, figura.childNodes.length); r.collapse(true); });
+      expect(teclar('a')).toBe(true);
+    });
+
+    it('não interfere em atalhos, setas, na legenda nem no texto fora da figura', () => {
+      const { corpo, definirIntervalo, teclar, transferir } = criarEditor(`<p>Antes</p>${comNota('a')}`);
+      definirIntervalo(r => { r.selectNode(nota(corpo)); });
+      expect([teclar('c', { ctrlKey: true }), teclar('z', { ctrlKey: true }), teclar('ArrowDown')]).toEqual([false, false, false]);
+      for (const elemento of [corpo.querySelector('figcaption'), corpo.querySelector('p')]) {
+        definirIntervalo(r => { r.setStart(texto(elemento), 3); r.collapse(true); });
+        expect([teclar('a'), teclar('Backspace'), transferir('paste')]).toEqual([false, false, false]);
+      }
+    });
+
+    it('não impede excluir a figura com a imagem selecionada', () => {
+      const { corpo, definirIntervalo, teclar, solicitar } = criarEditor(comNota('a'));
+      const figura = corpo.querySelector('figure') as HTMLElement;
+      definirIntervalo(r => { r.setStart(figura, 0); r.setEnd(figura, 1); });
+      expect(teclar('Delete')).toBe(true);
+      expect(solicitar).toHaveBeenCalledWith('img-a', 'oc-a');
+    });
   });
 });

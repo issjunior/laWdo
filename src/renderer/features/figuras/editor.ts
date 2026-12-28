@@ -3,7 +3,7 @@ import type { AjusteVisualParFiguras } from '@shared/figura/enquadramento';
 import type { ResultadoInsercaoFiguras } from '@shared/types/imagem-laudo.types';
 import { personalizarTabelaPlaceholder } from '@/lib/apresentacao-placeholders';
 import type { SecaoEstruturalLaudo } from '@/lib/estrutura-laudo';
-import { atualizarNumeroFigura, criarFiguraLaudoHtml, criarFigurasLaudoHtml, definirAjusteVisualParFiguras, definirAlturaParFiguras, obterAjusteVisualParFigura, obterAlturaParFigura, obterAtributosObservadosFiguras, removerOcorrenciaFigura, renumerarFigurasNaRaiz } from './documento';
+import { atualizarNumeroFigura, criarFiguraLaudoHtml, criarFigurasLaudoHtml, definirAjusteVisualParFiguras, definirAlturaParFiguras, obterAjusteVisualParFigura, obterAlturaParFigura, obterAtributosObservadosFiguras, removerOcorrenciaFigura, renumerarFigurasNaRaiz, reorganizarFiguras, type AcaoReorganizacaoFiguras, type FiguraInserida } from './documento';
 
 export async function prepararImagemParaEditor(
   editor: TinyMceEditorInstance,
@@ -26,7 +26,7 @@ export async function prepararImagemParaEditor(
 export function inserirFiguraNaSelecao(
   editor: TinyMceEditorInstance,
   intervalo: Range,
-  imagem: { id: string; legenda: string },
+  imagem: Omit<FiguraInserida, 'url'>,
   previa: string,
 ): boolean {
   const corpo = editor.getBody();
@@ -34,14 +34,14 @@ export function inserirFiguraNaSelecao(
   editor.focus();
   editor.selection.setRng(intervalo);
   const anteriores = new Set(Array.from(corpo.querySelectorAll<HTMLElement>('.laudo-figure[data-figure-id]'), figura => figura.getAttribute('data-figure-id')));
-  editor.undoManager.transact(() => editor.insertContent(criarFiguraLaudoHtml(previa, imagem.id, imagem.legenda, { previa: true, quebraFinal: true })));
+  editor.undoManager.transact(() => editor.insertContent(criarFiguraLaudoHtml(previa, imagem.id, imagem.legenda, { previa: true, quebraFinal: true, tratamentos: imagem.tratamentos })));
   return Array.from(corpo.querySelectorAll<HTMLElement>('.laudo-figure[data-figure-id]'))
     .some(figura => !anteriores.has(figura.getAttribute('data-figure-id')) && figura.getAttribute('data-image-id') === imagem.id);
 }
 
 export function inserirFigurasEmEditor(
   editor: TinyMceEditorInstance,
-  imagens: Array<{ url: string; id: string; legenda: string; previa?: boolean }>,
+  imagens: FiguraInserida[],
 ): { idsAplicados: string[]; falhas: ResultadoInsercaoFiguras['falhas'] } {
   const idsAplicados: string[] = [];
   const falhas: ResultadoInsercaoFiguras['falhas'] = [];
@@ -64,7 +64,7 @@ export function inserirFigurasEmEditor(
 
 export function inserirFigurasDocumentoUnico(
   editor: TinyMceEditorInstance,
-  imagens: Array<{ url: string; id: string; legenda: string; previa?: boolean }>,
+  imagens: FiguraInserida[],
   secoesBase: SecaoEstruturalLaudo[],
   dividirSecoes: (html: string, secoes: SecaoEstruturalLaudo[]) => SecaoEstruturalLaudo[],
   montarDocumento: (secoes: SecaoEstruturalLaudo[]) => string,
@@ -137,6 +137,28 @@ export function aplicarAjustePar(
   else definirAjusteVisualParFiguras(figura, ajuste.valor);
   const atual = obterAjusteVisualParFigura(figura);
   return { confirmou: atual === ajuste.valor, alterou: atual !== anterior };
+}
+
+/** Reorganiza a linha da figura em um único passo de desfazer, mantendo a numeração do documento. */
+export function reorganizarFigurasNoEditor(editor: TinyMceEditorInstance, figura: HTMLElement, acao: AcaoReorganizacaoFiguras): boolean {
+  const raiz = editor.getBody();
+  if (!raiz?.contains(figura)) return false;
+  const primeiraLegenda = raiz.querySelector('.laudo-figure figcaption')?.textContent ?? '';
+  const primeiroNumero = Number(primeiraLegenda.match(/^\s*Fig(?:ura|\.)\s*(\d+)/i)?.[1] ?? 1);
+  let alteradas: HTMLElement[] = [];
+  editor.undoManager.transact(() => {
+    const previa = figura.closest<HTMLElement>('[data-placeholder-preview="true"]');
+    if (previa && (previa.getAttribute('data-placeholder-preview-tabela') !== 'true'
+      || !personalizarTabelaPlaceholder(editor, previa))) return;
+    const resultado = reorganizarFiguras(figura, acao);
+    if (!resultado.alterou) return;
+    alteradas = resultado.figuras;
+    renumerarFigurasNaRaiz(raiz, Math.max(1, primeiroNumero) - 1);
+  });
+  if (alteradas.length === 0) return false;
+  editor.execCommand('atualizarPreviasFiguras', false, { figuras: alteradas });
+  editor.nodeChanged();
+  return true;
 }
 
 export function localizarFiguraPorIndice(editores: TinyMceEditorInstance[], indice: number): { editor: TinyMceEditorInstance; figura: HTMLElement } | null {

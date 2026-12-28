@@ -75,7 +75,7 @@ O menu oferece Ocultar somente quando `column.getCanHide()` permite. O Dashboard
 
 As combinações montadas em execução por categorias, peças e placeholders são declaradas por `@source inline` em `src/renderer/styles/globals.css`. A cobertura atual inclui fundos 100/500 e dark 900/30, textos 600/700 e dark 300/400 e bordas 200 nas famílias de cores declaradas. `tailwind.config.js` não mantém safelist. Ao acrescentar uma combinação dinâmica, atualizar a declaração CSS correspondente; não presumir geração de toda tonalidade ou variante.
 
-`DataTableColumnHeader` aceita `quebrarTitulo` para quebra do rótulo alinhada à esquerda; o padrão continua em uma linha. O slider compartilhado encaminha aria-label e aria-labelledby ao Thumb, mantendo identificação acessível em controles como Proximidade na ferramenta de projéteis.
+`DataTableColumnHeader` aceita `quebrarTitulo` para quebra do rótulo alinhada à esquerda; o padrão continua em uma linha. O slider compartilhado encaminha aria-label e aria-labelledby ao Thumb, mantendo identificação acessível em controles como Proximidade na ferramenta de projéteis. A prop opcional `centrado` serve a faixas com zero no meio, como brilho e contraste: marca o centro da trilha no lugar do preenchimento a partir da esquerda.
 
 ## Primeiro acesso, versões e navegação
 

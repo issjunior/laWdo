@@ -26,6 +26,7 @@ Os caminhos abaixo são relativos à raiz do repositório.
 | Acionadores no iframe e menus externos dos seletores | src/renderer/lib/seletores-tabela-laudo.ts e src/renderer/components/editor/SeletorTabelaLaudo.tsx |
 | HTML comum das figuras e imagem dummy | src/shared/figura/html.ts |
 | Contrato validado do painel, identidade e operações de figuras | src/shared/figura/painel.ts e src/renderer/features/figuras/ |
+| Barra de ações sobre a figura e organização da tabela | src/renderer/features/figuras/barra-figura.ts, src/renderer/features/figuras/documento.ts e src/renderer/components/editor/BarraFiguraLaudo.tsx |
 | Materialização de tabelas editadas no laudo | src/renderer/lib/edicao-direta-laudo.ts |
 | Campos e opções dos quadros B-601 | src/shared/catalogos/b601-tabelas.catalogo.ts |
 | Corretor e menu de sugestões | src/main/services/corretor.service.ts e src/renderer/lib/corretor-editor.ts |
@@ -94,6 +95,8 @@ Novas figuras dummy usam o SVG de `src/shared/figura/html.ts` (`URL_FIGURA_DUMMY
 Os modelos integrados ativos e novos quadros fotográficos automáticos B-601 usam formatação HTML nativa sem bordas: `border="0"` na tabela e `border:0` na tabela e em todas as células, incluindo cabeçalhos. Não há classe especial por exame. O usuário pode reproduzir a formatação pelo menu de propriedades de tabela do TinyMCE, definindo a largura da borda como zero; as propriedades de célula permitem ajustes pontuais. Copiar a tabela conserva a formatação, que permanece ao substituir as dummies por fotografias reais. Guias pontilhadas são auxílio visual do editor, não linhas do documento impresso.
 
 O estilo compartilhado de impressão em `src/main/services/pdf-tabelas.ts`, consumido pela prévia e exportação, respeita `border="0"` também nas células sem estilo explícito. Estilos de borda definidos na própria célula continuam prevalecendo; tabelas de dados conservam suas bordas. A preparação do editor não converte figuras ou tabelas já salvas. Novas inserções recebem o padrão mesmo em documentos existentes; laudos, clones e templates personalizados não são migrados automaticamente. As versões integradas estão em [Templates integrados](../templates_integrados.md).
+
+No laudo, a barra sobre a figura e a opção **Reorganizar figuras** valem para todas as naturezas de exame. Para que um quadro fotográfico seja reorganizável, manter duas colunas, sem mesclagem vertical, e apenas a figura em cada célula. As regras estão em [Ilustrações](../fluxo_ilustracao.md#organização-da-tabela-de-figuras).
 
 `src/__tests__/main/templates-figuras-padrao.test.ts` cobre o SVG, os modelos ativos, a preservação das versões-fonte e as bordas de impressão. A validação visual no Electron deve conferir também o menu nativo, cópia da tabela, substituição da figura e PDF.
 

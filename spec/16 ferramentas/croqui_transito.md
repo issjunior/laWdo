@@ -13,7 +13,8 @@ Desenho ilustrativo, sem escala, de locais de acidente, com Konva/react-konva. O
 |---|---|
 | Contrato e validação do documento | `src/shared/croqui/documento.ts`, `src/shared/types/croqui.types.ts` |
 | Elementos posicionados e exames habilitados | `src/shared/croqui/catalogo.ts` |
-| Vias, cruzamentos, vínculos, vestígios, legenda, histórico e fundo | `src/renderer/components/croqui/` |
+| Vias, cruzamentos, vínculos, vestígios, legenda e fundo | `src/renderer/components/croqui/` |
+| Histórico de desfazer e refazer, comum à edição de figuras | `src/renderer/lib/historico.ts` |
 | Transformação em grupo, ajuste à folha e gestos | `transformacao.ts`, `SelecaoGrupo.tsx`, `useGestosCena.ts` (mesma pasta) |
 | Recorte da figura | `exportacao.ts` (mesma pasta) |
 | Arquivo, PNG, PDF e captura de tela | `croqui.service.ts`, `croqui-captura.service.ts`, `croqui.handlers.ts` |

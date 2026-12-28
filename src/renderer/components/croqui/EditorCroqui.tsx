@@ -14,7 +14,7 @@ import { BotaoBarra, FerramentasDesenho, type Insercao } from './BarraFerramenta
 import { CenaCroqui, type ControleCena, type FerramentaCena } from './CenaCroqui';
 import { FerramentasFundo } from './FerramentasFundo';
 import { aplicarFundo, type ImagemImportada, type OrigemFundo } from './fundo';
-import { desfazer, iniciarHistorico, refazer, registrar, type HistoricoCroqui } from './historico';
+import { desfazer, iniciarHistorico, refazer, registrar, type Historico } from '@/lib/historico';
 import {
   adicionarObjeto, anotacoesForaDoConjunto, colarObjetos, criarCruzamento, criarDetritos, criarElemento, criarFrenagem, criarLinha,
   criarPintura, criarPosicao, criarTexto, criarVia, definirBloqueio, prepararCopia, removerObjetos, reordenar, substituirObjeto,
@@ -45,7 +45,7 @@ const DIRECOES: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRi
 
 /** Área de desenho com histórico próprio; a origem e o destino do documento ficam com quem a usa. */
 export function EditorCroqui({ ref, documentoInicial, onMudanca, onSalvar, cabecalho }: Props) {
-  const [historico, setHistorico] = useState<HistoricoCroqui>(() => iniciarHistorico(documentoInicial));
+  const [historico, setHistorico] = useState<Historico<DocumentoCroqui>>(() => iniciarHistorico(documentoInicial));
   const historicoRef = useRef(historico);
   const [selecionadosIds, setSelecionadosIds] = useState<string[]>([]);
   const [fragmentosId, setFragmentosId] = useState<string | null>(null);
@@ -66,7 +66,7 @@ export function EditorCroqui({ ref, documentoInicial, onMudanca, onSalvar, cabec
     .filter(objeto => selecionadosIds.includes(objeto.id) && !(somenteLivres && objeto.bloqueado))
     .map(objeto => objeto.id));
 
-  const aplicar = (operacao: (atual: HistoricoCroqui) => HistoricoCroqui) => {
+  const aplicar = (operacao: (atual: Historico<DocumentoCroqui>) => Historico<DocumentoCroqui>) => {
     const anterior = historicoRef.current.presente;
     historicoRef.current = operacao(historicoRef.current);
     setHistorico(historicoRef.current);

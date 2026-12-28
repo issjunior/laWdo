@@ -1,74 +1,28 @@
-import { useEffect, useRef, useState, type PointerEvent } from 'react';
+import { useState, type KeyboardEvent } from 'react';
+import { MapPin, SlidersHorizontal, SunMedium, Type, Undo2, type LucideIcon } from 'lucide-react';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { RotateCcw, RotateCw, FlipHorizontal2, FlipVertical2, Crop, Type, Plus, Trash2, Undo2, SlidersHorizontal } from 'lucide-react';
-import { Input } from '@/components/ui/input';
-import { Textarea } from '@/components/ui/textarea';
-import { Slider } from '@/components/ui/slider';
-import { carregarImagemFigura, codificarFiguraEditada, desenharTextosFigura, normalizarAnguloFigura, renderizarFigura, type AreaTextoFigura } from '@/lib/renderizacao-figura';
-import type { TextoFigura, AjustesFigura } from '@shared/types/imagem-laudo.types';
+import { Switch } from '@/components/ui/switch';
+import { useEdicaoFigura, type FerramentaFigura } from '@/features/figuras/edicao/useEdicaoFigura';
+import { obterTratamentosFigura, type AjustesFigura, type TipoMarcacaoFigura } from '@shared/types/imagem-laudo.types';
+import { PainelAjustar, PROPORCAO_LIVRE, type ProporcaoRecorte } from './editor-figura/PainelAjustar';
+import { PainelLuzCor } from './editor-figura/PainelLuzCor';
+import { PainelMarcacoes, type EstiloMarcacao } from './editor-figura/PainelMarcacoes';
+import { PainelTexto } from './editor-figura/PainelTexto';
+import { PalcoFigura, type ZoomFigura } from './editor-figura/PalcoFigura';
+import { SobreposicaoAnotacoes } from './editor-figura/SobreposicaoAnotacoes';
+import { SobreposicaoRecorte } from './editor-figura/SobreposicaoRecorte';
 
-export type { AjustesFigura } from '@shared/types/imagem-laudo.types';
-
-type CorteFigura = AjustesFigura['corte'];
-type Ponto = { x: number; y: number };
-type Canto = 'superior-esquerdo' | 'superior-direito' | 'inferior-esquerdo' | 'inferior-direito';
-type OperacaoCorte = {
-  tipo: 'criar' | 'mover' | 'redimensionar';
-  inicio: Ponto;
-  corteInicial: CorteFigura;
-  canto?: Canto;
-  ponteiroId: number;
-};
-
-const CORTE_INTEIRO: CorteFigura = { x: 0, y: 0, largura: 100, altura: 100 };
-
-const AJUSTES_INICIAIS: AjustesFigura = {
-  angulo: 0,
-  espelharHorizontal: false,
-  espelharVertical: false,
-  corte: CORTE_INTEIRO,
-};
-
-const limitar = (valor: number, minimo: number, maximo: number) => Math.min(maximo, Math.max(minimo, valor));
-
-export function pontoPercentualFigura(x: number, y: number, limites: Pick<DOMRect, 'left' | 'top' | 'width' | 'height'>): Ponto {
-  if (limites.width <= 0 || limites.height <= 0) return { x: 0, y: 0 };
-  return {
-    x: limitar((x - limites.left) / limites.width * 100, 0, 100),
-    y: limitar((y - limites.top) / limites.height * 100, 0, 100),
-  };
-}
-
-export function calcularCorteFigura(operacao: Pick<OperacaoCorte, 'tipo' | 'inicio' | 'corteInicial' | 'canto'>, ponto: Ponto): CorteFigura {
-  const { corteInicial, inicio } = operacao;
-  if (operacao.tipo === 'criar') {
-    return {
-      x: Math.min(inicio.x, ponto.x),
-      y: Math.min(inicio.y, ponto.y),
-      largura: Math.abs(ponto.x - inicio.x),
-      altura: Math.abs(ponto.y - inicio.y),
-    };
-  }
-  if (operacao.tipo === 'mover') {
-    return {
-      ...corteInicial,
-      x: limitar(corteInicial.x + ponto.x - inicio.x, 0, 100 - corteInicial.largura),
-      y: limitar(corteInicial.y + ponto.y - inicio.y, 0, 100 - corteInicial.altura),
-    };
-  }
-  const canto = operacao.canto ?? 'inferior-direito';
-  const ancoraX = canto.endsWith('esquerdo') ? corteInicial.x + corteInicial.largura : corteInicial.x;
-  const ancoraY = canto.startsWith('superior') ? corteInicial.y + corteInicial.altura : corteInicial.y;
-  return {
-    x: Math.min(ancoraX, ponto.x),
-    y: Math.min(ancoraY, ponto.y),
-    largura: Math.abs(ponto.x - ancoraX),
-    altura: Math.abs(ponto.y - ancoraY),
-  };
-}
-
-export { transformarFigura } from '@/lib/renderizacao-figura';
+const FERRAMENTAS: Array<{ id: FerramentaFigura; nome: string; icone: LucideIcon }> = [
+  { id: 'ajustar', nome: 'Ajustar imagem', icone: SlidersHorizontal },
+  { id: 'tom', nome: 'Luz e cor', icone: SunMedium },
+  { id: 'marcacoes', nome: 'Marcações', icone: MapPin },
+  { id: 'texto', nome: 'Texto', icone: Type },
+];
 
 interface EditorFiguraDialogProps {
   aberto: boolean;
@@ -78,288 +32,94 @@ interface EditorFiguraDialogProps {
   onAplicar: (dataUri: string, ajustes: AjustesFigura) => Promise<void> | void;
 }
 
-export function EditorFiguraDialog({ aberto, origem, ajustesIniciais, onAbertoChange, onAplicar }: EditorFiguraDialogProps) {
-  const [ajustes, setAjustes] = useState<AjustesFigura>(AJUSTES_INICIAIS);
-  const [previa, setPrevia] = useState(origem);
-  const [imagem, setImagem] = useState<HTMLImageElement | null>(null);
-  const [ferramenta, setFerramenta] = useState<'ajustar' | 'texto'>('ajustar');
-  const [textoSelecionadoId, setTextoSelecionadoId] = useState<string | null>(null);
-  const [geometria, setGeometria] = useState<{ largura: number; altura: number; areas: AreaTextoFigura[] }>({ largura: 1, altura: 1, areas: [] });
-  const campoTexto = useRef<HTMLTextAreaElement>(null);
-  const arrasteTexto = useRef<{ id: string; inicio: Ponto; posicao: Ponto; ponteiroId: number } | null>(null);
-  const [anguloDigitado, setAnguloDigitado] = useState('0');
-  const digitandoAngulo = useRef(false);
-  const focarTextoNovo = useRef(false);
+const editandoTexto = (alvo: EventTarget) => alvo instanceof HTMLInputElement || alvo instanceof HTMLTextAreaElement;
+
+export function EditorFiguraDialog(props: EditorFiguraDialogProps) {
+  return props.aberto ? <EditorAberto {...props} /> : null;
+}
+
+function EditorAberto({ origem, ajustesIniciais, onAbertoChange, onAplicar }: EditorFiguraDialogProps) {
+  const [ferramenta, setFerramenta] = useState<FerramentaFigura>('ajustar');
+  const [zoom, setZoom] = useState<ZoomFigura>(1);
+  const [verOriginal, setVerOriginal] = useState(false);
+  const [proporcao, setProporcao] = useState<ProporcaoRecorte>(PROPORCAO_LIVRE);
+  const [selecionadoId, setSelecionadoId] = useState<string | null>(null);
+  const [tipoMarcacao, setTipoMarcacao] = useState<TipoMarcacaoFigura | null>('seta');
+  const [estilo, setEstilo] = useState<EstiloMarcacao>({ cor: 'vermelho', tamanho: 'medio' });
   const [erro, setErro] = useState('');
   const [salvando, setSalvando] = useState(false);
-  const operacao = useRef<OperacaoCorte | null>(null);
-  const corteAtual = useRef<CorteFigura>(CORTE_INTEIRO);
+  const [confirmarSaida, setConfirmarSaida] = useState(false);
+  const edicao = useEdicaoFigura({ origem, ajustesIniciais, ferramenta, ampliada: zoom > 1, verOriginal });
+  const { ajustes, previa, quadro } = edicao;
+  // Os ajustes só valem depois que a foto carrega; antes disso, uma alteração seria perdida.
+  const bloqueado = salvando || !edicao.foto;
+  const tratada = obterTratamentosFigura({ ...ajustes, informarTratamento: true }).length > 0;
+  const quantidades: Partial<Record<FerramentaFigura, number>> = { marcacoes: ajustes.marcacoes?.length, texto: ajustes.textos?.length };
 
-  useEffect(() => {
-    if (!aberto) return;
-    let ativo = true;
-    const iniciais = ajustesIniciais ?? AJUSTES_INICIAIS;
-    setAjustes({ ...iniciais, angulo: normalizarAnguloFigura(iniciais.angulo) });
-    setAnguloDigitado(String(normalizarAnguloFigura(iniciais.angulo)));
-    corteAtual.current = iniciais.corte;
-    operacao.current = null;
-    arrasteTexto.current = null;
-    setFerramenta('ajustar');
-    setTextoSelecionadoId(null);
-    digitandoAngulo.current = false;
-    focarTextoNovo.current = false;
-    setPrevia('');
-    setImagem(null);
-    setErro('');
-    void carregarImagemFigura(origem).then(carregada => {
-      if (ativo) setImagem(carregada);
-    }).catch(() => { if (ativo) setErro('Não foi possível carregar a imagem.'); });
-    return () => { ativo = false; };
-  }, [aberto, origem, ajustesIniciais]);
-
-  useEffect(() => {
-    if (!aberto || !imagem) return;
-    const quadro = requestAnimationFrame(() => {
-      try {
-        const canvas = renderizarFigura(imagem, { ...ajustes, corte: ferramenta === 'texto' ? ajustes.corte : CORTE_INTEIRO }, 1280);
-        const areas = ferramenta === 'texto' ? desenharTextosFigura(canvas, ajustes.textos ?? []) : [];
-        setPrevia(canvas.toDataURL('image/png'));
-        setGeometria({ largura: canvas.width, altura: canvas.height, areas });
-        setErro('');
-      } catch { setErro('Não foi possível mostrar a prévia.'); }
-    });
-    return () => cancelAnimationFrame(quadro);
-  }, [aberto, imagem, ajustes, ferramenta]);
-
-  useEffect(() => {
-    if (focarTextoNovo.current && textoSelecionadoId && ferramenta === 'texto') {
-      campoTexto.current?.focus();
-      campoTexto.current?.select();
-      focarTextoNovo.current = false;
-    }
-  }, [textoSelecionadoId, ferramenta]);
-
-  useEffect(() => {
-    if (!digitandoAngulo.current) setAnguloDigitado(String(ajustes.angulo));
-  }, [ajustes.angulo]);
-
-  const atualizarCorte = (corte: CorteFigura) => {
-    corteAtual.current = corte;
-    setAjustes(atual => ({ ...atual, corte }));
-  };
-
-  const pontoDoPonteiro = (evento: PointerEvent<SVGSVGElement>): Ponto => {
-    return pontoPercentualFigura(evento.clientX, evento.clientY, evento.currentTarget.getBoundingClientRect());
-  };
-
-  const iniciarCorte = (evento: PointerEvent<SVGSVGElement>) => {
-    if (evento.button !== 0 || operacao.current || salvando) return;
-    const limites = evento.currentTarget.getBoundingClientRect();
-    if (limites.width <= 0 || limites.height <= 0) return;
-    const alvo = evento.target as SVGElement;
-    const acao = alvo.dataset.acao;
-    const tipo = acao === 'mover' ? 'mover' : acao === 'redimensionar' ? 'redimensionar' : 'criar';
-    const inicio = pontoDoPonteiro(evento);
-    operacao.current = {
-      tipo,
-      inicio,
-      corteInicial: corteAtual.current,
-      canto: tipo === 'redimensionar' ? alvo.dataset.canto as Canto : undefined,
-      ponteiroId: evento.pointerId,
-    };
-    evento.currentTarget.setPointerCapture(evento.pointerId);
-    if (tipo === 'criar') atualizarCorte({ x: inicio.x, y: inicio.y, largura: 0, altura: 0 });
-  };
-
-  const moverCorte = (evento: PointerEvent<SVGSVGElement>) => {
-    if (!operacao.current || operacao.current.ponteiroId !== evento.pointerId) return;
-    atualizarCorte(calcularCorteFigura(operacao.current, pontoDoPonteiro(evento)));
-  };
-
-  const finalizarCorte = (evento: PointerEvent<SVGSVGElement>) => {
-    if (!operacao.current || operacao.current.ponteiroId !== evento.pointerId) return;
-    const atual = calcularCorteFigura(operacao.current, pontoDoPonteiro(evento));
-    const anterior = operacao.current.corteInicial;
-    const limites = evento.currentTarget.getBoundingClientRect();
-    const larguraMinima = 4 / limites.width * 100;
-    const alturaMinima = 4 / limites.height * 100;
-    atualizarCorte(atual.largura >= larguraMinima && atual.altura >= alturaMinima ? atual : anterior);
-    operacao.current = null;
-    evento.currentTarget.releasePointerCapture(evento.pointerId);
-  };
-
-  const cancelarCorte = (evento: PointerEvent<SVGSVGElement>) => {
-    if (!operacao.current || operacao.current.ponteiroId !== evento.pointerId) return;
-    atualizarCorte(operacao.current.corteInicial);
-    operacao.current = null;
-  };
-
-  const alterarAngulo = (angulo: number) => {
-    atualizarCorte(CORTE_INTEIRO);
-    setAjustes(atual => ({ ...atual, angulo: normalizarAnguloFigura(angulo) }));
+  const sair = () => {
+    if (salvando) return;
+    if (edicao.alterado) setConfirmarSaida(true);
+    else onAbertoChange(false);
   };
   const aplicar = async () => {
     setSalvando(true);
     setErro('');
     try {
-      if (!imagem) throw new Error('Aguarde o carregamento da imagem.');
-      const canvas = renderizarFigura(imagem, ajustes);
-      if (ajustes.textos?.length) desenharTextosFigura(canvas, ajustes.textos);
-      await onAplicar(codificarFiguraEditada(canvas, origem), ajustes);
+      const resultado = await edicao.gerarResultado();
+      await onAplicar(resultado.dataUri, resultado.ajustes);
       onAbertoChange(false);
-    }
-    catch (falha) { setErro(falha instanceof Error ? falha.message : 'Não foi possível salvar a figura.'); }
+    } catch (falha) { setErro(falha instanceof Error ? falha.message : 'Não foi possível salvar a figura. Tente novamente.'); }
     finally { setSalvando(false); }
   };
-
-  const textos = ajustes.textos ?? [];
-  const textoSelecionado = textos.find(texto => texto.id === textoSelecionadoId);
-  const atualizarTexto = (id: string, alteracoes: Partial<Omit<TextoFigura, 'id'>>) => {
-    setAjustes(atual => ({ ...atual, textos: (atual.textos ?? []).map(texto => texto.id === id ? { ...texto, ...alteracoes } : texto) }));
-  };
-  const adicionarTexto = () => {
-    if (textos.length >= 20) return;
-    const id = crypto.randomUUID();
-    focarTextoNovo.current = true;
-    setAjustes(atual => ({ ...atual, textos: [...(atual.textos ?? []), { id, conteudo: 'Novo texto', x: 50, y: 50, tamanho: 'medio', cor: 'branco' }] }));
-    setTextoSelecionadoId(id);
-  };
-  const excluirTexto = (id: string) => {
-    setAjustes(atual => ({ ...atual, textos: (atual.textos ?? []).filter(texto => texto.id !== id) }));
-    setTextoSelecionadoId(null);
-  };
-  const pontoTexto = (evento: PointerEvent<SVGRectElement>) => {
-    const svg = evento.currentTarget.ownerSVGElement;
-    return svg ? pontoPercentualFigura(evento.clientX, evento.clientY, svg.getBoundingClientRect()) : { x: 0, y: 0 };
-  };
-  const iniciarArrasteTexto = (evento: PointerEvent<SVGRectElement>, texto: TextoFigura) => {
-    if (evento.button !== 0 || salvando) return;
-    setTextoSelecionadoId(texto.id);
-    arrasteTexto.current = { id: texto.id, inicio: pontoTexto(evento), posicao: { x: texto.x, y: texto.y }, ponteiroId: evento.pointerId };
-    evento.currentTarget.setPointerCapture(evento.pointerId);
-  };
-  const moverTexto = (evento: PointerEvent<SVGRectElement>) => {
-    const arraste = arrasteTexto.current;
-    if (!arraste || arraste.ponteiroId !== evento.pointerId) return;
-    const ponto = pontoTexto(evento);
-    atualizarTexto(arraste.id, { x: limitar(arraste.posicao.x + ponto.x - arraste.inicio.x, 0, 100), y: limitar(arraste.posicao.y + ponto.y - arraste.inicio.y, 0, 100) });
-  };
-  const finalizarArrasteTexto = (evento: PointerEvent<SVGRectElement>, cancelar = false) => {
-    const arraste = arrasteTexto.current;
-    if (!arraste || arraste.ponteiroId !== evento.pointerId) return;
-    if (cancelar) atualizarTexto(arraste.id, arraste.posicao);
-    else moverTexto(evento);
-    arrasteTexto.current = null;
-    evento.currentTarget.releasePointerCapture(evento.pointerId);
+  const teclar = (evento: KeyboardEvent) => {
+    evento.stopPropagation();
+    if (bloqueado || !(evento.ctrlKey || evento.metaKey) || editandoTexto(evento.target)) return;
+    const tecla = evento.key.toLowerCase();
+    if (tecla !== 'z' && tecla !== 'y') return;
+    evento.preventDefault();
+    if (tecla === 'y' || evento.shiftKey) edicao.refazer();
+    else edicao.desfazer();
   };
 
-  const { corte } = ajustes;
-  const temCorte = corte.x !== 0 || corte.y !== 0 || corte.largura !== 100 || corte.altura !== 100;
-  const direita = corte.x + corte.largura;
-  const inferior = corte.y + corte.altura;
-
-  return <Dialog open={aberto} onOpenChange={valor => { if (!salvando) onAbertoChange(valor); }}>
-    <DialogContent className="flex max-h-[92vh] max-w-4xl flex-col overflow-hidden" onKeyDown={evento => evento.stopPropagation()}>
-      <DialogHeader className="shrink-0"><DialogTitle>Editar figura</DialogTitle><DialogDescription>Gire, recorte ou adicione textos. As alterações afetam somente esta figura; a imagem original é preservada.</DialogDescription></DialogHeader>
-      <div className="min-h-0 overflow-y-auto pr-2">
-      <fieldset disabled={salvando} className="min-w-0 space-y-4 disabled:pointer-events-none disabled:opacity-60">
-      <div className="flex gap-2" role="group" aria-label="Ferramentas da figura">
-        <Button type="button" variant={ferramenta === 'ajustar' ? 'default' : 'outline'} aria-pressed={ferramenta === 'ajustar'} onClick={() => setFerramenta('ajustar')}><SlidersHorizontal className="mr-2 size-4" />Ajustar imagem</Button>
-        <Button type="button" variant={ferramenta === 'texto' ? 'default' : 'outline'} aria-pressed={ferramenta === 'texto'} onClick={() => setFerramenta('texto')}><Type className="mr-2 size-4" />Texto{textos.length > 0 ? ` (${textos.length})` : ''}</Button>
-      </div>
-      <p className="text-sm text-muted-foreground">{ferramenta === 'ajustar' ? 'Arraste sobre a imagem para recortar. Mova a seleção ou ajuste seus cantos.' : 'Adicione um texto e arraste para posicionar. Os textos permanecem legíveis ao girar ou espelhar a foto.'}</p>
-      <div className="flex h-72 items-center justify-center overflow-hidden rounded-md border bg-muted sm:h-80">
-        {!previa && <p role="status" className="text-sm text-muted-foreground">Preparando imagem…</p>}
-        <div className="relative max-h-full max-w-full">
-          <img src={previa || undefined} alt="Prévia da figura antes do recorte" className="block max-h-72 max-w-full object-contain sm:max-h-80" draggable={false} />
-          {ferramenta === 'ajustar' && previa && <svg aria-label="Área de recorte da figura" className="absolute inset-0 size-full cursor-crosshair touch-none" viewBox="0 0 100 100" preserveAspectRatio="none" onPointerDown={iniciarCorte} onPointerMove={moverCorte} onPointerUp={finalizarCorte} onPointerCancel={cancelarCorte}>
-            {temCorte && <>
-              <path d={`M0 0H100V100H0Z M${corte.x} ${corte.y}V${inferior}H${direita}V${corte.y}Z`} fill="black" fillRule="evenodd" opacity="0.55" pointerEvents="none" />
-              <rect x={corte.x} y={corte.y} width={corte.largura} height={corte.altura} fill="transparent" stroke="white" strokeWidth="0.5" data-acao="mover" className="cursor-move" />
-              {([
-                ['superior-esquerdo', corte.x, corte.y],
-                ['superior-direito', direita, corte.y],
-                ['inferior-esquerdo', corte.x, inferior],
-                ['inferior-direito', direita, inferior],
-              ] as const).map(([canto, x, y]) => <circle key={canto} cx={x} cy={y} r="2" fill="white" stroke="black" strokeWidth="0.4" data-acao="redimensionar" data-canto={canto} className={canto === 'superior-esquerdo' || canto === 'inferior-direito' ? 'cursor-nwse-resize' : 'cursor-nesw-resize'} />)}
-            </>}
-          </svg>}
-          {ferramenta === 'texto' && previa && <svg aria-label="Textos sobre a figura" className="absolute inset-0 size-full touch-none" viewBox={`0 0 ${geometria.largura} ${geometria.altura}`} preserveAspectRatio="none">
-            {geometria.areas.map((area, indice) => {
-              const texto = textos.find(item => item.id === area.id);
-              if (!texto) return null;
-              return <rect key={area.id} x={area.x} y={area.y} width={area.largura} height={area.altura} fill="transparent"
-                className={textoSelecionadoId === area.id ? 'cursor-move stroke-primary' : 'cursor-move stroke-transparent'} strokeWidth="2" vectorEffect="non-scaling-stroke"
-                role="button" tabIndex={salvando ? -1 : 0} aria-label={`Mover texto ${indice + 1}`} aria-pressed={textoSelecionadoId === area.id}
-                onFocus={() => { if (!salvando) setTextoSelecionadoId(area.id); }}
-                onPointerDown={evento => iniciarArrasteTexto(evento, texto)} onPointerMove={moverTexto}
-                onPointerUp={evento => finalizarArrasteTexto(evento)} onPointerCancel={evento => finalizarArrasteTexto(evento, true)}
-                onKeyDown={evento => {
-                  if (salvando) return;
-                  const passos: Record<string, Ponto> = { ArrowLeft: { x: -1, y: 0 }, ArrowRight: { x: 1, y: 0 }, ArrowUp: { x: 0, y: -1 }, ArrowDown: { x: 0, y: 1 } };
-                  const passo = passos[evento.key];
-                  if (passo) { evento.preventDefault(); atualizarTexto(area.id, { x: limitar(texto.x + passo.x, 0, 100), y: limitar(texto.y + passo.y, 0, 100) }); }
-                  if (evento.key === 'Delete') { evento.preventDefault(); excluirTexto(area.id); }
-                }} />;
-            })}
-          </svg>}
-        </div>
-      </div>
-      {ferramenta === 'ajustar' ? <div className="space-y-4 rounded-lg border p-3">
-        <div className="space-y-3">
-          <p className="text-sm font-medium">Rotação</p>
-          <div className="flex flex-wrap gap-2">
-            <Button type="button" variant="outline" onClick={() => alterarAngulo(ajustes.angulo - 90)}><RotateCcw className="mr-2 size-4" />90° à esquerda</Button>
-            <Button type="button" variant="outline" onClick={() => alterarAngulo(ajustes.angulo + 90)}><RotateCw className="mr-2 size-4" />90° à direita</Button>
-            <Button type="button" variant="ghost" onClick={() => alterarAngulo(0)}>Zerar rotação</Button>
+  return <Dialog open onOpenChange={aberto => { if (!aberto) sair(); }}>
+    <DialogContent className="flex h-[94vh] w-[97vw] max-w-[1500px] flex-col gap-3 overflow-hidden p-4" onKeyDown={teclar} onInteractOutside={evento => evento.preventDefault()}>
+      <DialogHeader className="shrink-0 pr-8"><DialogTitle>Editar figura</DialogTitle><DialogDescription className="max-sm:sr-only">As alterações afetam somente esta figura; a imagem original é preservada durante a elaboração do laudo.</DialogDescription></DialogHeader>
+      <fieldset disabled={bloqueado} className="grid min-h-0 min-w-0 flex-1 content-start gap-4 overflow-y-auto disabled:pointer-events-none disabled:opacity-60 lg:grid-cols-[minmax(0,1fr)_21rem] lg:content-stretch lg:overflow-hidden">
+        <PalcoFigura edicao={edicao} zoom={zoom} onZoom={setZoom} verOriginal={verOriginal} onVerOriginal={setVerOriginal}>
+          {ferramenta === 'ajustar' && previa && quadro && <SobreposicaoRecorte corte={ajustes.corte} largura={previa.largura} altura={previa.altura} proporcao={proporcao.valor}
+            onAlterar={corte => edicao.alterar(atual => ({ ...atual, corte }), 'corte')} onEncerrar={edicao.encerrarPasso} onCancelar={edicao.cancelarPasso} />}
+          {(ferramenta === 'marcacoes' || ferramenta === 'texto') && <SobreposicaoAnotacoes edicao={edicao} alvo={ferramenta} selecionadoId={selecionadoId} onSelecionar={setSelecionadoId}
+            tipo={ferramenta === 'marcacoes' ? tipoMarcacao : null} estilo={estilo} onCriada={tipo => { if (tipo !== 'numero') setTipoMarcacao(null); }} />}
+        </PalcoFigura>
+        <div className="flex min-w-0 flex-col gap-3 lg:min-h-0">
+          <div className="grid shrink-0 grid-cols-2 gap-1.5" role="group" aria-label="Ferramentas da figura">
+            {FERRAMENTAS.map(({ id, nome, icone: Icone }) => <Button key={id} type="button" size="sm" className="justify-start" variant={ferramenta === id ? 'default' : 'outline'} aria-pressed={ferramenta === id}
+              onClick={() => { edicao.encerrarPasso(); setSelecionadoId(null); setFerramenta(id); }}><Icone className="size-4" />{nome}{quantidades[id] ? ` (${quantidades[id]})` : ''}</Button>)}
           </div>
-          <div className="grid items-center gap-4 sm:grid-cols-[1fr_8rem]">
-            <div className="space-y-2">
-              <Slider aria-label="Rotação da imagem" min={-180} max={180} step={0.1} value={[ajustes.angulo]} onValueChange={valores => { if (valores[0] !== undefined) alterarAngulo(valores[0]); }} disabled={salvando} />
-              <div className="flex justify-between text-xs text-muted-foreground"><span>−180° · Esquerda</span><span>0°</span><span>Direita · +180°</span></div>
-            </div>
-            <label className="grid gap-1 text-sm">Ângulo (graus)<Input type="number" min={-180} max={180} step={0.1} value={anguloDigitado}
-              onFocus={() => { digitandoAngulo.current = true; }}
-              onBlur={() => { digitandoAngulo.current = false; setAnguloDigitado(String(ajustes.angulo)); }}
-              onChange={evento => {
-                setAnguloDigitado(evento.target.value);
-                if (evento.target.value !== '' && Number.isFinite(evento.target.valueAsNumber)) alterarAngulo(evento.target.valueAsNumber);
-              }} /></label>
+          <div className="rounded-lg border p-3 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
+            {ferramenta === 'ajustar' && <PainelAjustar edicao={edicao} proporcao={proporcao} onProporcao={setProporcao} />}
+            {ferramenta === 'tom' && <PainelLuzCor edicao={edicao} />}
+            {ferramenta === 'marcacoes' && <PainelMarcacoes edicao={edicao} tipo={tipoMarcacao} onTipo={setTipoMarcacao} estilo={estilo} onEstilo={setEstilo} selecionadoId={selecionadoId} onSelecionar={setSelecionadoId} />}
+            {ferramenta === 'texto' && <PainelTexto edicao={edicao} selecionadoId={selecionadoId} onSelecionar={setSelecionadoId} />}
           </div>
-          <p className="text-xs text-muted-foreground">Girar redefine o recorte para a imagem inteira.</p>
+          {tratada && <label className="flex shrink-0 items-center gap-2 text-sm">
+            <Switch aria-label="Informar o tratamento abaixo da legenda" checked={ajustes.informarTratamento !== false} onCheckedChange={informarTratamento => edicao.alterar(atual => ({ ...atual, informarTratamento }))} />
+            Informar o tratamento abaixo da legenda
+          </label>}
         </div>
-        <div className="flex flex-wrap items-center gap-2 border-t pt-3">
-          <span className="mr-1 text-sm font-medium">Espelhamento</span>
-          <Button type="button" variant={ajustes.espelharHorizontal ? 'secondary' : 'outline'} aria-pressed={ajustes.espelharHorizontal} onClick={() => setAjustes(atual => ({ ...atual, espelharHorizontal: !atual.espelharHorizontal }))}><FlipHorizontal2 className="mr-2 size-4" />Horizontal</Button>
-          <Button type="button" variant={ajustes.espelharVertical ? 'secondary' : 'outline'} aria-pressed={ajustes.espelharVertical} onClick={() => setAjustes(atual => ({ ...atual, espelharVertical: !atual.espelharVertical }))}><FlipVertical2 className="mr-2 size-4" />Vertical</Button>
-          {temCorte && <Button type="button" variant="outline" onClick={() => atualizarCorte(CORTE_INTEIRO)}><Crop className="mr-2 size-4" />Remover recorte</Button>}
-        </div>
-      </div> : <div className="space-y-3 rounded-lg border p-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <Button type="button" variant="outline" onClick={adicionarTexto} disabled={textos.length >= 20 || !imagem}><Plus className="mr-2 size-4" />Adicionar texto</Button>
-          <span className="text-xs text-muted-foreground">{textos.length}/20 textos</span>
-          {textos.map((texto, indice) => <Button key={texto.id} type="button" size="sm" variant={textoSelecionadoId === texto.id ? 'secondary' : 'ghost'} aria-pressed={textoSelecionadoId === texto.id} onClick={() => setTextoSelecionadoId(texto.id)}>Texto {indice + 1}</Button>)}
-        </div>
-        {textoSelecionado ? <div className="grid gap-3 sm:grid-cols-[1fr_12rem]">
-          <label className="grid gap-1 text-sm">Conteúdo do texto<Textarea ref={campoTexto} maxLength={500} rows={3} value={textoSelecionado.conteudo} onChange={evento => atualizarTexto(textoSelecionado.id, { conteudo: evento.target.value })} /><span className="text-xs text-muted-foreground">{textoSelecionado.conteudo.length}/500 caracteres</span></label>
-          <div className="space-y-2">
-            <label className="grid gap-1 text-sm">Tamanho<select className="h-9 rounded-md border border-input bg-background px-3 text-sm" value={textoSelecionado.tamanho} onChange={evento => {
-              const tamanho = evento.target.value;
-              if (tamanho === 'pequeno' || tamanho === 'medio' || tamanho === 'grande') atualizarTexto(textoSelecionado.id, { tamanho });
-            }}><option value="pequeno">Pequeno</option><option value="medio">Médio</option><option value="grande">Grande</option></select></label>
-            <label className="grid gap-1 text-sm">Cor<select className="h-9 rounded-md border border-input bg-background px-3 text-sm" value={textoSelecionado.cor} onChange={evento => {
-              const cor = evento.target.value;
-              if (cor === 'branco' || cor === 'preto' || cor === 'vermelho' || cor === 'amarelo' || cor === 'azul') atualizarTexto(textoSelecionado.id, { cor });
-            }}><option value="branco">Branco</option><option value="preto">Preto</option><option value="vermelho">Vermelho</option><option value="amarelo">Amarelo</option><option value="azul">Azul</option></select></label>
-            <Button type="button" variant="ghost" size="sm" onClick={() => excluirTexto(textoSelecionado.id)}><Trash2 className="mr-2 size-4" />Excluir texto</Button>
-          </div>
-        </div> : <p className="text-sm text-muted-foreground">Adicione um texto ou selecione uma anotação para editar. Use as setas do teclado sobre a anotação para mover.</p>}
-      </div>}
-      <Button type="button" variant="ghost" onClick={() => { setAjustes(AJUSTES_INICIAIS); atualizarCorte(CORTE_INTEIRO); setTextoSelecionadoId(null); }}><Undo2 className="mr-2 size-4" />Restaurar imagem</Button>
       </fieldset>
-      </div>
-      {erro && <p role="alert" className="text-sm text-destructive">{erro}</p>}
-      <DialogFooter className="shrink-0 border-t pt-3"><Button variant="outline" disabled={salvando} onClick={() => onAbertoChange(false)}>Cancelar</Button><Button onClick={() => void aplicar()} disabled={salvando || !imagem || !previa}>{salvando ? 'Aplicando…' : 'Aplicar ajustes'}</Button></DialogFooter>
+      {(erro || edicao.erro) && <Alert variant="destructive" className="shrink-0 py-2"><AlertDescription>{erro || edicao.erro}</AlertDescription></Alert>}
+      <DialogFooter className="shrink-0 flex-row flex-wrap items-center justify-end gap-2 border-t pt-3 sm:space-x-0">
+        <Button type="button" variant="ghost" className="mr-auto" title="Restaurar imagem" disabled={bloqueado} onClick={() => { edicao.restaurar(); setProporcao(PROPORCAO_LIVRE); setSelecionadoId(null); }}><Undo2 className="size-4" /><span className="max-sm:sr-only">Restaurar imagem</span></Button>
+        <Button type="button" variant="outline" disabled={salvando} onClick={sair}>Cancelar</Button>
+        <Button type="button" onClick={() => void aplicar()} disabled={salvando || !previa}>{salvando ? 'Aplicando…' : 'Aplicar ajustes'}</Button>
+      </DialogFooter>
+      <AlertDialog open={confirmarSaida} onOpenChange={setConfirmarSaida}>
+        <AlertDialogContent>
+          <AlertDialogHeader><AlertDialogTitle>Descartar as alterações da figura?</AlertDialogTitle><AlertDialogDescription>Os ajustes feitos desde a abertura do editor serão perdidos. A figura do laudo continua como estava.</AlertDialogDescription></AlertDialogHeader>
+          <AlertDialogFooter><AlertDialogCancel>Continuar editando</AlertDialogCancel><AlertDialogAction onClick={() => onAbertoChange(false)}>Descartar</AlertDialogAction></AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </DialogContent>
   </Dialog>;
 }

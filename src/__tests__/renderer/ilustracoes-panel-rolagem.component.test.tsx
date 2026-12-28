@@ -93,7 +93,7 @@ describe('rolagem do painel de ilustrações', () => {
   it('preserva a dummy durante a busca e substitui somente após confirmação', async () => {
     const aoSubstituir = vi.fn()
     render(<IlustracoesPanel laudoId="laudo-1" onInsertImage={vi.fn()} onRefreshHtml={vi.fn()}
-      figurasNoEditor={[{ ...figura, dummy: true }]} figuraSubstituicaoSolicitada={figura.id}
+      figurasNoEditor={[{ ...figura, dummy: true }]} acaoFiguraSolicitada={{ acao: 'substituir', imagemId: figura.id }}
       onReplaceImage={aoSubstituir} />)
     await act(async () => { await Promise.resolve() })
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Buscar no GDL' }))
@@ -110,7 +110,7 @@ describe('rolagem do painel de ilustrações', () => {
     const aoSubstituir = vi.fn()
     const aoInserir = vi.fn()
     render(<IlustracoesPanel laudoId="laudo-1" onInsertImage={aoInserir} onRefreshHtml={vi.fn()}
-      figurasNoEditor={[{ ...figura, dummy: true }]} figuraSubstituicaoSolicitada={figura.id}
+      figurasNoEditor={[{ ...figura, dummy: true }]} acaoFiguraSolicitada={{ acao: 'substituir', imagemId: figura.id }}
       onReplaceImage={aoSubstituir} />)
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Buscar no GDL' }))
     fireEvent.click(screen.getByRole('button', { name: 'Cancelar busca' }))

@@ -4,6 +4,7 @@ export type EnquadramentoParFiguras = typeof ENQUADRAMENTOS_PARES_FIGURAS[number
 
 export const ALTURA_MINIMA_PAR_FIGURAS = 67;
 export const ALTURA_MAXIMA_PAR_FIGURAS = 150;
+export const ALTURA_MAXIMA_LINHA_INTEIRA = 125;
 export const AJUSTE_VISUAL_MINIMO_ALTURA_PAR = 0;
 export const AJUSTE_VISUAL_MAXIMO_ALTURA_PAR = 100;
 export const PASSO_AJUSTE_VISUAL_ALTURA_PAR = 5;
@@ -64,18 +65,33 @@ export function proporcaoPorAlturaParFiguras(alturaPercentual: number): number {
   return 100 / normalizarAlturaParFiguras(alturaPercentual);
 }
 
-export function alturaParPorAjusteVisual(ajusteVisual: number): number {
-  const ajuste = Math.min(AJUSTE_VISUAL_MAXIMO_ALTURA_PAR, Math.max(AJUSTE_VISUAL_MINIMO_ALTURA_PAR, ajusteVisual));
-  return Math.round(ALTURA_MINIMA_PAR_FIGURAS
-    + ((ALTURA_MAXIMA_PAR_FIGURAS - ALTURA_MINIMA_PAR_FIGURAS) * ajuste / AJUSTE_VISUAL_MAXIMO_ALTURA_PAR));
+/** Altura máxima da linha: a figura em largura máxima é menor para caber na folha com a legenda. */
+export function alturaMaximaLinhaFiguras(linhaInteira = false): number {
+  return linhaInteira ? ALTURA_MAXIMA_LINHA_INTEIRA : ALTURA_MAXIMA_PAR_FIGURAS;
 }
 
-export function ajusteVisualPorAlturaPar(alturaPercentual: number): number {
-  const altura = normalizarAlturaParFiguras(alturaPercentual);
+export function alturaParPorAjusteVisual(ajusteVisual: number, linhaInteira = false): number {
+  const ajuste = Math.min(AJUSTE_VISUAL_MAXIMO_ALTURA_PAR, Math.max(AJUSTE_VISUAL_MINIMO_ALTURA_PAR, ajusteVisual));
+  return Math.round(ALTURA_MINIMA_PAR_FIGURAS
+    + ((alturaMaximaLinhaFiguras(linhaInteira) - ALTURA_MINIMA_PAR_FIGURAS) * ajuste / AJUSTE_VISUAL_MAXIMO_ALTURA_PAR));
+}
+
+export function ajusteVisualPorAlturaPar(alturaPercentual: number, linhaInteira = false): number {
+  const maxima = alturaMaximaLinhaFiguras(linhaInteira);
+  const altura = Math.min(maxima, normalizarAlturaParFiguras(alturaPercentual));
   const ajuste = ((altura - ALTURA_MINIMA_PAR_FIGURAS) * AJUSTE_VISUAL_MAXIMO_ALTURA_PAR)
-    / (ALTURA_MAXIMA_PAR_FIGURAS - ALTURA_MINIMA_PAR_FIGURAS);
+    / (maxima - ALTURA_MINIMA_PAR_FIGURAS);
   return Math.round(ajuste / PASSO_AJUSTE_VISUAL_ALTURA_PAR) * PASSO_AJUSTE_VISUAL_ALTURA_PAR;
 }
 
-/** Marca a tabela que mantém duas figuras lado a lado. */
+/** Marca a tabela que mantém linhas de figuras em quadro (pares ou figuras únicas dimensionadas). */
 export const ATRIBUTO_LAYOUT_PARES_FIGURAS = 'data-layout-pares-figuras';
+
+/** Marca a linha com uma única figura: `metade` repete o tamanho de um par; `inteira` ocupa a largura. */
+export const ATRIBUTO_FIGURA_LINHA = 'data-figura-linha';
+export const TAMANHOS_FIGURA_LINHA = ['metade', 'inteira'] as const;
+export type TamanhoFiguraLinha = typeof TAMANHOS_FIGURA_LINHA[number];
+
+export function tamanhoFiguraLinhaValido(valor: unknown): valor is TamanhoFiguraLinha {
+  return typeof valor === 'string' && TAMANHOS_FIGURA_LINHA.includes(valor as TamanhoFiguraLinha);
+}

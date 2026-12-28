@@ -45,6 +45,7 @@ Sem esse acesso, a integração com o GDL não funciona. Os demais recursos do l
 - Modo assistido, ou wizard (beta): o perito responde perguntas e o laudo é montado com trechos previamente cadastrados.
 - Placeholders que preenchem automaticamente os dados do caso no texto.
 - Painel de ilustrações, com legendas e numeração automática de figuras.
+- Edição de imagem nas figuras: recorte, giro, luz e cor, marcações e textos, com nota de tratamento abaixo da legenda.
 - Cabeçalho institucional e margens configuráveis.
 - Exportação em PDF, DOCX e ODT (o ODT requer o LibreOffice instalado).
 

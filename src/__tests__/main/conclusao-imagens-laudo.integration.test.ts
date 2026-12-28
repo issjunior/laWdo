@@ -169,6 +169,21 @@ describe('compressão, integridade e conclusão das figuras', () => {
     expect(laudo.conteudo).toContain('Legenda');
   });
 
+  it('conserva a nota de tratamento ao descartar o registro dos ajustes', async () => {
+    const foto = await adicionar();
+    await sqlite.executeNonQuery('UPDATE imagens_laudo SET ajustes_json = ? WHERE id = ?', [JSON.stringify({
+      angulo: 0, espelharHorizontal: false, espelharVertical: false, corte: { x: 0, y: 0, largura: 100, altura: 100 }, tom: { brilho: 20 },
+    }), foto.id]);
+    const nota = '<div class="nota-tratamento-figura" data-tratamentos="brilho" contenteditable="false">Tratamento da imagem: brilho.</div>';
+    await conteudo(`<figure class="laudo-figure" data-image-id="${foto.id}"><img><figcaption>Figura 01</figcaption>${nota}</figure>`);
+    expect(await concluir()).toMatchObject({ success: true });
+    const [laudo] = await sqlite.executeQuery<{ conteudo: string }>('SELECT conteudo FROM laudos WHERE id = ?', [laudoId]);
+    expect(laudo.conteudo).toContain(nota);
+    // Sem registro, quem reabre o laudo parte da nota do documento.
+    expect((await registros())[0].ajustes_json).toBeNull();
+    expect((await imagens.obterImagemLaudoPorId(laudoId, foto.id)).ajustesFigura).toBeUndefined();
+  });
+
   it('não remove arquivo compartilhado com um registro ainda referenciado', async () => {
     const foto = await adicionar();
     const outra = await adicionar('outra');

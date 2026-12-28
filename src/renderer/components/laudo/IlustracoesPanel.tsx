@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { Suspense, useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   DndContext,
@@ -27,9 +27,6 @@ import {
   ListChecks,
   ExternalLink,
   RefreshCw,
-  Minus,
-  Search,
-  SearchX,
   ImageDown,
   ScanText,
   Sparkles,
@@ -47,7 +44,7 @@ import {
   TooltipProvider,
   TooltipTrigger
 } from '@/components/ui/tooltip';
-import Lightbox, { stopNavigationEventsPropagation } from "yet-another-react-lightbox";
+import Lightbox from "yet-another-react-lightbox";
 import Zoom from "yet-another-react-lightbox/plugins/zoom";
 import Captions from "yet-another-react-lightbox/plugins/captions";
 import Counter from "yet-another-react-lightbox/plugins/counter";
@@ -55,7 +52,7 @@ import "yet-another-react-lightbox/styles.css";
 import "yet-another-react-lightbox/plugins/captions.css";
 import "yet-another-react-lightbox/plugins/counter.css";
 import { toast } from 'sonner';
-import { Lens } from '@/components/ui/lens';
+import { VisualizadorFiguras } from '@/components/laudo/VisualizadorFiguras';
 import {
   AJUSTE_VISUAL_MAXIMO_ALTURA_PAR,
   AJUSTE_VISUAL_MINIMO_ALTURA_PAR,
@@ -70,12 +67,14 @@ import { GdlImagensRepModal } from '@/components/laudo/GdlImagensRepModal';
 import { SeletorFiguraDialog } from '@/components/laudo/SeletorFiguraDialog';
 import { AvisoGeracaoLegenda } from '@/components/laudo/AvisoGeracaoLegenda';
 import { useGeracaoLegendaIa, type AcoesLegendaIa, type AvisoLegendaIa } from '@/components/laudo/useGeracaoLegendaIa';
-import { EditorFiguraDialog, type AjustesFigura } from '@/components/laudo/EditorFiguraDialog';
-import { nomeArquivoFiguraEditada } from '@/lib/renderizacao-figura';
+import { criarAjustesIniciais } from '@/features/figuras/edicao/geometria';
+import { nomeArquivoFiguraEditada } from '@/features/figuras/edicao/renderizacao';
 import { PreencherDummiesDialog } from '@/components/laudo/PreencherDummiesDialog';
 import type { ImagemRepGdlAdicionadaAoLaudo } from '@shared/types/gdl-arquivos.types';
 import type { ImagemLaudoResumo, ResultadoAtualizacaoFiguras, ResultadoExclusaoArquivoImagem, ResultadoInsercaoFiguras } from '@shared/types/imagem-laudo.types';
-import { ajustesFiguraValidos } from '@shared/types/imagem-laudo.types';
+import { ajustesFiguraValidos, type AjustesFigura } from '@shared/types/imagem-laudo.types';
+
+const EditorFiguraDialog = React.lazy(() => import('@/components/laudo/EditorFiguraDialog').then(modulo => ({ default: modulo.EditorFiguraDialog })));
 
 const MINIATURAS_POR_LOTE = 30;
 const MINIATURA_PENDENTE = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==';
@@ -94,7 +93,7 @@ function readFileAsDataUri(file: File): Promise<string> {
 }
 
 export type { ImagemLaudo } from '@/features/figuras/tipos';
-import type { ImagemLaudo } from '@/features/figuras/tipos';
+import type { ImagemLaudo, PedidoFiguraPainel } from '@/features/figuras/tipos';
 
 function sugerirLegenda(nomeArquivo: string): string {
   return nomeArquivo.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim();
@@ -131,9 +130,9 @@ interface IlustracoesPanelProps {
   /** Abre o Assistente com a figura indicada e pede a descrição. */
   onDescreverFigura?: (imagemId: string, ocorrenciaId?: string) => void;
   legendaIaBloqueada?: boolean;
-  figuraSubstituicaoSolicitada?: string | null;
-  ocorrenciaSubstituicaoSolicitada?: string | null;
-  onFiguraSubstituicaoSolicitadaConsumida?: () => void;
+  /** Ação pedida a partir da figura no editor. */
+  acaoFiguraSolicitada?: PedidoFiguraPainel | null;
+  onAcaoFiguraSolicitadaConsumida?: () => void;
   insercaoNoCursorSolicitada?: number | null;
   onInsercaoNoCursorConsumida?: () => void;
   onInserirNoCursor?: (imagem: ImagemLaudo) => Promise<boolean> | boolean;
@@ -273,6 +272,9 @@ interface FiguraEditorItemProps {
   onDelete: (id: string, indice: number) => void;
   onUpdateLegenda: (id: string, legenda: string) => void;
   onPreview: () => void;
+  /** Pedido externo para gerar a legenda deste item. */
+  gerarLegendaSolicitada?: boolean;
+  onGeracaoLegendaConsumida?: () => void;
   onScrollToFigure?: (id: string, ocorrenciaId?: string) => void;
   onReplaceImage?: (id: string) => void;
   onEditImage?: () => void;
@@ -292,6 +294,8 @@ const FiguraEditorItem: React.FC<FiguraEditorItemProps> = ({
   onDelete,
   onUpdateLegenda,
   onPreview,
+  gerarLegendaSolicitada = false,
+  onGeracaoLegendaConsumida,
   onScrollToFigure,
   onReplaceImage,
   onEditImage,
@@ -321,15 +325,15 @@ const FiguraEditorItem: React.FC<FiguraEditorItemProps> = ({
     mensagem: 'A legenda ou a figura mudou enquanto a IA trabalhava. A sugestão não foi aplicada.',
   });
 
-  const aplicarLegenda = async (nova: string, anterior: string): Promise<AvisoLegendaIa | null> => {
+  const aplicarLegenda = async (sugestao: string, anterior: string): Promise<AvisoLegendaIa | null> => {
     if (!legendaIa) return null;
-    if (!(await legendaIa.aplicar(imagem.id, anterior, nova, imagem.ocorrenciaId))) return conflito(nova);
+    if (!(await legendaIa.aplicar(imagem.id, anterior, sugestao, imagem.ocorrenciaId))) return conflito(sugestao);
     toast.success(`Legenda aplicada à Figura ${index + 1}.`, {
       duration: 15_000,
       action: {
         label: 'Desfazer',
         onClick: () => {
-          void legendaIa.aplicar(imagem.id, nova, anterior, imagem.ocorrenciaId)
+          void legendaIa.aplicar(imagem.id, sugestao, anterior, imagem.ocorrenciaId)
             .then(desfeito => { if (!desfeito) toast.error('A legenda mudou depois; nada foi desfeito.'); })
             .catch((erro: unknown) => toast.error(erro instanceof Error ? erro.message : 'Não foi possível desfazer.'));
         },
@@ -350,13 +354,24 @@ const FiguraEditorItem: React.FC<FiguraEditorItemProps> = ({
       : conflito(texto),
   });
 
+  const geracaoRef = useRef(geracao);
+  geracaoRef.current = geracao;
+  const pedidoAtendidoRef = useRef(false);
+  useEffect(() => {
+    if (!gerarLegendaSolicitada) { pedidoAtendidoRef.current = false; return; }
+    if (pedidoAtendidoRef.current) return;
+    pedidoAtendidoRef.current = true;
+    if (!geracaoRef.current.gerando) geracaoRef.current.iniciar();
+    onGeracaoLegendaConsumida?.();
+  }, [gerarLegendaSolicitada, onGeracaoLegendaConsumida]);
+
   useEffect(() => {
     setLegenda(imagem.legenda);
   }, [imagem.legenda]);
   onUpdateLegendaRef.current = onUpdateLegenda;
   const itemRef = useRef<HTMLDivElement>(null);
   const [ajusteAltura, setAjusteAltura] = useState(
-    imagem.alturaParPercentual === undefined ? undefined : ajusteVisualPorAlturaPar(imagem.alturaParPercentual),
+    imagem.alturaParPercentual === undefined ? undefined : ajusteVisualPorAlturaPar(imagem.alturaParPercentual, imagem.linhaInteira),
   );
   const previsualizacaoAlturaAtivaRef = useRef(false);
   const [ajustandoPar, setAjustandoPar] = useState(false);
@@ -365,9 +380,9 @@ const FiguraEditorItem: React.FC<FiguraEditorItemProps> = ({
 
   useEffect(() => {
     if (!previsualizacaoAlturaAtivaRef.current) {
-      setAjusteAltura(imagem.alturaParPercentual === undefined ? undefined : ajusteVisualPorAlturaPar(imagem.alturaParPercentual));
+      setAjusteAltura(imagem.alturaParPercentual === undefined ? undefined : ajusteVisualPorAlturaPar(imagem.alturaParPercentual, imagem.linhaInteira));
     }
-  }, [imagem.alturaParPercentual]);
+  }, [imagem.alturaParPercentual, imagem.linhaInteira]);
 
   useEffect(() => {
     if (ativo) return;
@@ -573,18 +588,18 @@ const FiguraEditorItem: React.FC<FiguraEditorItemProps> = ({
             onValueChange={([valor]) => {
               setAjusteAltura(valor);
               previsualizacaoAlturaAtivaRef.current = true;
-              onPrevisualizarAlturaPar(alturaParPorAjusteVisual(valor));
+              onPrevisualizarAlturaPar(alturaParPorAjusteVisual(valor, imagem.linhaInteira));
             }}
             onValueCommit={([valor]) => {
               setAjusteAltura(valor);
               previsualizacaoAlturaAtivaRef.current = false;
-              const resultado = onConfirmarAlturaPar(alturaParPorAjusteVisual(valor));
+              const resultado = onConfirmarAlturaPar(alturaParPorAjusteVisual(valor, imagem.linhaInteira));
               if (resultado instanceof Promise) setAjustandoPar(true);
               void Promise.resolve(resultado).then(aplicado => {
                 if (aplicado === false) throw new Error('O par de figuras não está mais disponível.');
               }).catch((erro: unknown) => {
                 onCancelarAlturaPar?.();
-                setAjusteAltura(imagem.alturaParPercentual === undefined ? undefined : ajusteVisualPorAlturaPar(imagem.alturaParPercentual));
+                setAjusteAltura(imagem.alturaParPercentual === undefined ? undefined : ajusteVisualPorAlturaPar(imagem.alturaParPercentual, imagem.linhaInteira));
                 toast.error(erro instanceof Error ? erro.message : 'Não foi possível ajustar as figuras.');
               }).finally(() => setAjustandoPar(false));
             }}
@@ -623,9 +638,8 @@ export const IlustracoesPanel: React.FC<IlustracoesPanelProps> = ({
   legendaIa,
   onDescreverFigura,
   legendaIaBloqueada,
-  figuraSubstituicaoSolicitada,
-  ocorrenciaSubstituicaoSolicitada,
-  onFiguraSubstituicaoSolicitadaConsumida,
+  acaoFiguraSolicitada,
+  onAcaoFiguraSolicitadaConsumida,
   insercaoNoCursorSolicitada,
   onInsercaoNoCursorConsumida,
   onInserirNoCursor,
@@ -682,7 +696,8 @@ export const IlustracoesPanel: React.FC<IlustracoesPanelProps> = ({
       }
       setOrigemEdicao(origem);
       setImagemBaseEdicaoId(baseId);
-      setAjustesIniciaisEdicao(baseId === origemId ? ajustes : undefined);
+      // Sem os ajustes anteriores, a edição parte de uma imagem já tratada: o que a nota informa continua valendo.
+      setAjustesIniciaisEdicao(baseId === origemId ? ajustes : criarAjustesIniciais(figura.tratamentos));
       setIndiceEdicao(indice);
     } catch { toast.error('Não foi possível carregar a imagem para edição.'); }
   };
@@ -703,7 +718,9 @@ export const IlustracoesPanel: React.FC<IlustracoesPanelProps> = ({
         imagemOrigemId: imagemBaseEdicaoId, ajustesJson: JSON.stringify(ajustes),
       });
       if (!resposta.success || !resposta.data) throw new Error(resposta.error || 'Não foi possível salvar a figura editada.');
-      await onEditImage?.(indiceEdicao, { ...figura, id, url: '', thumbnailUrl: '', imagemOrigemId: imagemBaseEdicaoId }, imagemBaseEdicaoId, figura.id);
+      await onEditImage?.(indiceEdicao, {
+        ...figura, id, url: '', thumbnailUrl: '', imagemOrigemId: imagemBaseEdicaoId,
+      }, imagemBaseEdicaoId, figura.id);
       await window.ipcAPI.ilustracoes.arquivarImagem(laudoId, id);
       toast.success('Figura editada');
     } finally {
@@ -711,14 +728,25 @@ export const IlustracoesPanel: React.FC<IlustracoesPanelProps> = ({
     }
   };
 
+  const [pedidoLegenda, setPedidoLegenda] = useState<PedidoFiguraPainel | null>(null);
+  const abrirEdicaoRef = useRef(abrirEdicao);
+  abrirEdicaoRef.current = abrirEdicao;
   useEffect(() => {
-    if (!figuraSubstituicaoSolicitada) return;
-    setImagemSubstituicaoId(null);
-    setFiguraSubstituicaoId(figuraSubstituicaoSolicitada);
-    setFiguraSubstituicaoOcorrencia(ocorrenciaSubstituicaoSolicitada || figurasNoEditor?.find(figura => figura.id === figuraSubstituicaoSolicitada)?.ocorrenciaId);
-    setSeletorSubstituicaoAberto(true);
-    onFiguraSubstituicaoSolicitadaConsumida?.();
-  }, [figuraSubstituicaoSolicitada, ocorrenciaSubstituicaoSolicitada, figurasNoEditor, onFiguraSubstituicaoSolicitadaConsumida]);
+    if (!acaoFiguraSolicitada) return;
+    const { acao, imagemId, ocorrenciaId } = acaoFiguraSolicitada;
+    const indice = (figurasNoEditor || []).findIndex(figura => figura.id === imagemId && (!ocorrenciaId || figura.ocorrenciaId === ocorrenciaId));
+    const figura = figurasNoEditor?.[indice];
+    onAcaoFiguraSolicitadaConsumida?.();
+    if (acao === 'substituir') {
+      setImagemSubstituicaoId(null);
+      setFiguraSubstituicaoId(imagemId);
+      setFiguraSubstituicaoOcorrencia(ocorrenciaId || figura?.ocorrenciaId);
+      setSeletorSubstituicaoAberto(true);
+    } else if (!figura) {
+      toast.error('A figura não está mais disponível no documento.');
+    } else if (acao === 'editar') void abrirEdicaoRef.current(indice, figura);
+    else setPedidoLegenda({ acao, imagemId, ocorrenciaId: figura.ocorrenciaId });
+  }, [acaoFiguraSolicitada, figurasNoEditor, onAcaoFiguraSolicitadaConsumida]);
   useEffect(() => {
     if (insercaoNoCursorSolicitada === null || insercaoNoCursorSolicitada === undefined) return;
     setImagemSubstituicaoId(null);
@@ -739,9 +767,6 @@ export const IlustracoesPanel: React.FC<IlustracoesPanelProps> = ({
   const [imagensEmVisualizacao, setImagensEmVisualizacao] = useState<ImagemLaudo[]>([]);
   const [lightboxEditorIndex, setLightboxEditorIndex] = useState(-1);
 
-  const [lensZoom, setLensZoom] = useState(2);
-  const [lensSize, setLensSize] = useState(250);
-  const [lensOn, setLensOn] = useState(true);
   const [atualizandoFiguras, setAtualizandoFiguras] = useState(false);
 
   const sensors = useSensors(
@@ -1277,6 +1302,8 @@ export const IlustracoesPanel: React.FC<IlustracoesPanelProps> = ({
                     toast.error(erro instanceof Error ? erro.message : 'Não foi possível atualizar a legenda.');
                   });
                 }}
+                gerarLegendaSolicitada={Boolean(pedidoLegenda) && pedidoLegenda?.imagemId === fig.id && pedidoLegenda.ocorrenciaId === fig.ocorrenciaId}
+                onGeracaoLegendaConsumida={() => setPedidoLegenda(null)}
                 onPreview={() => setLightboxEditorIndex(figurasReaisNoEditor.findIndex(figura => fig.ocorrenciaId ? figura.ocorrenciaId === fig.ocorrenciaId : figura.id === fig.id))}
                 onScrollToFigure={onScrollToFigure}
                 onReplaceImage={(id) => {
@@ -1335,13 +1362,13 @@ export const IlustracoesPanel: React.FC<IlustracoesPanelProps> = ({
         onCapturadas={(imagensCapturadas, permitirDuplicadas) => { handleImagensGdlCapturadas(imagensCapturadas, permitirDuplicadas); }}
       />
 
-      <EditorFiguraDialog
-        aberto={indiceEdicao !== null}
+      {indiceEdicao !== null && <Suspense fallback={null}><EditorFiguraDialog
+        aberto
         origem={origemEdicao}
         ajustesIniciais={ajustesIniciaisEdicao}
-        onAbertoChange={aberto => { if (!aberto) setIndiceEdicao(null); }}
+        onAbertoChange={aberto => { if (!aberto) { setIndiceEdicao(null); setOrigemEdicao(''); } }}
         onAplicar={aplicarEdicao}
-      />
+      /></Suspense>}
 
       <SeletorFiguraDialog
         modo="inserir"
@@ -1495,91 +1522,12 @@ export const IlustracoesPanel: React.FC<IlustracoesPanelProps> = ({
         }}
       />
 
-      {figurasNoEditor && figurasNoEditor.length > 0 && (
-        <Lightbox
-          open={lightboxEditorIndex >= 0}
-          index={lightboxEditorIndex}
-          close={() => setLightboxEditorIndex(-1)}
-          slides={figurasReaisNoEditor.map(img => {
-            const num = img.numero_figura.toString().padStart(2, '0')
-            return { src: img.url, description: img.legenda ? `Figura ${num}: ${img.legenda}` : `Figura ${num}` }
-          })}
-          plugins={[Captions, Counter]}
-          styles={{ toolbar: { top: '44px' } }}
-          captions={{ descriptionTextAlign: "center" }}
-          render={{
-            slide: ({ slide, offset, rect }) => {
-              if (offset !== 0) return undefined
-              const imgEl = (
-                <img src={slide.src} alt=""
-                  style={{ maxWidth: rect.width, maxHeight: rect.height }}
-                  className="object-contain" />
-              )
-              return (
-                <div style={{ width: rect.width, height: rect.height }}
-                  className="flex items-center justify-center">
-                  {lensOn ? (
-                    <Lens zoomFactor={lensZoom} lensSize={lensSize}>{imgEl}</Lens>
-                  ) : (
-                    imgEl
-                  )}
-                </div>
-              )
-            },
-            controls: () => {
-              const stopNav = stopNavigationEventsPropagation()
-              return (
-              <div className="absolute bottom-12 left-1/2 -translate-x-1/2 z-50"
-                {...stopNav}>
-                <div className="flex items-center gap-3 bg-black/85 backdrop-blur-xl border border-white/10 rounded-xl px-4 py-2.5 shadow-2xl">
-                  <button onClick={() => setLensOn(o => !o)}
-                    className={`p-1 rounded-lg transition-colors ${lensOn ? 'bg-primary/20 text-primary hover:bg-primary/30' : 'text-white/30 hover:text-white/50 hover:bg-white/5'}`}>
-                    {lensOn ? <Search size={16} /> : <SearchX size={16} />}
-                  </button>
-                  <div className="flex items-center gap-1">
-                    <span className="text-white/40 text-[10px] uppercase tracking-wider w-7">Zoom</span>
-                    <button onClick={() => setLensZoom(z => Math.max(1.5, z - 0.5))}
-                      disabled={!lensOn}
-                      className="text-white/70 hover:text-white p-0.5 disabled:opacity-20">
-                      <Minus size={14} />
-                    </button>
-                    <input type="range" min="1.5" max="5" step="0.5"
-                      value={lensZoom}
-                      disabled={!lensOn}
-                      onChange={e => setLensZoom(Number(e.target.value))}
-                      className="w-20 h-1 accent-primary cursor-pointer disabled:opacity-20" />
-                    <button onClick={() => setLensZoom(z => Math.min(5, z + 0.5))}
-                      disabled={!lensOn}
-                      className="text-white/70 hover:text-white p-0.5 disabled:opacity-20">
-                      <Plus size={14} />
-                    </button>
-                    <span className={`text-xs min-w-[2.5rem] text-center tabular-nums ${lensOn ? 'text-white/80' : 'text-white/20'}`}>{lensOn ? `${lensZoom}x` : 'off'}</span>
-                  </div>
-                  <div className="w-px h-5 bg-white/10" />
-                  <div className="flex items-center gap-1">
-                    <span className="text-white/40 text-[10px] uppercase tracking-wider">Tam</span>
-                    <button onClick={() => setLensSize(z => Math.max(100, z - 25))}
-                      disabled={!lensOn}
-                      className="text-white/70 hover:text-white p-0.5 disabled:opacity-20">
-                      <Minus size={14} />
-                    </button>
-                    <input type="range" min="100" max="400" step="25"
-                      value={lensSize}
-                      disabled={!lensOn}
-                      onChange={e => setLensSize(Number(e.target.value))}
-                      className="w-20 h-1 accent-primary cursor-pointer disabled:opacity-20" />
-                    <button onClick={() => setLensSize(z => Math.min(400, z + 25))}
-                      disabled={!lensOn}
-                      className="text-white/70 hover:text-white p-0.5 disabled:opacity-20">
-                      <Plus size={14} />
-                    </button>
-                    <span className={`text-xs min-w-[2.5rem] text-center tabular-nums ${lensOn ? 'text-white/80' : 'text-white/20'}`}>{lensOn ? `${lensSize}px` : 'off'}</span>
-                  </div>
-                </div>
-              </div>
-              )
-            },
-          }}
+      {lightboxEditorIndex >= 0 && (
+        <VisualizadorFiguras
+          laudoId={laudoId}
+          figuras={figurasReaisNoEditor}
+          indiceInicial={lightboxEditorIndex}
+          onFechar={() => setLightboxEditorIndex(-1)}
         />
       )}
     </div>
