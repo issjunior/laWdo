@@ -62,4 +62,19 @@ describe('PerfilPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Cancelar alteração de senha' }));
     expect(salvar()).toBeEnabled();
   });
+
+  it('mostra a falha e a confirmação na linha do botão de salvar', async () => {
+    updateProfile.mockResolvedValueOnce({ success: false, error: 'Banco indisponível.' });
+    fireEvent.click(salvar());
+    const falha = await screen.findByRole('alert');
+    expect(falha).toHaveTextContent('Banco indisponível.');
+    expect(falha.parentElement).toBe(salvar().parentElement);
+
+    await waitFor(() => expect(salvar()).toBeEnabled());
+    fireEvent.click(salvar());
+    const confirmacao = await screen.findByRole('status');
+    expect(confirmacao).toHaveTextContent('Perfil atualizado com sucesso.');
+    expect(confirmacao.parentElement).toBe(salvar().parentElement);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
 });

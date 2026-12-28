@@ -47,6 +47,22 @@ No GDL, credenciais, certificado, listagem desativada e falha da lista são avis
 
 `src/__tests__/components/ui/mensagens.test.tsx` cobre papel, cor e ícone das variantes, a saída da falha de área e o limite do andamento.
 
+### Posição da mensagem
+
+A mensagem aparece junto da ação que a gerou, sem cobrir o botão usado nem empurrá-lo para fora da vista.
+
+- **Página com botões no fim:** `Alert` na mesma linha dos botões, à esquerda deles. Vale para Cabeçalho e fechamento, Perfil e formulário da REP.
+- **Botões dentro de um card:** o `Alert` fica no mesmo card, abaixo dos botões, sem deslocá-los. Vale para Margens.
+- **Janela aberta:** a falha aparece dentro dela, e a janela continua aberta. Ao reabrir, a mensagem anterior não reaparece. Vale para excluir REP ou laudo e criar laudo.
+- **Ação em linha de lista:** `toast.error` além do `Alert` no topo da lista, que pode estar fora da vista.
+- **Campo obrigatório vazio:** o foco vai ao primeiro campo pendente, com `MensagemCurta` abaixo dele, como em Novo Template.
+- **Botão no início de um card:** o `Alert` abre o conteúdo do card, como ao habilitar a Homologação na página API GDL.
+- **`toast`:** aparece no canto inferior direito e cobre botões nessa posição. Não o use para o resultado de um botão no fim da página.
+
+Em Margens e Cabeçalho, a confirmação some quando o conteúdo é editado. Falha de carregamento da página fica separada da falha ao salvar.
+
+Cobrem a posição, em `src/__tests__/renderer/`: `margens-page`, `templates-validacao`, `reps-mensagens`, `perfil-page`, `gdl-config-page` e `laudos-exclusao` (`.component.test.tsx`); e `src/__tests__/pages/cabecalho-page.test.tsx`.
+
 ## Painéis, rolagem e sidebar
 
 O layout do laudo mantém um trilho direito permanente e mostra um único dock integrado por vez. IA usa largura de 360 a 640 px e Ilustrações de 320 a 720 px. `use-largura-painel-persistida.ts` normaliza e persiste a largura em pixels somente após interação; aberto/recolhido não é persistido.

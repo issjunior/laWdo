@@ -1,7 +1,9 @@
+import { MensagemCurta } from '@/components/ui/mensagem-curta';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import React, { useEffect, useState, useCallback } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { User, AlertCircle, KeyRound, Camera } from 'lucide-react';
+import { User, KeyRound, Camera } from 'lucide-react';
 import { Avatar, AvatarImage, AvatarFallback, AvatarBadge } from '@/components/ui/avatar';
 import { AvatarUploadDialog } from '@/components/avatar/AvatarUploadDialog';
 import {
@@ -244,19 +246,6 @@ export const PerfilPage: React.FC = () => {
         </div>
       </div>
 
-      {error && (
-        <div className="bg-red-50 border border-red-200 p-4 rounded-lg flex items-start gap-3">
-          <AlertCircle className="h-5 w-5 text-red-500 flex-shrink-0 mt-0.5" />
-          <div className="text-red-800">{error}</div>
-        </div>
-      )}
-
-      {success && (
-        <div className="bg-green-50 border border-green-200 p-4 rounded-lg">
-          <div className="text-green-800">{success}</div>
-        </div>
-      )}
-
       <Card>
         <CardHeader>
           <CardTitle>Foto de Perfil</CardTitle>
@@ -430,7 +419,7 @@ export const PerfilPage: React.FC = () => {
                             <Input type="password" autoComplete="current-password" {...field} />
                           </FormControl>
                           <FormMessage />
-                          {textoEspera && <p className="text-sm font-medium tabular-nums text-destructive">{textoEspera}</p>}
+                          {textoEspera && <MensagemCurta className="font-medium tabular-nums">{textoEspera}</MensagemCurta>}
                         </FormItem>
                       )}
                     />
@@ -485,7 +474,12 @@ export const PerfilPage: React.FC = () => {
                 )}
               </div>
 
-              <div className="flex justify-end gap-3 pt-4">
+              <div className="flex flex-col justify-end gap-3 pt-4 sm:flex-row sm:items-center">
+                {(error || success) && (
+                  <Alert variant={error ? 'destructive' : 'sucesso'} className="sm:w-auto sm:flex-1">
+                    <AlertDescription>{error || success}</AlertDescription>
+                  </Alert>
+                )}
                 <Button type="button" variant="outline" onClick={() => {
                   const user = lerUsuarioSessao();
                   setIsChangingPassword(false);

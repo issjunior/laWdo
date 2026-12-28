@@ -742,6 +742,8 @@ export const REPsPage: React.FC = () => {
 
   // Estados para o Dialog "Criar Laudo" (REPs órfãs)
   const [criarLaudoOpen, setCriarLaudoOpen] = useState(false);
+  const [erroCriarLaudo, setErroCriarLaudo] = useState<string | null>(null);
+  const [erroSalvamento, setErroSalvamento] = useState<string | null>(null);
   const [criarLaudoRep, setCriarLaudoRep] = useState<REP | null>(null);
   const [criarLaudoTipoExameId, setCriarLaudoTipoExameId] = useState('');
   const [mostrarPlaceholders, setMostrarPlaceholders] = useState(false);
@@ -753,6 +755,7 @@ export const REPsPage: React.FC = () => {
 
   // Estados para o Alert Dialog de exclusão
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [erroExclusao, setErroExclusao] = useState<string | null>(null);
   const [repDuplicadaNumero, setRepDuplicadaNumero] = useState<string | null>(null);
 
   // Estados para o Dialog de Linha do Tempo
@@ -967,6 +970,7 @@ export const REPsPage: React.FC = () => {
   const handleNovo = useCallback(() => {
     setEditingRep(null);
     setError(null);
+    setErroSalvamento(null);
     setSuccess(null);
     setMostrarPlaceholders(false);
     setTemplatesVinculados([]);
@@ -1035,6 +1039,7 @@ export const REPsPage: React.FC = () => {
     setEditandoPecaB601(false);
     setMetadadosIntegracaoGdl(null);
     setError(null);
+    setErroSalvamento(null);
     setSuccess(null);
     setSubmitting(false);
     document.body.style.pointerEvents = '';
@@ -1049,6 +1054,7 @@ export const REPsPage: React.FC = () => {
   const handleEditar = useCallback(async (rep: REP) => {
     setEditingRep(rep);
     setError(null);
+    setErroSalvamento(null);
     setSuccess(null);
 
     let templateId = '';
@@ -1155,12 +1161,14 @@ export const REPsPage: React.FC = () => {
 
   const handleDelete = useCallback((rep: REP) => {
     setDeleteDialogRep(rep);
+    setErroExclusao(null);
     setDeleteDialogOpen(true);
   }, []);
 
   const handleDeleteConfirm = async () => {
     if (!deleteDialogRep) return;
     try {
+      setErroExclusao(null);
       const id = deleteDialogRep.id;
       const r = await window.ipcAPI.rep.delete(id);
       if (r.success) {
@@ -1168,14 +1176,18 @@ export const REPsPage: React.FC = () => {
         setDeleteDialogOpen(false);
         setDeleteDialogRep(null);
       } else {
-        setError(r.error || 'Erro ao excluir REP');
-        setDeleteDialogOpen(false);
+        setErroExclusao(r.error || 'Erro ao excluir REP');
       }
     } catch {
-      setError('Erro ao excluir REP');
-      setDeleteDialogOpen(false);
+      setErroExclusao('Erro ao excluir REP');
     }
   };
+
+  /** Falha de ação iniciada em uma linha: o alerta fica no topo da lista, que pode estar fora da vista. */
+  const informarErroLista = useCallback((mensagem: string) => {
+    setError(mensagem);
+    toast.error(mensagem);
+  }, []);
 
   const handlePreviewRep = useCallback(async (rep: REP) => {
     setNumeroRepPreview(rep.numero);
@@ -1185,7 +1197,7 @@ export const REPsPage: React.FC = () => {
 
       const rRep = await window.ipcAPI.rep.findById(rep.id);
       if (!rRep.success || !rRep.data) {
-        setError('Erro ao carregar dados da REP');
+        informarErroLista('Erro ao carregar dados da REP');
         return;
       }
       const repData = rRep.data;
@@ -1231,14 +1243,14 @@ export const REPsPage: React.FC = () => {
         setPreviewBlobUrl(url);
         setPreviewOpen(true);
       } else {
-        setError(result.error || 'Erro ao gerar PDF da REP');
+        informarErroLista(result.error || 'Erro ao gerar PDF da REP');
       }
     } catch (e: unknown) {
-      setError('Erro ao gerar preview: ' + mensagemErro(e, 'Erro desconhecido'));
+      informarErroLista('Erro ao gerar preview: ' + mensagemErro(e, 'Erro desconhecido'));
     } finally {
       setPreviewLoading(false);
     }
-  }, [solicitantes, tiposExame, previewBlobUrl]);
+  }, [informarErroLista, solicitantes, tiposExame, previewBlobUrl]);
 
   const handleCriarLaudo = useCallback((rep: REP) => {
     setCriarLaudoRep(rep);
@@ -1246,6 +1258,7 @@ export const REPsPage: React.FC = () => {
     setCriarLaudoTemplateId('');
     setCriarLaudoTemplates([]);
     setCriarLaudoSubmitting(false);
+    setErroCriarLaudo(null);
     setCriarLaudoOpen(true);
 
     if (rep.tipo_exame_id) {
@@ -1269,10 +1282,9 @@ export const REPsPage: React.FC = () => {
 
     try {
       setCriarLaudoSubmitting(true);
-      setError(null);
-      setSuccess(null);
+      setErroCriarLaudo(null);
       if (!getLoggedUserId()) {
-        setError('Usuário não autenticado. Faça login novamente.');
+        setErroCriarLaudo('Usuário não autenticado. Faça login novamente.');
         return;
       }
 
@@ -1285,12 +1297,12 @@ export const REPsPage: React.FC = () => {
         laudoCriado = true;
         await carregarREPs();
         setCriarLaudoOpen(false);
-        setSuccess('Laudo criado com sucesso!');
+        toast.success('Laudo criado com sucesso!');
       } else {
-        setError(r.error || 'Erro ao criar laudo');
+        setErroCriarLaudo(r.error || 'Erro ao criar laudo');
       }
     } catch (e: unknown) {
-      setError((laudoCriado ? 'O laudo foi criado, mas houve falha ao concluir a operação: ' : 'Erro ao criar laudo: ') + mensagemErro(e, 'Erro desconhecido'));
+      setErroCriarLaudo((laudoCriado ? 'O laudo foi criado, mas houve falha ao concluir a operação: ' : 'Erro ao criar laudo: ') + mensagemErro(e, 'Erro desconhecido'));
     } finally {
       setCriarLaudoSubmitting(false);
       criandoLaudoRef.current = false;
@@ -1381,6 +1393,7 @@ export const REPsPage: React.FC = () => {
     salvandoRepRef.current = true;
     try {
       setSuccess(null);
+      setErroSalvamento(null);
       setSubmitting(true);
 
       const codigo = tipoExameSelecionado?.codigo;
@@ -1406,7 +1419,7 @@ export const REPsPage: React.FC = () => {
           if (codigo === 'B-601') handleCancelar();
           else setTimeout(() => handleCancelar(), 1200);
         } else {
-          setError(r.error || 'Erro ao atualizar REP');
+          setErroSalvamento(r.error || 'Erro ao atualizar REP');
         }
       } else {
         const r = await window.ipcAPI.rep.create(apiData);
@@ -1419,15 +1432,14 @@ export const REPsPage: React.FC = () => {
         } else {
           const erro = r.error || 'Erro ao criar REP';
           if (/^Já existe outra REP com o número /u.test(erro)) {
-            setError(null);
             setRepDuplicadaNumero(data.numero.trim());
           } else {
-            setError(erro);
+            setErroSalvamento(erro);
           }
         }
       }
     } catch (e: unknown) {
-      setError(mensagemErro(e, 'Erro ao salvar REP'));
+      setErroSalvamento(mensagemErro(e, 'Erro ao salvar REP'));
     } finally {
       setSubmitting(false);
       salvandoRepRef.current = false;
@@ -1786,7 +1798,7 @@ export const REPsPage: React.FC = () => {
         </div>
 
         {error && <Alert variant="destructive" className="mb-4"><AlertDescription>{error}</AlertDescription></Alert>}
-        {success && <Alert className="mb-4"><AlertDescription>{success}</AlertDescription></Alert>}
+        {success && <Alert variant="sucesso" className="mb-4"><AlertDescription>{success}</AlertDescription></Alert>}
 
         <Tabs value={tabFiltro} onValueChange={value => setTabFiltro(value as AbaReps)} className="w-full">
           <TabsList className="mb-4 flex h-auto w-full flex-wrap gap-3 bg-transparent p-0">
@@ -1922,6 +1934,7 @@ export const REPsPage: React.FC = () => {
                 </Select>
               </div>
             </div>
+            {erroCriarLaudo && <Alert variant="destructive"><AlertDescription>{erroCriarLaudo}</AlertDescription></Alert>}
             <div className="flex justify-end gap-3 pt-2">
               <Button variant="outline" onClick={() => setCriarLaudoOpen(false)} disabled={criarLaudoSubmitting}>
                 Cancelar
@@ -2014,6 +2027,7 @@ export const REPsPage: React.FC = () => {
             <div className="pt-2 text-sm text-muted-foreground">
               Esta ação não pode ser desfeita.
             </div>
+            {erroExclusao && <Alert variant="destructive"><AlertDescription>{erroExclusao}</AlertDescription></Alert>}
             <div className="flex justify-end gap-3 pt-4">
               <Button variant="outline" onClick={() => setDeleteDialogOpen(false)}>
                 Cancelar
@@ -2174,7 +2188,7 @@ export const REPsPage: React.FC = () => {
                   onSubmit={handleSalvar}
                 >
                   {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
-                  {success && <Alert className="bg-green-50 border-green-200 dark:bg-green-950/30 dark:border-green-900/50"><AlertDescription className="text-green-800 dark:text-green-400">{success}</AlertDescription></Alert>}
+                  {success && <Alert variant="sucesso"><AlertDescription>{success}</AlertDescription></Alert>}
                   <div className="space-y-8">
                     {/* ============================================ */}
                     {/* SEÇÃO 1: Dados da Solicitação */}
@@ -2448,7 +2462,6 @@ export const REPsPage: React.FC = () => {
 
                   {totalPendencias > 0 && (
                     <Alert variant="atencao" className="mt-6">
-                      <AlertTriangle size={16} />
                       <AlertDescription className="space-y-3">
                         <p>
                           Preencha os campos obrigatórios para liberar o botão {editingRep ? 'Atualizar REP' : 'Criar REP'}.
@@ -2486,7 +2499,12 @@ export const REPsPage: React.FC = () => {
                     </Alert>
                   )}
 
-                  <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-3 pt-6 mt-4">
+                  <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-3 pt-6 mt-4">
+                    {erroSalvamento && (
+                      <Alert variant="destructive" className="sm:w-auto sm:flex-1">
+                        <AlertDescription>{erroSalvamento}</AlertDescription>
+                      </Alert>
+                    )}
                     {totalPendencias > 0 && (
                       <p className="sm:mr-auto text-sm text-muted-foreground">
                         Faltam {totalPendencias} campo(s) obrigatório(s) para continuar.

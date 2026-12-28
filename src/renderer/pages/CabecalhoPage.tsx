@@ -33,6 +33,7 @@ export const CabecalhoPage: React.FC = () => {
   const [previaAberta, setPreviaAberta] = useState(false);
   const [urlPrevia, setUrlPrevia] = useState('');
   const [erro, setErro] = useState<string | null>(null);
+  const [erroSalvamento, setErroSalvamento] = useState<string | null>(null);
   const [sucesso, setSucesso] = useState<string | null>(null);
   const [categorias, setCategorias] = useState<CategoriaItem[]>([]);
   const [placeholders, setPlaceholders] = useState<PlaceholderItem[]>([]);
@@ -72,7 +73,7 @@ export const CabecalhoPage: React.FC = () => {
   useEffect(() => () => { if (urlPrevia) URL.revokeObjectURL(urlPrevia); }, [urlPrevia]);
 
   const salvar = async () => {
-    setSalvando(true); setErro(null); setSucesso(null);
+    setSalvando(true); setErroSalvamento(null); setSucesso(null);
     try {
       const dados = aba === 'cabecalho'
         ? { ...cabecalho, primeiraPagina: removerFormatacaoPlaceholders(cabecalho.primeiraPagina), todasPaginas: removerFormatacaoPlaceholders(cabecalho.todasPaginas) }
@@ -84,7 +85,7 @@ export const CabecalhoPage: React.FC = () => {
       if (!resposta.success) throw new Error(resposta.error || 'Não foi possível salvar.');
       setSucesso(aba === 'cabecalho' ? 'Cabeçalho salvo para os novos laudos.' : 'Fechamento salvo para os novos laudos.');
     } catch (falha: unknown) {
-      setErro(mensagemErro(falha));
+      setErroSalvamento(mensagemErro(falha));
     } finally { setSalvando(false); }
   };
 
@@ -115,14 +116,16 @@ export const CabecalhoPage: React.FC = () => {
       <Button variant="outline" onClick={() => { void visualizar(); }} disabled={!carregado || gerandoPdf || salvando}><Eye className="mr-2 h-4 w-4" />{gerandoPdf ? 'Gerando PDF...' : 'Visualizar'}</Button>
     </div>
     {erro && <Alert variant="destructive"><AlertDescription>{erro}</AlertDescription></Alert>}
-    {sucesso && <Alert><AlertDescription>{sucesso}</AlertDescription></Alert>}
-    <AbasApresentacao {...contextoEditor} aba={aba} aoTrocarAba={setAba} salvando={salvando}
-      cabecalho={cabecalho} aoAlterarCabecalho={alterar => setCabecalho(alterar)}
-      fechamento={fechamento} aoAlterarFechamento={alterar => setFechamento(alterar)}
+    <AbasApresentacao {...contextoEditor} aba={aba} aoTrocarAba={novaAba => { setAba(novaAba); setErroSalvamento(null); setSucesso(null); }} salvando={salvando}
+      cabecalho={cabecalho} aoAlterarCabecalho={alterar => { setCabecalho(alterar); setSucesso(null); }}
+      fechamento={fechamento} aoAlterarFechamento={alterar => { setFechamento(alterar); setSucesso(null); }}
       rotuloInserirFechamento="Inserir fechamento nos laudos"
       avisoFechamentoDesativado="Desativado — não será incluído nos novos laudos"
       descricaoFechamento="Inserido uma única vez, após todo o conteúdo. Revise os templates que já contenham fechamento para evitar duplicação. A indicação de assinatura digital é apenas visual." />
-    <div className="flex justify-end"><Button onClick={() => { void salvar(); }} disabled={!carregado || salvando}><Save className="mr-2 h-4 w-4" />{salvando ? 'Salvando...' : aba === 'cabecalho' ? 'Salvar cabeçalho' : 'Salvar fechamento'}</Button></div>
+    <div className="flex flex-col justify-end gap-3 sm:flex-row sm:items-center">
+      {(erroSalvamento || sucesso) && <Alert variant={erroSalvamento ? 'destructive' : 'sucesso'} className="sm:w-auto sm:flex-1"><AlertDescription>{erroSalvamento || sucesso}</AlertDescription></Alert>}
+      <Button onClick={() => { void salvar(); }} disabled={!carregado || salvando}><Save className="mr-2 h-4 w-4" />{salvando ? 'Salvando...' : aba === 'cabecalho' ? 'Salvar cabeçalho' : 'Salvar fechamento'}</Button>
+    </div>
     <Dialog open={previaAberta} onOpenChange={setPreviaAberta}><DialogContent className="flex h-[90vh] max-w-5xl flex-col"><DialogHeader><DialogTitle>Pré-visualização do cabeçalho e fechamento</DialogTitle></DialogHeader>
       {gerandoPdf ? <p className="text-center text-muted-foreground">Gerando PDF...</p> : <iframe src={urlPrevia} title="Prévia do laudo" className="min-h-0 w-full flex-1 rounded border" />}
     </DialogContent></Dialog>

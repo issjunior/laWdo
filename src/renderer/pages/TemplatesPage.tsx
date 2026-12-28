@@ -1,3 +1,5 @@
+import { MensagemCurta } from '@/components/ui/mensagem-curta';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { renumerarTabelasHtml } from '@/lib/numeracao-tabelas';
 import { criarIndicadoresSecaoHtml } from '@/lib/indicadores-secao';
 import { calcularNumeracaoSecoes } from '@shared/utils/numeracao-secoes';
@@ -1124,6 +1126,8 @@ export const TemplatesPage: React.FC = () => {
         });
         setErrors(fErrors);
         setSubmitting(false);
+        const primeiroCampo = (['nome', 'tipo_exame_id', 'descricao'] as const).find(campo => fErrors[campo]);
+        if (primeiroCampo) document.getElementById(primeiroCampo)?.focus();
         return;
       }
 
@@ -1486,9 +1490,9 @@ export const TemplatesPage: React.FC = () => {
         </div>
 
         {avisoIntegrados && (
-          <div role="alert" className="rounded-md border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
-            Alguns templates integrados precisam de atenção: {avisoIntegrados}
-          </div>
+          <Alert variant="atencao">
+            <AlertDescription>Alguns templates integrados precisam de atenção: {avisoIntegrados}</AlertDescription>
+          </Alert>
         )}
 
         <Card>
@@ -1734,7 +1738,7 @@ export const TemplatesPage: React.FC = () => {
                 className={errors.nome ? 'border-red-500 focus-visible:ring-red-500' : ''}
                 placeholder="Ex: Laudo de Local de Crime"
               />
-              {errors.nome && <p className="text-xs text-red-600">{errors.nome}</p>}
+              {errors.nome && <MensagemCurta>{errors.nome}</MensagemCurta>}
             </div>
             <div className="space-y-2">
               <Label htmlFor="tipo_exame_id">Tipo de Exame *</Label>
@@ -1748,7 +1752,7 @@ export const TemplatesPage: React.FC = () => {
                   ))}
                 </SelectContent>
               </Select>
-              {errors.tipo_exame_id && <p className="text-xs text-red-600">{errors.tipo_exame_id}</p>}
+              {errors.tipo_exame_id && <MensagemCurta>{errors.tipo_exame_id}</MensagemCurta>}
             </div>
           </div>
           <div className="space-y-2 mt-4">

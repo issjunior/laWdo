@@ -1,3 +1,4 @@
+import { toast } from 'sonner'
 import { identificarNaturezaExame } from '@shared/gdl/natureza-exame'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
@@ -213,7 +214,7 @@ describe('integração da consulta geral GDL com REPsPage', () => {
     const botao = await screen.findByRole('button', { name: 'Criar Laudo' });
     await waitFor(() => expect(botao).toBeEnabled());
     fireEvent.click(botao);
-    expect(await screen.findByText('Laudo criado com sucesso!')).toBeInTheDocument();
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Laudo criado com sucesso!'));
     expect(consultar).not.toHaveBeenCalled();
     expect(criar).toHaveBeenCalledTimes(1);
     vi.mocked(sessionStorage.getItem).mockReturnValue(null);

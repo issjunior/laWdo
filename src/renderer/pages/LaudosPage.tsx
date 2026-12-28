@@ -1,3 +1,4 @@
+import { MensagemCurta } from '@/components/ui/mensagem-curta';
 import { codigoExameParaFormulario, normalizarCodigoExame } from '@shared/gdl/natureza-exame';
 import { ImportarBkpLaudo } from '@/components/laudo/ImportarBkpLaudo';
 import { ExportarBkpLaudoDialog } from '@/components/laudo/ExportarBkpLaudoDialog';
@@ -405,6 +406,11 @@ export const LaudosPage: React.FC = () => {
   });
   const [error, setError] = useState<string | null>(null);
   const [erroPdf, setErroPdf] = useState<{ mensagem: string; repetir: () => void } | null>(null);
+  /** Falha de ação iniciada em uma linha: o alerta fica no topo da lista, que pode estar fora da vista. */
+  const informarErroLista = useCallback((mensagem: string) => {
+    setError(mensagem);
+    toast.error(mensagem);
+  }, []);
   const mostrarFalhaPdf = useCallback((valor: unknown, repetir: () => void, mensagemSalvamento?: string) => {
     if (!validarFalhaPdf(valor) && mensagemSalvamento?.trim()) {
       setErroPdf({ mensagem: mensagemSalvamento, repetir });
@@ -438,6 +444,7 @@ export const LaudosPage: React.FC = () => {
   const [laudoParaExcluir, setLaudoParaExcluir] = useState<LaudoItem | null>(null);
   const [senhaExclusao, setSenhaExclusao] = useState('');
   const [senhaExclusaoErro, setSenhaExclusaoErro] = useState('');
+  const [erroExclusao, setErroExclusao] = useState<string | null>(null);
   const [verificandoSenhaExclusao, setVerificandoSenhaExclusao] = useState(false);
   const { emEspera: emEsperaSenha, textoEspera: textoEsperaSenha, iniciarEspera: iniciarEsperaSenha } = useEsperaSenha();
   const [passoExclusao, setPassoExclusao] = useState<'confirmar' | 'senha'>('confirmar');
@@ -2334,7 +2341,7 @@ export const LaudosPage: React.FC = () => {
         window.ipcAPI.rep.findById(laudo.rep_id),
       ]);
       if (!rRep.success || !rRep.data) {
-        setError('Erro ao carregar dados da REP para o preview');
+        informarErroLista('Erro ao carregar dados da REP para o preview');
         return;
       }
       const repData = rRep.data;
@@ -2370,13 +2377,15 @@ export const LaudosPage: React.FC = () => {
         setListaPreviewOpen(true);
       } else {
         mostrarFalhaPdf(result.falhaPdf, () => { void handleListaPreview(laudo); });
+        toast.error('Não foi possível gerar o PDF do laudo. Veja os detalhes no topo da lista.');
       }
     } catch (e: unknown) {
       mostrarFalhaPdf(e instanceof ErroCabecalhoPdf || e instanceof ErroPreparacaoImagemPdf ? e.falhaPdf : undefined, () => { void handleListaPreview(laudo); });
+      toast.error('Não foi possível gerar o PDF do laudo. Veja os detalhes no topo da lista.');
     } finally {
       setListaPreviewLoading(false);
     }
-  }, [listaPreviewBlobUrl, placeholders, mostrarFalhaPdf]);
+  }, [listaPreviewBlobUrl, placeholders, mostrarFalhaPdf, informarErroLista]);
 
   const baixarPdfVisualizado = (url: string, nomeArquivo: string) => {
     if (!url) return;
@@ -2592,7 +2601,7 @@ export const LaudosPage: React.FC = () => {
     try {
       laudoCompleto = await buscarConteudoLaudo(laudo.id);
     } catch (erro) {
-      if (aberturaLaudoRef.current === abertura) setError(obterMensagemErro(erro, 'Não foi possível abrir o laudo.'));
+      if (aberturaLaudoRef.current === abertura) informarErroLista(obterMensagemErro(erro, 'Não foi possível abrir o laudo.'));
       return;
     } finally {
       if (aberturaLaudoRef.current === abertura) setAbrindoLaudoId(null);
@@ -2648,7 +2657,7 @@ export const LaudosPage: React.FC = () => {
     setSecoesMontadas(new Set());
     setError(null);
     setEditando({ ...laudo, apresentacao_json: laudoCompleto.apresentacao_json });
-  }, [navigate, placeholderChaves, buildSingleHtmlFromSecoes, iniciarSessao, montarHtmlEstruturalAtual, montarMapaDaRep, aplicarCamposEspecificosDaRep]);
+  }, [informarErroLista, navigate, placeholderChaves, buildSingleHtmlFromSecoes, iniciarSessao, montarHtmlEstruturalAtual, montarMapaDaRep, aplicarCamposEspecificosDaRep]);
 
   useEffect(() => {
     const estadoNavegacao = location.state;
@@ -3161,6 +3170,7 @@ export const LaudosPage: React.FC = () => {
 
   const handleAbrirExclusao = useCallback((laudo: LaudoItem) => {
     setLaudoParaExcluir(laudo);
+    setErroExclusao(null);
     setSenhaExclusao('');
     setSenhaExclusaoErro('');
     setVerificandoSenhaExclusao(false);
@@ -3199,7 +3209,7 @@ export const LaudosPage: React.FC = () => {
   const handleExcluir = async () => {
     if (!laudoParaExcluir) return;
     try {
-      setError(null);
+      setErroExclusao(null);
       const r = await window.ipcAPI.laudo.delete(laudoParaExcluir.id);
       if (r.success) {
         toast.success(r.message || 'Laudo excluído com sucesso!');
@@ -3208,10 +3218,10 @@ export const LaudosPage: React.FC = () => {
         setSenhaExclusao('');
         carregarLaudos();
       } else {
-        setError(r.error || 'Erro ao excluir laudo');
+        setErroExclusao(r.error || 'Erro ao excluir laudo');
       }
     } catch (e: unknown) {
-      setError(obterMensagemErro(e, 'Erro ao excluir laudo'));
+      setErroExclusao(obterMensagemErro(e, 'Erro ao excluir laudo'));
     }
   };
 
@@ -3222,12 +3232,12 @@ export const LaudosPage: React.FC = () => {
       if (r.success) {
         carregarLaudos();
       } else {
-        setError(r.error || 'Erro ao atualizar status');
+        informarErroLista(r.error || 'Erro ao atualizar status');
       }
     } catch (e: unknown) {
-      setError(obterMensagemErro(e, 'Erro ao atualizar status'));
+      informarErroLista(obterMensagemErro(e, 'Erro ao atualizar status'));
     }
-  }, [carregarLaudos]);
+  }, [carregarLaudos, informarErroLista]);
 
   const handleUpdateStatus = useCallback(async (laudo: LaudoItem, novoStatus: string) => {
     if (novoStatus === 'Concluído' || novoStatus === 'Entregue') {
@@ -3245,13 +3255,13 @@ export const LaudosPage: React.FC = () => {
           return;
         }
       } catch (erro) {
-        setError(obterMensagemErro(erro, 'Não foi possível verificar as pendências do laudo.'));
+        informarErroLista(obterMensagemErro(erro, 'Não foi possível verificar as pendências do laudo.'));
         return;
       }
     }
 
     await atualizarStatus(laudo, novoStatus);
-  }, [atualizarStatus, placeholders]);
+  }, [atualizarStatus, informarErroLista, placeholders]);
 
   const confirmarAtualizacaoStatus = useCallback(() => {
     const pendencia = atualizacaoStatusPendente;
@@ -4041,7 +4051,7 @@ export const LaudosPage: React.FC = () => {
                   onRecuoChange={recuo => { rascunhoRecuoCampoReservadoRef.current = recuo; }}
                   onChange={html => { rascunhoCampoReservadoRef.current = html; setErroCampoReservado(null); }} />}
               </div>
-              {erroCampoReservado && <p className="text-sm text-destructive">{erroCampoReservado}</p>}
+              {erroCampoReservado && <MensagemCurta>{erroCampoReservado}</MensagemCurta>}
             </div>
             <DialogFooter className="shrink-0">
               {campoReservadoSelecionadoRef.current?.elemento.hasAttribute('data-placeholder-personalizado-html') && campoReservadoSelecionadoRef.current.elemento.hasAttribute('data-placeholder') && <Button type="button" variant="secondary" onClick={restaurarValorDaRep}>Restaurar valor da REP</Button>}
@@ -4196,8 +4206,8 @@ export const LaudosPage: React.FC = () => {
             <AlertDialogDescription asChild>
               <div className="space-y-3">
                 {atualizacaoStatusPendente && possuiPendenciasConclusaoLaudo(atualizacaoStatusPendente.pendencias) && <>
-                  <Alert variant="atencao" className="py-3">
-                    <AlertDescription className="text-center">
+                  <Alert variant="atencao">
+                    <AlertDescription>
                       Revise as pendências abaixo antes de {atualizacaoStatusPendente?.novoStatus === 'Entregue' ? 'entregá-lo' : 'concluí-lo'}.
                     </AlertDescription>
                   </Alert>
@@ -4279,12 +4289,13 @@ export const LaudosPage: React.FC = () => {
                     autoFocus
                   />
                   {senhaExclusaoErro && (
-                    <p className="text-sm text-destructive">{senhaExclusaoErro}</p>
+                    <MensagemCurta>{senhaExclusaoErro}</MensagemCurta>
                   )}
                   {textoEsperaSenha && (
-                    <p className="text-sm font-medium tabular-nums text-destructive">{textoEsperaSenha}</p>
+                    <MensagemCurta className="font-medium tabular-nums">{textoEsperaSenha}</MensagemCurta>
                   )}
                 </div>
+                {erroExclusao && <Alert variant="destructive"><AlertDescription>{erroExclusao}</AlertDescription></Alert>}
               </div>
               <div className="flex justify-end gap-2 mt-4">
                 <Button variant="outline" onClick={() => setDeleteDialogOpen(false)} disabled={verificandoSenhaExclusao}>
@@ -4308,6 +4319,7 @@ export const LaudosPage: React.FC = () => {
                     A REP vinculada voltará para o status <strong>Pendente</strong>.
                   </AlertDescription>
                 </Alert>
+                {erroExclusao && <Alert variant="destructive"><AlertDescription>{erroExclusao}</AlertDescription></Alert>}
               </div>
               <div className="flex justify-end gap-2 mt-4">
                 <Button variant="outline" onClick={() => setDeleteDialogOpen(false)}>Cancelar</Button>

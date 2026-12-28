@@ -163,6 +163,36 @@ describe('CabecalhoPage', () => {
     expect(rastreadorEditor.desmontagens).not.toHaveBeenCalled()
   })
 
+  it('mostra falha e confirmação na linha do botão de salvar e retira a confirmação ao editar ou trocar de aba', async () => {
+    obterConfiguracao.mockResolvedValue({ success: true, data: null })
+    buscarCategorias.mockResolvedValue({ success: true, data: [] })
+    buscarPlaceholders.mockResolvedValue({ success: true, data: [] })
+    window.ipcAPI.configuracao.salvar = vi.fn().mockResolvedValueOnce({ success: false, error: 'Banco indisponível.' }).mockResolvedValue({ success: true })
+    render(<CabecalhoPage />)
+    const editor = await screen.findByTestId('cabecalho-editor')
+    const botao = screen.getByRole('button', { name: 'Salvar cabeçalho' })
+
+    fireEvent.click(botao)
+    const falha = await screen.findByRole('alert')
+    expect(falha).toHaveTextContent('Banco indisponível.')
+    expect(falha.parentElement).toBe(botao.parentElement)
+
+    await waitFor(() => expect(botao).toBeEnabled())
+    fireEvent.click(botao)
+    const confirmacao = (await screen.findByText('Cabeçalho salvo para os novos laudos.')).closest('[role="status"]')
+    expect(confirmacao?.parentElement).toBe(botao.parentElement)
+    expect(screen.queryByText('Banco indisponível.')).not.toBeInTheDocument()
+
+    fireEvent.change(editor, { target: { value: '<p>Novo texto</p>' } })
+    expect(screen.queryByText('Cabeçalho salvo para os novos laudos.')).not.toBeInTheDocument()
+
+    await waitFor(() => expect(botao).toBeEnabled())
+    fireEvent.click(botao)
+    await screen.findByText('Cabeçalho salvo para os novos laudos.')
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Fechamento' }), { button: 0, ctrlKey: false })
+    expect(screen.queryByText('Cabeçalho salvo para os novos laudos.')).not.toBeInTheDocument()
+  })
+
   it('normaliza os placeholders ao inserir o modelo de fechamento', async () => {
     obterConfiguracao.mockResolvedValue({ success: true, data: null })
     buscarCategorias.mockResolvedValue({ success: true, data: [] })
