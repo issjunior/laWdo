@@ -1,5 +1,5 @@
 import { useState, type Dispatch, type SetStateAction } from 'react';
-import { AlertTriangle, Mic } from 'lucide-react';
+import { Mic } from 'lucide-react';
 import { toast } from 'sonner';
 import { EstadoLeituraConfiguracaoIa } from '@/components/ai/configuracao/EstadoLeituraConfiguracaoIa';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -69,12 +69,11 @@ export function SecaoPrivacidadeIa({ privacidade, onChange, estado, motivoErro, 
           <AlertDescription>A gravação é enviada ao provedor para transcrição sem mascaramento, inclusive no Modo protegido. Nesse modo, evite ditar dados sensíveis. O laWdo não guarda o áudio.</AlertDescription>
         </Alert>
         <Alert variant="atencao">
-          <AlertTriangle className="h-4 w-4" />
           <AlertTitle>Antes de enviar dados periciais reais</AlertTitle>
           <AlertDescription>Confirme a autorização da instituição e o faturamento ativo do projeto da chave. Na cota gratuita do Gemini, o Google pode usar o conteúdo enviado e submetê-lo a revisão humana.</AlertDescription>
         </Alert>
+        {erro && <Alert variant="destructive"><AlertDescription>{erro}</AlertDescription></Alert>}
         <div className="flex flex-wrap items-center justify-end gap-3">
-          {erro && <p role="alert" className="text-sm text-destructive">{erro}</p>}
           <Button type="button" onClick={() => void salvar()} disabled={salvando || !podeSalvar}>
             {salvando ? 'Salvando...' : 'Salvar privacidade do conteúdo'}
           </Button>

@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import type { UseFormReturn } from 'react-hook-form';
-import { AlertTriangle, BookOpen, CheckCircle, Loader2, Save, ShieldCheck, Square, Trash2 } from 'lucide-react';
+import { BookOpen, CheckCircle, Save, ShieldCheck, Square, Trash2 } from 'lucide-react';
 import { CapacidadesModeloIa } from '@/components/ai/CapacidadesModeloIa';
 import { EstadoLeituraConfiguracaoIa } from '@/components/ai/configuracao/EstadoLeituraConfiguracaoIa';
 import { GuiaChaveApiDialog } from '@/components/ai/configuracao/GuiaChaveApiDialog';
@@ -164,8 +164,7 @@ export function SecaoConexaoIa({ form, conexao, estado, motivoErro, tentarNovame
             </ol>
 
             {testando && (
-              <Alert className="border-primary/30 bg-primary/5" role="status" aria-live="polite">
-                <Loader2 className="h-4 w-4 animate-spin text-primary" />
+              <Alert variant="andamento" aria-live="polite">
                 <AlertTitle>Testando conexão — {formatarTempoTeste(tempoTesteSegundos)}</AlertTitle>
                 <AlertDescription>O provedor está processando uma solicitação mínima. Você pode cancelar quando quiser.</AlertDescription>
               </Alert>
@@ -174,26 +173,21 @@ export function SecaoConexaoIa({ form, conexao, estado, motivoErro, tentarNovame
             {!testando && resultadoTeste && (
               <Alert
                 role="status"
-                className={resultadoTeste.status === 'success'
-                  ? 'border-green-600/30 bg-green-500/5 dark:border-green-500/40 dark:bg-green-500/10'
-                  : resultadoTeste.status === 'cancelado'
-                    ? 'border-muted-foreground/30 bg-muted/50'
-                    : 'border-destructive/40 bg-destructive/5'}
+                variant={resultadoTeste.status === 'success'
+                  ? 'sucesso'
+                  : resultadoTeste.status === 'cancelado' ? 'default' : 'destructive'}
               >
-                {resultadoTeste.status === 'success'
-                  ? <CheckCircle className="h-4 w-4 text-green-600 dark:text-green-400" />
-                  : resultadoTeste.status === 'cancelado'
-                    ? <Square className="h-4 w-4 text-muted-foreground" />
-                    : <AlertTriangle className="h-4 w-4 text-destructive" />}
+                {resultadoTeste.status === 'cancelado' && <Square className="h-4 w-4" />}
                 <AlertTitle>{resultadoTeste.title}</AlertTitle>
-                <AlertDescription>{resultadoTeste.message}</AlertDescription>
-                {resultadoTeste.proxy && <BotaoConfigurarProxy className="mt-2" />}
+                <AlertDescription>
+                  <p>{resultadoTeste.message}</p>
+                  {resultadoTeste.proxy && <BotaoConfigurarProxy className="mt-2" />}
+                </AlertDescription>
               </Alert>
             )}
 
             {erro && (
               <Alert variant="destructive">
-                <AlertTriangle className="h-4 w-4" />
                 <AlertDescription>{erro}</AlertDescription>
               </Alert>
             )}

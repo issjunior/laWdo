@@ -132,16 +132,18 @@ function AndamentoIa({ loading, progresso, error, avisoLimite, retomada, onRetom
       )}
 
       {error && !avisoLimite && (
-        <Alert variant="destructive" className="text-xs">
-          <AlertDescription>{error}</AlertDescription>
-          {error.startsWith(MENSAGEM_PROXY_AUTENTICACAO) && !window.location.hash.startsWith('#/painel-ia') && (
-            <BotaoConfigurarProxy className="mt-2" />
-          )}
+        <Alert variant="destructive">
+          <AlertDescription>
+            <p>{error}</p>
+            {error.startsWith(MENSAGEM_PROXY_AUTENTICACAO) && !window.location.hash.startsWith('#/painel-ia') && (
+              <BotaoConfigurarProxy className="mt-2" />
+            )}
+          </AlertDescription>
         </Alert>
       )}
 
       {falhaConversa && (
-        <Alert variant="destructive" className="text-xs">
+        <Alert variant="destructive">
           <AlertDescription>
             <p>{falhaConversa}</p>
             {onRepetirConversa && (

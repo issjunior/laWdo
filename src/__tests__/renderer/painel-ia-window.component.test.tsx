@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { LIMITE_ANDAMENTO_MS } from '@/components/ui/alerta-andamento';
 import PainelIaWindow from '@/pages/PainelIaWindow';
 import type { EstadoPainelIa } from '@shared/types/ia.types';
 
@@ -10,9 +11,9 @@ const painelReencaixar = vi.fn();
 const copiarResposta = vi.fn().mockResolvedValue({ success: true });
 let receberEstado: ((estado: unknown) => void) | undefined;
 
-function renderizarJanela() {
+function renderizarJanela(rota = '/painel-ia?sessionId=sessao-teste') {
   return render(
-    <MemoryRouter initialEntries={['/painel-ia?sessionId=sessao-teste']}>
+    <MemoryRouter initialEntries={[rota]}>
       <Routes>
         <Route path="/painel-ia" element={<PainelIaWindow />} />
       </Routes>
@@ -39,6 +40,27 @@ describe('PainelIaWindow', () => {
       },
     });
     Element.prototype.scrollIntoView = vi.fn();
+  });
+
+  it('oferece saída quando a sessão é inválida', () => {
+    const fechar = vi.spyOn(window, 'close').mockImplementation(() => undefined);
+    renderizarJanela('/painel-ia');
+    expect(screen.getByRole('alert')).toHaveTextContent('Sessão do painel inválida');
+    fireEvent.click(screen.getByRole('button', { name: 'Fechar janela' }));
+    expect(fechar).toHaveBeenCalledTimes(1);
+    fechar.mockRestore();
+  });
+
+  it('refaz a conexão quando o editor não responde', () => {
+    vi.useFakeTimers();
+    try {
+      painelPronto.mockClear();
+      renderizarJanela();
+      act(() => { vi.advanceTimersByTime(LIMITE_ANDAMENTO_MS); });
+      fireEvent.click(screen.getByRole('button', { name: 'Tentar novamente' }));
+      expect(painelPronto).toHaveBeenCalledTimes(2);
+      expect(screen.getByRole('status')).toHaveTextContent('Conectando ao editor...');
+    } finally { vi.useRealTimers(); painelPronto.mockClear(); }
   });
 
   it('apresenta o histórico sincronizado e encaminha comandos ao editor proprietário', () => {

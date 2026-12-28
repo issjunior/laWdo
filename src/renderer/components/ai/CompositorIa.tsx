@@ -1,3 +1,4 @@
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { useEffect, useId, useRef, useState } from 'react';
 import { ArrowUp, ChevronDown, Square, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -288,16 +289,18 @@ export function CompositorIa({
         ) : (
           <>
             {ditado.erro && (
-              <div role="alert" className="mx-1 mb-1.5 space-y-1.5 rounded-md border border-destructive/50 px-2 py-1.5 text-xs">
-                <p>{ditado.erro}</p>
-                <div className="flex flex-wrap gap-1">
-                  <Button type="button" variant="outline" size="sm" className="h-7 text-xs" disabled={loading || !localizarModeloIaPorId(modeloSelecionado)?.suportaAudio} onClick={() => modeloSelecionado && ditado.tentarNovamente(modeloSelecionado)}>
-                    Tentar novamente
-                  </Button>
-                  <Button type="button" variant="ghost" size="sm" className="h-7 text-xs" onClick={cancelarDitado}>Descartar</Button>
-                  {ditado.erro.startsWith(MENSAGEM_PROXY_AUTENTICACAO) && !window.location.hash.startsWith('#/painel-ia') && <BotaoConfigurarProxy />}
-                </div>
-              </div>
+              <Alert variant="destructive" className="mx-1 mb-1.5 w-auto">
+                <AlertDescription className="space-y-1.5 text-xs">
+                  <p>{ditado.erro}</p>
+                  <div className="flex flex-wrap gap-1">
+                    <Button type="button" variant="outline" size="sm" className="h-7 text-xs" disabled={loading || !localizarModeloIaPorId(modeloSelecionado)?.suportaAudio} onClick={() => modeloSelecionado && ditado.tentarNovamente(modeloSelecionado)}>
+                      Tentar novamente
+                    </Button>
+                    <Button type="button" variant="ghost" size="sm" className="h-7 text-xs" onClick={cancelarDitado}>Descartar</Button>
+                    {ditado.erro.startsWith(MENSAGEM_PROXY_AUTENTICACAO) && !window.location.hash.startsWith('#/painel-ia') && <BotaoConfigurarProxy />}
+                  </div>
+                </AlertDescription>
+              </Alert>
             )}
             <div className="flex min-w-0 items-center justify-between gap-2">
               <div className="min-w-0">

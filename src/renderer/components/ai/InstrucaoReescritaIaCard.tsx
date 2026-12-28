@@ -1,3 +1,5 @@
+import { MensagemCurta } from '@/components/ui/mensagem-curta';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import React, { useState } from 'react';
 import { PenLine } from 'lucide-react';
 import { toast } from 'sonner';
@@ -55,8 +57,8 @@ export function InstrucaoReescritaIaCard({ instrucao, onChange, podeSalvar, esta
         {estadoLeitura}
         <Label htmlFor="instrucao-reescrita">Instrução de redação</Label>
         <Textarea id="instrucao-reescrita" rows={4} value={instrucao.instrucao} maxLength={TAMANHO_MAXIMO_INSTRUCAO_IA} onChange={evento => { setErro(null); onChange({ versao: 1, instrucao: evento.target.value }); }} />
-        {!valida && <p role="alert" className="text-xs text-destructive">Preencha a instrução.</p>}
-        {erro && <p role="alert" className="text-right text-sm text-destructive">{erro}</p>}
+        {!valida && <MensagemCurta role="alert">Preencha a instrução.</MensagemCurta>}
+        {erro && <Alert variant="destructive"><AlertDescription>{erro}</AlertDescription></Alert>}
         <div className="flex flex-wrap justify-between gap-2">
           <Button type="button" variant="ghost" size="sm" onClick={() => { setErro(null); onChange(INSTRUCAO_REESCRITA_IA_PADRAO); }}>
             Restaurar padrão da reescrita

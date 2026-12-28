@@ -1,3 +1,6 @@
+import { Button } from '@/components/ui/button'
+import { AlertaAndamento } from '@/components/ui/alerta-andamento'
+import { FalhaArea } from '@/components/ui/falha-area'
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router'
 
@@ -35,13 +38,20 @@ export default function PainelIaWindow() {
   }, [sessionId])
 
   if (!sessionId) {
-    return <div className="p-6 text-sm text-destructive">Sessão do painel inválida.</div>
+    return (
+      <FalhaArea className="h-screen bg-background" titulo="Sessão do painel inválida"
+        acao={<Button type="button" variant="outline" onClick={() => window.close()}>Fechar janela</Button>}>
+        Abra o painel novamente pelo editor do laudo.
+      </FalhaArea>
+    )
   }
 
   if (!estado) {
     return (
-      <main className="flex h-screen items-center justify-center bg-background p-6 text-sm text-muted-foreground">
-        Conectando ao editor...
+      <main className="flex h-screen items-center justify-center bg-background p-6">
+        <div className="w-full max-w-md">
+          <AlertaAndamento aoTentarNovamente={() => window.ipcAPI.ia.painelPronto()}>Conectando ao editor...</AlertaAndamento>
+        </div>
       </main>
     )
   }
