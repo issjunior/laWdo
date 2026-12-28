@@ -11,6 +11,7 @@ const listarLaudosConcluidos = vi.fn();
 const analisarRestauracao = vi.fn();
 const confirmarRestauracao = vi.fn();
 const conectar = vi.fn();
+const prepararVisualizacao = vi.fn();
 const abrirPastaCopia = vi.fn();
 const cancelarConexao = vi.fn();
 const onProgressoVerificacao = vi.fn(() => () => undefined);
@@ -44,6 +45,7 @@ beforeEach(() => {
       confirmarRestauracao,
       onProgressoVerificacao,
       conectar,
+      prepararVisualizacao,
       abrirPastaCopia,
       cancelarConexao,
     },
@@ -116,6 +118,54 @@ describe('GoogleDrivePage', () => {
     expect(screen.getAllByText('1,5 MB')).toHaveLength(2);
     expect(screen.getByRole('button', { name: 'Ver lista do status' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Abrir no editor' })).toBeInTheDocument();
+  });
+
+  it('apresenta como parcial a restauração em que só parte das cópias funcionou', async () => {
+    const copias = ['1', '2'].map(n => ({ id: `copia-${n}`, laudoId: `laudo-${n}`, numeroRep: `12${n}`, nome: `copia-${n}.laWdo`, tamanho: 1, modificadaEm: '2026-11-24T12:00:00.000Z', revisao: 'r1' }));
+    estadoRapido.mockResolvedValue({ success: true, data: estadoConectado });
+    resumo.mockResolvedValue({ success: true, data: { estado: estadoConectado, copias, origem: 'drive' } });
+    analisarRestauracao.mockImplementation(async (id: string) => id === 'copia-1'
+      ? { success: true, data: { operacaoId: 'operacao-1', copiaId: id, revisao: 'r1', previa: { numeroRep: '121', tipoExame: 'B-601', status: 'Concluído', figuras: 0, substituiRep: false, substituiLaudo: false } } }
+      : { success: false, error: 'REP 122: arquivo ilegível.' });
+    confirmarRestauracao.mockResolvedValue({ success: true, data: { laudoId: 'laudo-1' } });
+    render(<MemoryRouter><TooltipProvider><GoogleDrivePage /></TooltipProvider></MemoryRouter>);
+
+    await screen.findByText('copia-1.laWdo');
+    screen.getAllByRole('checkbox', { name: /REP 12/ }).forEach(caixa => fireEvent.click(caixa));
+    fireEvent.click(screen.getByRole('button', { name: /Restaurar selecionad/ }));
+
+    expect(await screen.findByText('Restauração parcial')).toBeInTheDocument();
+    const alerta = screen.getByText('REP 122: arquivo ilegível.').closest('[role="alert"]');
+    expect(alerta).toHaveClass('bg-amber-50');
+    expect(alerta).toHaveTextContent('1 laudo(s) restaurado(s) com sucesso.');
+  });
+
+  it('não apresenta como concluída a restauração cancelada', async () => {
+    const copia = { id: 'copia-1', laudoId: 'laudo-1', numeroRep: '123', nome: 'copia.laWdo', tamanho: 1, modificadaEm: '2026-11-24T12:00:00.000Z', revisao: 'r1' };
+    estadoRapido.mockResolvedValue({ success: true, data: estadoConectado });
+    resumo.mockResolvedValue({ success: true, data: { estado: estadoConectado, copias: [copia], origem: 'drive' } });
+    analisarRestauracao.mockImplementation(() => new Promise(() => undefined));
+    render(<MemoryRouter><TooltipProvider><GoogleDrivePage /></TooltipProvider></MemoryRouter>);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Restaurar' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancelar após item atual' }));
+    expect(await screen.findByText('Restauração interrompida')).toBeInTheDocument();
+    expect(screen.queryByText('Restauração concluída')).not.toBeInTheDocument();
+  });
+
+  it('permite cancelar a visualização que não responde e descarta o resultado atrasado', async () => {
+    const copia = { id: 'copia-1', laudoId: 'laudo-1', numeroRep: '123', nome: 'copia.laWdo', tamanho: 1, modificadaEm: '2026-11-24T12:00:00.000Z', revisao: 'r1' };
+    estadoRapido.mockResolvedValue({ success: true, data: estadoConectado });
+    resumo.mockResolvedValue({ success: true, data: { estado: estadoConectado, copias: [copia], origem: 'drive' } });
+    let responder!: (valor: unknown) => void;
+    prepararVisualizacao.mockReset().mockImplementation(() => new Promise(resolve => { responder = resolve; }));
+    render(<MemoryRouter><TooltipProvider><GoogleDrivePage /></TooltipProvider></MemoryRouter>);
+
+    fireEvent.click(await screen.findByRole('button', { name: /^Visualizar/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancelar visualização' }));
+    expect(screen.queryByText('Preparando visualização')).not.toBeInTheDocument();
+    await act(async () => { responder({ success: false, error: 'Falha tardia' }); });
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
   });
 
   it('abre a pasta da cópia no Drive com o identificador e a revisão da linha', async () => {
