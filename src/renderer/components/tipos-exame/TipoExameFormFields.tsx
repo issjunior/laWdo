@@ -1,3 +1,4 @@
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import React from 'react';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -55,16 +56,8 @@ export const TipoExameFormFields: React.FC<TipoExameFormFieldsProps> = ({
         />
       </div>
 
-      {error && (
-        <div className="text-sm text-red-600 bg-red-50 p-3 rounded">
-          {error}
-        </div>
-      )}
-      {success && (
-        <div className="text-sm text-green-600 bg-green-50 p-3 rounded">
-          {success}
-        </div>
-      )}
+      {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
+      {success && <Alert variant="sucesso"><AlertDescription>{success}</AlertDescription></Alert>}
     </div>
   );
 };

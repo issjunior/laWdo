@@ -14,7 +14,7 @@ import {
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
-  ArrowLeft, Save, Wand2, Loader2, AlertCircle, CheckCircle2,
+  ArrowLeft, Save, Wand2, Loader2, CheckCircle2,
   ChevronRight, ChevronDown,
 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -350,15 +350,14 @@ const WizardLaudoPage: React.FC = () => {
 
   if (error) return (
     <div className="container p-6">
-      <Alert variant="destructive"><AlertCircle className="h-4 w-4" /><AlertDescription>{error}</AlertDescription></Alert>
+      <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>
       <Button variant="outline" onClick={() => navigate('/laudos')} className="mt-4"><ArrowLeft size={16} className="mr-2" /> Voltar</Button>
     </div>
   );
 
   if (!arvore) return (
     <div className="container p-6">
-      <Alert>
-        <AlertCircle className="h-4 w-4" />
+      <Alert variant="atencao">
         <AlertDescription>Nenhum wizard disponível para o tipo de exame deste laudo. Cadastre um wizard primeiro.</AlertDescription>
       </Alert>
       <Button variant="outline" onClick={() => navigate('/laudos')} className="mt-4"><ArrowLeft size={16} className="mr-2" /> Voltar</Button>

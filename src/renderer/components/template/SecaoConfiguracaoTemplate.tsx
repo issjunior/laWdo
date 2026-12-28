@@ -1,5 +1,6 @@
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import React from 'react';
-import { AlertTriangle, ArrowDown, ArrowUp, GripVertical, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, GripVertical, X } from 'lucide-react';
 import { IndicadoresSecao } from '@/components/ui/indicadores-secao';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Badge } from '@/components/ui/badge';
@@ -241,22 +242,14 @@ export const SecaoConfiguracaoTemplate: React.FC<SecaoConfiguracaoTemplateProps>
       {diagnosticos.length > 0 && (
         <div className="space-y-2">
           {erros.map(erro => (
-            <div
-              key={`erro-${erro.mensagem}`}
-              className="flex items-start gap-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700 dark:border-red-900 dark:bg-red-950/20 dark:text-red-200"
-            >
-              <AlertTriangle size={14} className="mt-0.5 shrink-0" />
-              <span>{erro.mensagem}</span>
-            </div>
+            <Alert key={`erro-${erro.mensagem}`} variant="destructive">
+              <AlertDescription>{erro.mensagem}</AlertDescription>
+            </Alert>
           ))}
           {avisos.map(aviso => (
-            <div
-              key={`aviso-${aviso.mensagem}`}
-              className="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:border-amber-800 dark:bg-amber-950/20 dark:text-amber-200"
-            >
-              <AlertTriangle size={14} className="mt-0.5 shrink-0" />
-              <span>{aviso.mensagem}</span>
-            </div>
+            <Alert key={`aviso-${aviso.mensagem}`} variant="atencao">
+              <AlertDescription>{aviso.mensagem}</AlertDescription>
+            </Alert>
           ))}
         </div>
       )}

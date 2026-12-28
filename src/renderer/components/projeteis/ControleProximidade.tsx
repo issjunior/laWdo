@@ -1,3 +1,4 @@
+import { MensagemCurta } from '@/components/ui/mensagem-curta';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -40,7 +41,7 @@ export function ControleProximidade({ limite, texto, aoAlterarTexto, aoAlterarLi
         const novoValor = Number(novoTexto.trim().replace(',', '.'));
         if (/^(?:\d+(?:[.,]\d{0,2})?|[.,]\d{1,2})$/.test(novoTexto.trim()) && Number.isFinite(novoValor) && novoValor >= 0 && novoValor <= 100) aoAlterarLimite(novoValor);
       }} />
-      {!valido && <p id="erro-proximidade" role="alert" className="text-xs text-destructive">Informe de 0 a 100%, com até duas casas decimais. O último limite válido continua aplicado.</p>}
+      {!valido && <MensagemCurta id="erro-proximidade" role="alert">Informe de 0 a 100%, com até duas casas decimais. O último limite válido continua aplicado.</MensagemCurta>}
       <Button variant="ghost" size="sm" onClick={() => alterar(LIMITE_PROXIMIDADE_PERCENTUAL)}>Restaurar 5%</Button>
     </PopoverContent>
     </Popover>

@@ -1,4 +1,5 @@
-import { AlertCircle, Clock3, Copy, Download, Loader2, RefreshCw } from 'lucide-react';
+import { MensagemCurta } from '@/components/ui/mensagem-curta';
+import { Clock3, Copy, Download, Loader2, RefreshCw } from 'lucide-react';
 import { BotaoConfigurarProxy } from '@/components/rede/BotaoConfigurarProxy';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -130,7 +131,6 @@ export function PainelAtualizacao({ atualizacao, versaoAtual, acao, aoVerificar,
         )}
         {falha && (
           <Alert variant="destructive">
-            <AlertCircle className="h-4 w-4" />
             <AlertTitle>Não foi possível concluir a atualização</AlertTitle>
             <AlertDescription className="space-y-2">
               <p>{falha.mensagem}</p>
@@ -149,8 +149,8 @@ export function PainelAtualizacao({ atualizacao, versaoAtual, acao, aoVerificar,
             </AlertDescription>
           </Alert>
         )}
-        {estado === 'baixada' && <p className="flex items-center gap-1.5 text-xs text-emerald-700 dark:text-emerald-300"><Download className="h-3.5 w-3.5" />Pacote validado. A instalação só começa depois da sua autorização.</p>}
-        {estado === 'aguardando_reinicio' && <p className="flex items-center gap-1.5 text-xs text-emerald-700 dark:text-emerald-300"><Clock3 className="h-3.5 w-3.5" />Instalação agendada. Na próxima abertura, o laWdo mostrará o andamento, instalará e abrirá sozinho.</p>}
+        {estado === 'baixada' && <MensagemCurta variant="sucesso">Pacote validado. A instalação só começa depois da sua autorização.</MensagemCurta>}
+        {estado === 'aguardando_reinicio' && <MensagemCurta variant="sucesso">Instalação agendada. Na próxima abertura, o laWdo mostrará o andamento, instalará e abrirá sozinho.</MensagemCurta>}
         {estado === 'concluida' && <p role="status" className="text-xs text-muted-foreground">Instalador aberto. Conclua a instalação e abra o laWdo novamente.</p>}
         <div className="space-y-2 border-t border-border pt-2">
           <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Ações</h4>

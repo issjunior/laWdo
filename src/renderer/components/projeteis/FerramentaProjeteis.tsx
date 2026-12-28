@@ -1,3 +1,4 @@
+import { MensagemCurta } from '@/components/ui/mensagem-curta';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { BookOpen, ChevronDown, ChevronUp, Medal, MoveVertical, RotateCcw, Ruler, Weight, type LucideIcon } from 'lucide-react';
@@ -239,7 +240,7 @@ export function FerramentaProjeteis({ dialogo }: FerramentaProjeteisProps) {
           {campo.chave === 'massaGramas' && <div className="flex items-center gap-1 border-t pt-3"><label className="flex cursor-pointer items-center gap-2 text-xs"><input type="checkbox" aria-describedby="descricao-perda-material" checked={perdaMaterial} onChange={evento => { setPerdaMaterial(evento.target.checked); setMostrarMais(false); }} className="h-4 w-4 accent-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring" />Houve perda de material</label><AjudaPerdaMaterial /></div>}
         </div>)}</div>
       </fieldset>
-      {erroConsulta && <p className="text-sm text-destructive" role="alert">{erroConsulta}</p>}
+      {erroConsulta && <MensagemCurta role="alert">{erroConsulta}</MensagemCurta>}
       <fieldset className="grid gap-4 rounded-lg border bg-muted/20 p-3 @[512px]/medicoes:grid-cols-2">
         <legend className="sr-only">Ajustes da comparação</legend>
         <div className="min-w-0 space-y-1.5"><Label htmlFor="consulta-sigla">Formato/Constituição</Label><Select value={sigla} onValueChange={valor => { setSigla(valor); setMostrarMais(false); }}><SelectTrigger id="consulta-sigla"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="todas">Todos</SelectItem>{siglas.map(valor => <SelectItem key={valor} value={valor}>{valor} — {siglasProjeteis[valor] ?? 'Nome não documentado'}</SelectItem>)}</SelectContent></Select></div>

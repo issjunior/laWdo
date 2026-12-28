@@ -1,3 +1,4 @@
+import { MensagemCurta } from '@/components/ui/mensagem-curta';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -68,7 +69,7 @@ export function ExportarBkpLaudoDialog({ aberto, laudoId, emAndamento, falhaConv
           <div className="space-y-2">
             <Label htmlFor="confirmacao-senha-bkp-laudo">Confirme a senha</Label>
             <CampoSegredo id="confirmacao-senha-bkp-laudo" value={confirmacao} salva={false} protegida disabled={exportando} onChange={evento => setConfirmacao(evento.target.value)} />
-            {divergente && <p className="text-xs text-destructive">As senhas não coincidem.</p>}
+            {divergente && <MensagemCurta>As senhas não coincidem.</MensagemCurta>}
           </div>
           {emAndamento && (
             <label className="flex items-start gap-3 rounded-md border p-3 text-sm">
@@ -77,7 +78,7 @@ export function ExportarBkpLaudoDialog({ aberto, laudoId, emAndamento, falhaConv
             </label>
           )}
           {emAndamento && incluirConversa && falhaConversa && (
-            <Alert variant="destructive"><AlertDescription>{falhaConversa} A conversa do arquivo pode estar desatualizada.</AlertDescription></Alert>
+            <Alert variant="atencao"><AlertDescription>{falhaConversa} A conversa do arquivo pode estar desatualizada.</AlertDescription></Alert>
           )}
           {erro && <Alert variant="destructive"><AlertDescription>{erro}</AlertDescription></Alert>}
           <DialogFooter>

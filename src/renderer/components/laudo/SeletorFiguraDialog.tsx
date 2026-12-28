@@ -202,7 +202,7 @@ export function SeletorFiguraDialog({
                       onDescartar={geracao.descartar}
                     />
                   )}
-                  {erroLegenda && <Alert variant="destructive" className="py-3"><AlertTitle>Descrição indisponível</AlertTitle><AlertDescription>{erroLegenda}</AlertDescription></Alert>}
+                  {erroLegenda && <Alert variant="destructive"><AlertTitle>Descrição indisponível</AlertTitle><AlertDescription>{erroLegenda}</AlertDescription></Alert>}
                 </div>
               </CardContent>
             </Card>

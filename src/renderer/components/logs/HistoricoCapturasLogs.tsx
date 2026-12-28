@@ -1,3 +1,4 @@
+import { MensagemCurta } from '@/components/ui/mensagem-curta';
 import { useCallback, useEffect, useState } from 'react';
 import { Download, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -34,7 +35,7 @@ export function HistoricoCapturasLogs() {
         <div>
           <p className="font-medium">{new Date(captura.iniciadaEm).toLocaleString('pt-BR')}</p>
           <p className="text-xs text-muted-foreground">{captura.sondas.join(', ')} · {captura.quantidadeEventos} eventos · {rotulosQualidade[captura.qualidade]}</p>
-          {!captura.coberturaSondas.every(sonda => sonda.possuiEvidencia) && <p className="mt-1 text-xs text-amber-700 dark:text-amber-400">Sem eventos: {captura.coberturaSondas.filter(sonda => !sonda.possuiEvidencia).map(sonda => sonda.sonda).join(', ')}</p>}
+          {!captura.coberturaSondas.every(sonda => sonda.possuiEvidencia) && <MensagemCurta variant="atencao" className="mt-1">Sem eventos: {captura.coberturaSondas.filter(sonda => !sonda.possuiEvidencia).map(sonda => sonda.sonda).join(', ')}</MensagemCurta>}
         </div>
         <div className="flex gap-2">
           <Button variant="outline" size="sm" onClick={async () => {

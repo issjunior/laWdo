@@ -1,3 +1,4 @@
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import React, { useState, useEffect } from 'react';
 import { EMAIL_CONTATO_LAWDO } from '@shared/contato';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -197,9 +198,9 @@ export const Header: React.FC<HeaderProps> = ({ currentUser }) => {
                     </div>
                   </div>
                 ) : falhaAppInfo ? (
-                  <div role="status" className="rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-4 text-sm text-muted-foreground">
-                    Não foi possível carregar as informações do aplicativo. Feche esta janela e tente novamente mais tarde.
-                  </div>
+                  <Alert variant="destructive">
+                    <AlertDescription>Não foi possível carregar as informações do aplicativo. Feche esta janela e tente novamente mais tarde.</AlertDescription>
+                  </Alert>
                 ) : (
                   <div className="flex items-center justify-center py-8 text-muted-foreground">
                     Carregando...

@@ -5,7 +5,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Alert, AlertDescription } from '@/components/ui/alert';
-import { Loader2, AlertCircle, Plus, Check, FolderTree, Tag } from 'lucide-react';
+import { Loader2, Plus, Check, FolderTree, Tag } from 'lucide-react';
 import { SortableCategoryTree, type CategoriaNode } from '@/components/categorias/SortableCategoryTree';
 import { toast } from 'sonner';
 import { ALLOWED_COLORS, ICON_CATEGORIES } from '@/lib/category-constants';
@@ -279,7 +279,7 @@ const CategoriasPecasPage: React.FC = () => {
 
   if (error) return (
     <div className="container p-6">
-      <Alert variant="destructive"><AlertCircle className="h-4 w-4" /><AlertDescription>{error}</AlertDescription></Alert>
+      <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>
       <Button variant="outline" onClick={() => loadData()} className="mt-4">Tentar novamente</Button>
     </div>
   );
@@ -474,7 +474,7 @@ const CategoriasPecasPage: React.FC = () => {
               <CardDescription>
                 Tem certeza que deseja excluir &quot;{deleteTarget.label}&quot;?
                 {deleteTarget.subcategorias?.length > 0 && (
-                  <span className="block mt-1 text-destructive font-medium">
+                  <span className="block mt-1 text-amber-700 dark:text-amber-400 font-medium">
                     Suas subcategorias serão movidas para raiz.
                   </span>
                 )}

@@ -1,3 +1,5 @@
+import { MensagemCurta } from '@/components/ui/mensagem-curta';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -90,15 +92,15 @@ export function SalvarModeloDialog({ documento, nomeInicial, onFechar }: Props) 
           <Label htmlFor="nome-modelo-croqui">Nome do modelo</Label>
           <Input id="nome-modelo-croqui" maxLength={120} value={nome} onChange={evento => setNome(evento.target.value)} />
           {repetido && (
-            <p className="flex flex-wrap items-center gap-2 text-sm text-destructive">
-              Já existe um modelo com este nome.
+            <div className="flex flex-wrap items-center gap-2">
+              <MensagemCurta>Já existe um modelo com este nome.</MensagemCurta>
               <Button type="button" variant="outline" size="sm" onClick={() => setNome(sugerirNome(titulo, usados))}>
                 Usar “{sugerirNome(titulo, usados)}”
               </Button>
-            </p>
+            </div>
           )}
-          {erro && <p className="text-sm text-destructive" role="alert">{erro}</p>}
         </div>
+        {erro && <Alert variant="destructive"><AlertDescription>{erro}</AlertDescription></Alert>}
         <DialogFooter>
           <Button type="button" variant="outline" disabled={salvando} onClick={() => onFechar(false)}>Cancelar</Button>
           <Button type="button" disabled={salvando || !titulo || repetido} onClick={() => { void salvar(); }}>

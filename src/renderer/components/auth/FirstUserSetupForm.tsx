@@ -365,7 +365,7 @@ export const FirstUserSetupForm: React.FC<FirstUserSetupFormProps> = ({
                 )}
 
                 {success && (
-                  <Alert>
+                  <Alert variant="sucesso">
                     <AlertDescription>{success}</AlertDescription>
                   </Alert>
                 )}

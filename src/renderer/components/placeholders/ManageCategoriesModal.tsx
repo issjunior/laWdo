@@ -192,7 +192,7 @@ export const ManageCategoriesModal: React.FC<ManageCategoriesModalProps> = ({
 
                       {isDeleting === cat.id ? (
                         <div className="flex items-center gap-2">
-                          <span className="text-xs text-destructive">Excluir e mover placeholders?</span>
+                          <span className="text-xs text-red-700 dark:text-red-400">Excluir e mover placeholders?</span>
                           <Button size="sm" variant="destructive" onClick={() => confirmDelete(cat.id)}>Sim</Button>
                           <Button size="sm" variant="ghost" onClick={() => setIsDeleting(null)}>Não</Button>
                         </div>

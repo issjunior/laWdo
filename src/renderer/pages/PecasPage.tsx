@@ -9,7 +9,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { Alert, AlertDescription } from '@/components/ui/alert';
-import { Plus, Search, Edit, Trash2, Loader2, AlertCircle, Package, Settings2, Tag } from 'lucide-react';
+import { Plus, Search, Edit, Trash2, Loader2, Package, Settings2, Tag } from 'lucide-react';
 import { useNavigate } from 'react-router';
 import { obterIconeCategoria } from '@/lib/icones-categoria';
 import { DataTable } from '@/components/data-table/data-table';
@@ -307,7 +307,6 @@ const PecasPage: React.FC = () => {
 
         {error && (
           <Alert variant="destructive">
-            <AlertCircle className="h-4 w-4" />
             <AlertDescription>{error}</AlertDescription>
           </Alert>
         )}

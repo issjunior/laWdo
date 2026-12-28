@@ -12,7 +12,7 @@ import { Input } from '@/components/ui/input';
 import { Separator } from '@/components/ui/separator';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/forms/form';
-import { AlertTriangle, CheckCircle2, CircleDashed, Info, KeyRound, Loader2, Lock, Save, ShieldCheck, Trash2, User } from 'lucide-react';
+import { CheckCircle2, CircleDashed, Info, KeyRound, Loader2, Lock, Save, ShieldCheck, Trash2, User } from 'lucide-react';
 import { criarCredenciaisProxySchema, type CredenciaisProxyFormValues } from '@/lib/validators/rede.schema';
 import type { DesafioProxyRede, EstadoProxyRede } from '@shared/types/rede.types';
 
@@ -137,7 +137,6 @@ export function CredenciaisProxyForm() {
           <CardContent className="space-y-4 pt-6">
             {estado?.credenciaisRecusadas && (
               <Alert variant="destructive">
-                <AlertTriangle className="h-4 w-4" />
                 <AlertTitle>Credenciais recusadas</AlertTitle>
                 <AlertDescription>O proxy recusou as credenciais salvas. Confira usuário e senha ou procure o suporte de TI.</AlertDescription>
               </Alert>

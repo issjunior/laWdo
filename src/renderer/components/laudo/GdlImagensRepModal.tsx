@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { AlertCircle, CheckSquare, Image as ImageIcon, ImageDown, Loader2, Minus, Plus, RefreshCw, Search, Square } from 'lucide-react'
+import { CheckSquare, Image as ImageIcon, ImageDown, Loader2, Minus, Plus, RefreshCw, Search, Square } from 'lucide-react'
 import { toast } from 'sonner'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -378,7 +378,7 @@ export const GdlImagensRepModal: React.FC<GdlImagensRepModalProps> = ({ aberto, 
           </DialogTitle>
           <DialogDescription>Somente as fotos da galeria do GDL são consideradas. Vídeos e anexos são ignorados.</DialogDescription>
         </DialogHeader>
-        {avisoVerificacao && <Alert><AlertCircle className="h-4 w-4" /><AlertDescription>{avisoVerificacao} <Button variant="link" className="h-auto p-0" onClick={() => setTentativaCarregamento(atual => atual + 1)}>Tentar novamente</Button></AlertDescription></Alert>}
+        {avisoVerificacao && <Alert variant="atencao"><AlertDescription>{avisoVerificacao} <Button variant="link" className="h-auto p-0" onClick={() => setTentativaCarregamento(atual => atual + 1)}>Tentar novamente</Button></AlertDescription></Alert>}
         {fotosJaIncluidas > 0 && <p className="text-xs text-muted-foreground">{fotosJaIncluidas} foto(s) já incluída(s) neste laudo foram ocultada(s).</p>}
         {!carregando && !erro && arquivos.length > 0 && (
           <div className="space-y-2 rounded-md border bg-muted/30 p-2">
@@ -409,7 +409,7 @@ export const GdlImagensRepModal: React.FC<GdlImagensRepModalProps> = ({ aberto, 
             </div>
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">{Array.from({ length: 6 }, (_, indice) => <Skeleton key={indice} className="h-36 w-full" />)}</div>
           </div>}
-          {erro && <Alert variant="destructive"><AlertCircle className="h-4 w-4" /><AlertDescription className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between"><span>{erro}</span><Button variant="outline" size="sm" onClick={() => setTentativaCarregamento(atual => atual + 1)}><RefreshCw className="mr-2 h-4 w-4" />Tentar novamente</Button></AlertDescription></Alert>}
+          {erro && <Alert variant="destructive"><AlertDescription className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between"><span>{erro}</span><Button variant="outline" size="sm" onClick={() => setTentativaCarregamento(atual => atual + 1)}><RefreshCw className="mr-2 h-4 w-4" />Tentar novamente</Button></AlertDescription></Alert>}
           {!carregando && !erro && arquivos.length === 0 && <p className="py-10 text-center text-sm text-muted-foreground">{fotosJaIncluidas > 0 ? 'Todas as fotos disponíveis da REP já estão incluídas neste laudo.' : 'A Lista de Fotos da REP está vazia.'}</p>}
           {!carregando && !erro && arquivos.length > 0 && arquivosVisiveis.length === 0 && <p className="py-10 text-center text-sm text-muted-foreground">{filtro === 'elegiveis' && !busca.trim() && fotosJaIncluidas > 0 && arquivos.every(arquivo => !arquivo.provavelImagem || arquivo.status) ? 'Todas as fotos disponíveis da REP já estão incluídas neste laudo.' : 'Nenhuma foto encontrada com os filtros selecionados.'}</p>}
           {!carregando && !erro && arquivosVisiveis.length > 0 && <div className={`grid grid-cols-1 gap-3 ${CLASSES_COLUNAS_GRADE[colunasGrade]}`}>{arquivosVisiveis.map(arquivo => {

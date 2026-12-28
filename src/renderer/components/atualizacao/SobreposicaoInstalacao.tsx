@@ -1,3 +1,4 @@
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Copy } from 'lucide-react';
 import { AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
@@ -52,7 +53,7 @@ export function SobreposicaoInstalacao({ situacao, progresso, aoTentarNovamente,
         {fase !== 'instalador_manual' && (
           <EtapasInstalacao etapas={etapas} indiceAtual={etapas.indexOf(etapaAtual)} progresso={fase === 'instalando' ? progresso : undefined} falhou={fase === 'erro'} />
         )}
-        {fase === 'erro' && <p role="alert" className="rounded-md bg-destructive/10 p-3 text-sm text-destructive">{erro}</p>}
+        {fase === 'erro' && <Alert variant="destructive"><AlertDescription>{erro}</AlertDescription></Alert>}
         {(fase === 'erro' || fase === 'instalador_manual') && (
           <div className="flex flex-wrap justify-end gap-2">
             {falha && <Button type="button" variant="ghost" size="sm" onClick={() => aoCopiarDetalhes(falha)}><Copy className="mr-1.5 h-3.5 w-3.5" /> Copiar detalhes</Button>}

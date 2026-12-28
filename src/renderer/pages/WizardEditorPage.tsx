@@ -14,7 +14,7 @@ import {
 } from '@/components/ui/dialog';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import {
-  ArrowLeft, Plus, Trash2, GripVertical, Loader2, AlertCircle, Save, Link2, Search,
+  ArrowLeft, Plus, Trash2, GripVertical, Loader2, Save, Link2, Search,
   Tag,
 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -366,7 +366,7 @@ const WizardEditorPage: React.FC = () => {
 
   if (error) return (
     <div className="container p-6">
-      <Alert variant="destructive"><AlertCircle className="h-4 w-4" /><AlertDescription>{error}</AlertDescription></Alert>
+      <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>
       <Button variant="outline" onClick={() => navigate('/wizards')} className="mt-4"><ArrowLeft size={16} className="mr-2" /> Voltar</Button>
     </div>
   );

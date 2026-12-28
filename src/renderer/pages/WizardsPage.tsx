@@ -11,7 +11,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Label } from '@/components/ui/label';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { Alert, AlertDescription } from '@/components/ui/alert';
-import { Plus, Edit, Trash2, Loader2, AlertCircle, Wand2 } from 'lucide-react';
+import { Plus, Edit, Trash2, Loader2, Wand2 } from 'lucide-react';
 import { DataTable } from '@/components/data-table/data-table';
 import type { DefinicaoColunaTabela } from '@/components/data-table/data-table-features';
 import { DataTableColumnHeader } from '@/components/data-table/data-table-column-header';
@@ -211,7 +211,6 @@ const WizardsPage: React.FC = () => {
 
         {error && (
           <Alert variant="destructive">
-            <AlertCircle className="h-4 w-4" />
             <AlertDescription>{error}</AlertDescription>
           </Alert>
         )}

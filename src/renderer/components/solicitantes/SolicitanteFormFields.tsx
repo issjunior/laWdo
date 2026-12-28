@@ -1,3 +1,5 @@
+import { MensagemCurta } from '@/components/ui/mensagem-curta';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import React from 'react';
 import { Input } from '@/components/ui/input';
 import type { CreateSolicitanteInput } from '@/lib/validators/solicitante.schema';
@@ -32,7 +34,7 @@ export const SolicitanteFormFields: React.FC<SolicitanteFormFieldsProps> = ({
             className={errors.nome ? 'border-red-500 focus-visible:ring-red-500' : ''}
           />
           {errors.nome && (
-            <p className="text-xs text-red-600">{errors.nome}</p>
+            <MensagemCurta>{errors.nome}</MensagemCurta>
           )}
         </div>
 
@@ -48,7 +50,7 @@ export const SolicitanteFormFields: React.FC<SolicitanteFormFieldsProps> = ({
             className={errors.tipo ? 'border-red-500 focus-visible:ring-red-500' : ''}
           />
           {errors.tipo && (
-            <p className="text-xs text-red-600">{errors.tipo}</p>
+            <MensagemCurta>{errors.tipo}</MensagemCurta>
           )}
         </div>
 
@@ -64,7 +66,7 @@ export const SolicitanteFormFields: React.FC<SolicitanteFormFieldsProps> = ({
             className={errors.endereco ? 'border-red-500 focus-visible:ring-red-500' : ''}
           />
           {errors.endereco && (
-            <p className="text-xs text-red-600">{errors.endereco}</p>
+            <MensagemCurta>{errors.endereco}</MensagemCurta>
           )}
         </div>
 
@@ -80,7 +82,7 @@ export const SolicitanteFormFields: React.FC<SolicitanteFormFieldsProps> = ({
             className={errors.telefone ? 'border-red-500 focus-visible:ring-red-500' : ''}
           />
           {errors.telefone && (
-            <p className="text-xs text-red-600">{errors.telefone}</p>
+            <MensagemCurta>{errors.telefone}</MensagemCurta>
           )}
         </div>
 
@@ -97,21 +99,13 @@ export const SolicitanteFormFields: React.FC<SolicitanteFormFieldsProps> = ({
             className={errors.email ? 'border-red-500 focus-visible:ring-red-500' : ''}
           />
           {errors.email && (
-            <p className="text-xs text-red-600">{errors.email}</p>
+            <MensagemCurta>{errors.email}</MensagemCurta>
           )}
         </div>
       </div>
 
-      {generalError && (
-        <div className="text-sm text-red-600 bg-red-50 p-3 rounded">
-          {generalError}
-        </div>
-      )}
-      {success && (
-        <div className="text-sm text-green-600 bg-green-50 p-3 rounded">
-          {success}
-        </div>
-      )}
+      {generalError && <Alert variant="destructive"><AlertDescription>{generalError}</AlertDescription></Alert>}
+      {success && <Alert variant="sucesso"><AlertDescription>{success}</AlertDescription></Alert>}
     </div>
   );
 };

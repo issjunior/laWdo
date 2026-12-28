@@ -1,7 +1,7 @@
 import { useContext, useEffect, useRef, useState } from 'react';
 import { z } from 'zod';
 import { acessoInstitucionalIndisponivel, MENSAGEM_ACESSO_REDE_GDL } from '@shared/gdl/acesso-institucional';
-import { AlertTriangle, Info } from 'lucide-react';
+import { Info } from 'lucide-react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { ContextoConexaoGdl } from '@/contexts/ConexaoGdlContext';
@@ -94,7 +94,6 @@ export function GdlFalhaListaAlert({ falha, listaSalva, onTentarNovamente, onCon
   const onTentarNovamenteAtual = useRef(onTentarNovamente);
   const tentativaAutomaticaRealizada = useRef<string | null>(null);
   const esperada = falha.condicaoEsperada === 'acesso_rede_institucional';
-  const Icone = esperada ? Info : AlertTriangle;
   const configurarCredenciais = falha.codigo === 'credenciais' || falha.codigo === 'credenciais_ilegiveis' || falha.codigo === 'autenticacao' || falha.codigo === 'desativada';
 
   useEffect(() => {
@@ -126,9 +125,9 @@ export function GdlFalhaListaAlert({ falha, listaSalva, onTentarNovamente, onCon
 
   return (
     <Alert role={esperada ? "status" : "alert"} variant={esperada ? "default" : "atencao"} className={esperada ? "shrink-0 bg-muted/40" : "shrink-0"}>
+      {esperada && <Info className="h-4 w-4" />}
       <AlertDescription className="space-y-2">
         <div className="flex flex-wrap items-center gap-2">
-          <Icone className={`h-4 w-4 shrink-0 ${esperada ? "" : "text-amber-600 dark:text-amber-400"}`} />
           <p className="min-w-0 flex-[1_1_20rem]">
             {esperada ? MENSAGEM_ACESSO_REDE_GDL : mensagens[falha.codigo]} {listaSalva ? 'Exibindo a última lista salva.' : 'Nenhuma lista salva disponível.'}
             {segundosRestantes !== null && <span className="ml-2 inline-flex items-center gap-1 rounded-md border border-primary/30 bg-primary/10 px-2 py-0.5 font-semibold text-primary">

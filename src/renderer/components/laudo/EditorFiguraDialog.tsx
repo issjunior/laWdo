@@ -108,7 +108,7 @@ function EditorAberto({ origem, ajustesIniciais, onAbertoChange, onAplicar }: Ed
           </label>}
         </div>
       </fieldset>
-      {(erro || edicao.erro) && <Alert variant="destructive" className="shrink-0 py-2"><AlertDescription>{erro || edicao.erro}</AlertDescription></Alert>}
+      {(erro || edicao.erro) && <Alert variant="destructive" className="shrink-0"><AlertDescription>{erro || edicao.erro}</AlertDescription></Alert>}
       <DialogFooter className="shrink-0 flex-row flex-wrap items-center justify-end gap-2 border-t pt-3 sm:space-x-0">
         <Button type="button" variant="ghost" className="mr-auto" title="Restaurar imagem" disabled={bloqueado} onClick={() => { edicao.restaurar(); setProporcao(PROPORCAO_LIVRE); setSelecionadoId(null); }}><Undo2 className="size-4" /><span className="max-sm:sr-only">Restaurar imagem</span></Button>
         <Button type="button" variant="outline" disabled={salvando} onClick={sair}>Cancelar</Button>

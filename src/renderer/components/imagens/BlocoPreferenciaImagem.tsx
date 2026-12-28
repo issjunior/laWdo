@@ -1,5 +1,4 @@
 import * as React from 'react';
-import { AlertTriangle } from 'lucide-react';
 
 import { ComparacaoTamanhos, type OpcaoTamanho } from '@/components/imagens/ComparacaoTamanhos';
 import { usePreferenciaImagem, type DefinicaoPreferenciaImagem } from '@/components/imagens/usePreferenciaImagem';
@@ -44,7 +43,6 @@ export function BlocoPreferenciaImagem<T extends string>({ titulo, alcance, ajud
       <CardContent className="space-y-3">
         {estado === 'erro' && (
           <Alert variant="destructive">
-            <AlertTriangle className="h-4 w-4" />
             <AlertTitle>Não foi possível carregar {nome}</AlertTitle>
             <AlertDescription className="flex flex-wrap items-center gap-3">
               O salvamento está bloqueado até a leitura ser concluída.
@@ -53,8 +51,7 @@ export function BlocoPreferenciaImagem<T extends string>({ titulo, alcance, ajud
           </Alert>
         )}
         {invalido && (
-          <Alert role="status">
-            <AlertTriangle className="h-4 w-4" />
+          <Alert variant="atencao">
             <AlertDescription>A preferência salva está em formato inválido. Escolha uma opção e salve novamente.</AlertDescription>
           </Alert>
         )}
@@ -72,8 +69,9 @@ export function BlocoPreferenciaImagem<T extends string>({ titulo, alcance, ajud
             <div className="flex flex-wrap items-center gap-3">
               <Button type="button" disabled={bloqueado} onClick={() => void salvar()}>{rotuloSalvar}</Button>
               {alterado && <span className="text-xs font-medium text-muted-foreground">Alteração não salva</span>}
-              {mensagem && <p role={mensagem.erro ? 'alert' : 'status'} className={`text-sm ${mensagem.erro ? 'text-destructive' : 'text-muted-foreground'}`}>{mensagem.texto}</p>}
+              {mensagem && !mensagem.erro && <p role="status" className="text-sm text-muted-foreground">{mensagem.texto}</p>}
             </div>
+            {mensagem?.erro && <Alert variant="destructive"><AlertDescription>{mensagem.texto}</AlertDescription></Alert>}
           </div>
           <ComparacaoTamanhos opcoes={opcoes} selecionado={valor} />
         </div>

@@ -16,7 +16,7 @@ import { toast } from 'sonner';
 import { ehIdSistema } from '@shared/placeholders/registro';
 import { ManageCategoriesModal, CategoriaPlaceholderRow } from '@/components/placeholders/ManageCategoriesModal';
 import { SortableCategoryTree } from '@/components/categorias/SortableCategoryTree';
-import { Loader2, AlertCircle, Plus, Lock, Check, FolderTree, Search, Edit, Trash2, Settings, Hash, Tag, Info } from 'lucide-react';
+import { Loader2, Plus, Lock, Check, FolderTree, Search, Edit, Trash2, Settings, Hash, Tag, Info } from 'lucide-react';
 import { ALLOWED_COLORS, ICON_CATEGORIES } from '@/lib/category-constants';
 import { obterIconeCategoria } from '@/lib/icones-categoria';
 import {
@@ -374,7 +374,7 @@ export const PlaceholdersPage: React.FC = () => {
 
   if (error) return (
     <div className="container p-6">
-      <Alert variant="destructive"><AlertCircle className="h-4 w-4" /><AlertDescription>{error}</AlertDescription></Alert>
+      <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>
       <Button variant="outline" onClick={carregarDados} className="mt-4">Tentar novamente</Button>
     </div>
   );
@@ -597,7 +597,7 @@ export const PlaceholdersPage: React.FC = () => {
 
             <div className="space-y-4 py-4">
               {formError && <Alert variant="destructive"><AlertDescription>{formError}</AlertDescription></Alert>}
-              {formSuccess && <Alert className="bg-green-50"><AlertDescription className="text-green-800">{formSuccess}</AlertDescription></Alert>}
+              {formSuccess && <Alert variant="sucesso"><AlertDescription>{formSuccess}</AlertDescription></Alert>}
 
               <div className="space-y-2">
                 <Label htmlFor="chave">Chave *</Label>

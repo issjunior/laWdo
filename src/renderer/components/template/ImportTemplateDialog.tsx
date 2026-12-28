@@ -3,6 +3,7 @@
  * Fluxo em 2 etapas: upload → revisão de seções com TinyMCE
  */
 
+import { MensagemCurta } from '@/components/ui/mensagem-curta';
 import React, { useState, useCallback, useEffect, useRef } from 'react';
 import {
   Dialog,
@@ -557,7 +558,7 @@ export const ImportTemplateDialog: React.FC<ImportTemplateDialogProps> = ({
                 <p><strong>Template:</strong> {pacote.template.nome}</p>
                 <p><strong>Tipo de exame:</strong> {pacote.tipo_exame.codigo} — {pacote.tipo_exame.nome}</p>
                 <p><strong>Seções:</strong> {pacote.secoes.length}</p>
-                {!pacote.tipoExameExiste && <p className="text-amber-700 dark:text-amber-400">Este tipo de exame ainda não existe nesta instalação.</p>}
+                {!pacote.tipoExameExiste && <MensagemCurta variant="atencao">Este tipo de exame ainda não existe nesta instalação.</MensagemCurta>}
               </div>
               <p className="text-sm text-muted-foreground">O template será importado como uma cópia, sem substituir os existentes.</p>
             </div>

@@ -337,7 +337,7 @@ export function CroquiLaudoDialog({ laudoId, onFechar, situarFigura, aplicarFigu
                   <div className="flex flex-wrap items-center gap-2">
                     <Input aria-label="Nome do croqui" className="h-8 w-56" maxLength={120} value={nome}
                       onChange={evento => { setNome(evento.target.value); nomeRef.current = evento.target.value; agendar(); }} />
-                    <span className={cn('text-sm', estado === 'falha' ? 'text-destructive' : 'text-muted-foreground')} role="status">
+                    <span className={cn('text-sm', estado === 'falha' ? 'text-red-700 dark:text-red-400' : 'text-muted-foreground')} role="status">
                       Ilustração sem escala · {textoRascunho}{estado === 'falha' && erro ? `: ${erro}` : ''}
                     </span>
                     {estado === 'falha' && <Button type="button" variant="outline" size="sm" onClick={() => { void salvarRascunho(); }}>Tentar novamente</Button>}

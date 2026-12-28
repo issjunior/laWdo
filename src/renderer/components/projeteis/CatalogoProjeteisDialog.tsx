@@ -1,3 +1,4 @@
+import { MensagemCurta } from '@/components/ui/mensagem-curta';
 import { useMemo, useState } from 'react';
 import { MoveVertical, Pencil, Plus, Ruler, Trash2, Weight } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
@@ -72,8 +73,8 @@ export function CatalogoProjeteisDialog({ aberto, aoAlterarAbertura, referencias
             </div>
           </dl>
           <RaiamentoProjetil calibre={item.calibre} />
-          {item.motivoExclusaoClassificacao && <p className="mt-2 text-xs text-amber-700 dark:text-amber-400">Somente consulta — fora da classificação: {item.motivoExclusaoClassificacao}</p>}
-          {item.observacao && <p className="mt-1 text-xs text-amber-700 dark:text-amber-400">{item.observacao}</p>}
+          {item.motivoExclusaoClassificacao && <MensagemCurta variant="atencao" className="mt-2">Somente consulta — fora da classificação: {item.motivoExclusaoClassificacao}</MensagemCurta>}
+          {item.observacao && <MensagemCurta variant="atencao" className="mt-1">{item.observacao}</MensagemCurta>}
           {(item.liga || item.linha || item.comprimentoEstojoMm || item.massaNucleoGramas || item.massaCamisaGramas) && <details className="mt-2 text-xs"><summary className="cursor-pointer">Detalhes da referência</summary><div className="mt-1 space-y-1 text-muted-foreground">{item.liga && <p>Liga: {item.liga}</p>}{item.linha && <p>Linha: {item.linha}</p>}{item.comprimentoEstojoMm && <p>Comprimento do estojo: {item.comprimentoEstojoMm} mm</p>}{item.massaNucleoGramas && <p>Massa do núcleo: {item.massaNucleoGramas} g</p>}{item.massaCamisaGramas && <p>Massa da camisa: {item.massaCamisaGramas} g</p>}</div></details>}
           </div>
         </article>)}

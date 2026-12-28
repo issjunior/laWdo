@@ -1,3 +1,4 @@
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { useEffect, useRef, useState } from 'react';
 import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
@@ -64,10 +65,12 @@ export function DialogoReinicioAtualizacao({ versaoAtual, versaoNova, pendencias
           </AlertDialogDescription>
         </AlertDialogHeader>
         {comPendencias && (
-          <div className="rounded-md border border-amber-500/30 bg-amber-500/10 p-3 text-sm">
+          <Alert variant="atencao">
+            <AlertDescription>
             <ul className="list-disc space-y-1 pl-4">{pendencias.map(pendencia => <li key={pendencia}>{pendencia}</li>)}</ul>
             <p className="mt-2 font-medium">Tudo será salvo antes de continuar. Nada será descartado.</p>
-          </div>
+            </AlertDescription>
+          </Alert>
         )}
         {automatico && <ContagemReinicio comSalvamento={comPendencias} aoZerar={aoReiniciar} />}
         {/* O foco inicial fica em "Adiar": Enter durante a digitação não reinicia o aplicativo. */}
