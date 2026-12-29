@@ -6,7 +6,7 @@ import { digitarCadenciado } from './entrada.mjs';
 const esperar = ms => new Promise(resolver => setTimeout(resolver, ms));
 
 async function aguardarEditor(pagina) {
-  const secoesRecolhidas = pagina.locator('[aria-expanded="false"]').filter({ has: pagina.getByRole('heading', { name: /^SEÇÃO FICTÍCIA \d+$/ }) });
+  const secoesRecolhidas = pagina.locator('[aria-expanded="false"]').filter({ has: pagina.getByRole('heading', { name: /^(?:SEÇÃO FICTÍCIA \d+|ILUSTRAÇÕES)$/ }) });
   while (await secoesRecolhidas.count()) await secoesRecolhidas.first().click();
   await pagina.locator('iframe.tox-edit-area__iframe[data-diagnostico-pronto="true"]').first().waitFor({ timeout: 60_000 });
   await pagina.getByRole('button', { name: 'Documento único', exact: true }).waitFor();
