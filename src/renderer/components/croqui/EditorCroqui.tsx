@@ -1,4 +1,4 @@
-import { useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from 'react';
+import { useEffect, useImperativeHandle, useRef, useState, type DragEvent, type ReactNode, type Ref } from 'react';
 import { Maximize, Redo2, Undo2, ZoomIn, ZoomOut } from 'lucide-react';
 import { toast } from 'sonner';
 import {
@@ -8,20 +8,22 @@ import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
 import { LIMITE_OBJETOS_CROQUI } from '@shared/croqui/documento';
 import type {
-  DocumentoCroqui, ElementoCroqui, EstiloLinhaCroqui, FrenagemCroqui, ObjetoCroqui, PosicaoVeiculoCroqui,
+  DocumentoCroqui, ElementoCroqui, EstiloLinhaCroqui, FrenagemCroqui, ObjetoCroqui, PontoCroqui, PosicaoVeiculoCroqui,
 } from '@shared/types/croqui.types';
 import { useAreaDeTransferencia } from './areaDeTransferencia';
-import { BotaoBarra, FerramentasDesenho, type Insercao } from './BarraFerramentas';
+import { BotaoBarra, FerramentasDesenho } from './BarraFerramentas';
 import { CenaCroqui, type ControleCena, type FerramentaCena } from './CenaCroqui';
 import { FerramentasFundo } from './FerramentasFundo';
 import { aplicarFundo, type ImagemImportada, type OrigemFundo } from './fundo';
 import { desfazer, iniciarHistorico, refazer, registrar, type Historico } from '@/lib/historico';
 import {
-  adicionarObjeto, anotacoesForaDoConjunto, colarObjetos, criarCruzamento, criarDetritos, criarElemento, criarFrenagem, criarLinha,
-  criarPintura, criarPosicao, criarTexto, criarVia, definirBloqueio, prepararCopia, removerObjetos, reordenar, substituirObjeto,
+  adicionarObjeto, anotacoesForaDoConjunto, colarObjetos, criarFrenagem, criarPosicao, definirBloqueio, prepararCopia, removerObjetos, reordenar,
+  substituirObjeto,
 } from './objetos';
 import { PainelCroqui } from './PainelCroqui';
-import { translacao, transformarObjetos } from './transformacao';
+import { PainelObjetos, TIPO_ARRASTE_OBJETO, type ControlePainelObjetos } from './PainelObjetos';
+import { criarObjeto, itemDaChave, type Insercao, type ItemPaleta } from './paleta';
+import { limitesDosObjetos, translacao, transformarObjetos } from './transformacao';
 import { marcaParalela } from './vestigios';
 
 export interface ControleEditorCroqui {
@@ -44,6 +46,8 @@ const PASSO_SETAS = 10;
 const PASSO_SETAS_LONGO = 50;
 const DIRECOES: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 
+const ehPista = (objeto: ObjetoCroqui) => objeto.tipo === 'via' || objeto.tipo === 'cruzamento';
+
 /** Área de desenho com histórico próprio; a origem e o destino do documento ficam com quem a usa. */
 export function EditorCroqui({ ref, documentoInicial, onMudanca, onSalvar, cabecalho }: Props) {
   const [historico, setHistorico] = useState<Historico<DocumentoCroqui>>(() => iniciarHistorico(documentoInicial));
@@ -54,6 +58,7 @@ export function EditorCroqui({ ref, documentoInicial, onMudanca, onSalvar, cabec
   const [estiloMedicao, setEstiloMedicao] = useState<EstiloLinhaCroqui | undefined>(undefined);
   const [exclusaoPendente, setExclusaoPendente] = useState<string[] | null>(null);
   const cenaRef = useRef<ControleCena>(null);
+  const painelObjetosRef = useRef<ControlePainelObjetos>(null);
   const raizRef = useRef<HTMLDivElement>(null);
 
   const documento = historico.presente;
@@ -104,32 +109,45 @@ export function EditorCroqui({ ref, documentoInicial, onMudanca, onSalvar, cabec
     setFerramenta('selecionar');
   };
 
-  const inserir = (tipo: Insercao) => {
+  /** Sem ponto informado, o objeto nasce no centro visível da folha. */
+  const inserir = (tipo: Insercao, destino?: PontoCroqui) => {
     if (!cenaRef.current) return;
     const atual = historicoRef.current.presente;
-    const ponto = cenaRef.current.centroVisivel();
+    const ponto = destino ?? cenaRef.current.centroVisivel();
     // Inserções seguidas não ficam exatamente empilhadas. Pistas se comparam à parte: um veículo nasce sobre a via.
-    const inserePista = tipo === 'via' || tipo === 'cruzamento-t' || tipo === 'cruzamento';
-    while (atual.objetos.some(objeto => {
-      const pista = objeto.tipo === 'via' || objeto.tipo === 'cruzamento';
+    const inserePista = ehPista(criarObjeto(tipo, ponto, atual));
+    while (!destino && atual.objetos.some(objeto => {
       const centro = objeto.tipo === 'via' || objeto.tipo === 'frenagem' ? objeto.eixo.meio : 'x' in objeto ? objeto : null;
-      return pista === inserePista && centro?.x === ponto.x && centro.y === ponto.y;
+      return ehPista(objeto) === inserePista && centro?.x === ponto.x && centro.y === ponto.y;
     })) {
       ponto.x += 40;
       ponto.y += 40;
     }
-    if (tipo === 'via') acrescentar(criarVia(ponto));
-    else if (tipo === 'cruzamento-t' || tipo === 'cruzamento') acrescentar(criarCruzamento(ponto, tipo === 'cruzamento' ? 4 : 3));
-    else if (tipo === 'frenagem') acrescentar(criarFrenagem(ponto, atual));
-    else if (tipo === 'fragmento' || tipo === 'detritos') acrescentar(criarDetritos(ponto, atual, tipo === 'detritos' ? 25 : 1));
-    else if (tipo === 'pintura-faixa-pedestres') acrescentar(criarPintura('faixa-pedestres', ponto, atual.objetos));
-    else if (tipo === 'pintura-retencao') acrescentar(criarPintura('retencao', ponto, atual.objetos));
-    else if (tipo === 'pintura-seta') acrescentar(criarPintura('seta', ponto, atual.objetos));
-    else if (tipo === 'linha-continua') acrescentar(criarLinha('continua', ponto, atual.objetos));
-    else if (tipo === 'linha-seccionada') acrescentar(criarLinha('seccionada', ponto, atual.objetos));
-    else if (tipo === 'linha-dupla') acrescentar(criarLinha('dupla', ponto, atual.objetos));
-    else if (tipo === 'texto') acrescentar(criarTexto(ponto));
-    else acrescentar(criarElemento(tipo, ponto, atual));
+    acrescentar(criarObjeto(tipo, ponto, atual));
+  };
+
+  const escolherItem = ({ acao }: ItemPaleta) => {
+    if ('inserir' in acao) inserir(acao.inserir); else trocarFerramenta(acao.ferramenta);
+  };
+
+  const soltarItem = (evento: DragEvent<HTMLDivElement>) => {
+    const chave = evento.dataTransfer.getData(TIPO_ARRASTE_OBJETO);
+    if (!chave) return;
+    evento.preventDefault();
+    const acao = itemDaChave(chave)?.acao;
+    const ponto = cenaRef.current?.pontoNaFolha(evento.clientX, evento.clientY);
+    if (acao && 'inserir' in acao && ponto) inserir(acao.inserir, ponto);
+    else evento.dataTransfer.dropEffect = 'none';
+  };
+
+  const selecionarNaLista = (id: string, somar: boolean) => {
+    const atual = historicoRef.current.presente;
+    const objeto = atual.objetos.find(item => item.id === id);
+    if (!objeto) return;
+    setFerramenta('selecionar');
+    selecionar(!somar ? [id] : selecionadosIds.includes(id) ? selecionadosIds.filter(item => item !== id) : [...selecionadosIds, id]);
+    const caixa = limitesDosObjetos([objeto], atual);
+    if (caixa) cenaRef.current?.centralizar({ x: caixa.x + caixa.largura / 2, y: caixa.y + caixa.altura / 2 });
   };
 
   const criarPar = (marca: FrenagemCroqui, afastamento: number) => {
@@ -169,8 +187,7 @@ export function EditorCroqui({ ref, documentoInicial, onMudanca, onSalvar, cabec
     setExclusaoPendente(null);
   };
 
-  const excluir = () => {
-    const ids = idsSelecionados(true);
+  const excluir = (ids = idsSelecionados(true)) => {
     if (!ids.size) {
       if (selecionados.length) toast.error('Objeto travado. Destrave para excluir.');
       return;
@@ -217,6 +234,7 @@ export function EditorCroqui({ ref, documentoInicial, onMudanca, onSalvar, cabec
     const direcao = DIRECOES[evento.key];
     let acao: (() => void) | undefined;
     if (comando && tecla === 's') acao = () => { onSalvar(evento.shiftKey); };
+    else if (comando && tecla === 'f' && !evento.shiftKey) acao = () => { painelObjetosRef.current?.focarBusca(); };
     else if (evento.key === 'Enter' && (ferramenta === 'area' || ferramenta === 'sulcagem' || ferramenta === 'trajetoria') && !emCampo) acao = () => { cenaRef.current?.concluirTracado(); };
     else if (evento.key === 'Escape') {
       acao = () => {
@@ -232,7 +250,7 @@ export function EditorCroqui({ ref, documentoInicial, onMudanca, onSalvar, cabec
       else if (comando && tecla === 'y') acao = refazerAlteracao;
       else if (comando && tecla === 'd') acao = duplicar;
       else if (comando && tecla === 'a') acao = trocarFerramentaESelecionarTudo;
-      else if (evento.key === 'Delete') acao = excluir;
+      else if (evento.key === 'Delete') acao = () => excluir();
       else if (direcao && !comando && !emControle && ferramenta === 'selecionar' && selecionados.length) {
         const passo = evento.shiftKey ? PASSO_SETAS_LONGO : PASSO_SETAS;
         acao = () => {
@@ -265,7 +283,7 @@ export function EditorCroqui({ ref, documentoInicial, onMudanca, onSalvar, cabec
       {cabecalho}
 
       <div role="toolbar" aria-label="Ferramentas de desenho" className="flex flex-wrap items-center gap-2">
-        <FerramentasDesenho ferramenta={ferramenta} onFerramenta={trocarFerramenta} onInserir={inserir} />
+        <FerramentasDesenho ferramenta={ferramenta} onFerramenta={trocarFerramenta} />
         <FerramentasFundo raizRef={raizRef} possuiFundo={Boolean(documento.fundo)} onUsar={usarFundo} />
         {/* Histórico e zoom quebram de linha juntos em janelas estreitas. */}
         <div className="flex items-center gap-2">
@@ -285,19 +303,37 @@ export function EditorCroqui({ ref, documentoInicial, onMudanca, onSalvar, cabec
         {ferramenta === 'sulcagem' && <span className="text-sm text-muted-foreground">Clique ao longo do traçado. Termine clicando de novo no último ponto ou com Enter; Esc cancela.</span>}
       </div>
 
-      <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_16rem] gap-3">
-        <CenaCroqui
-          ref={cenaRef}
-          documento={documento}
-          ferramenta={ferramenta}
+      <div className="grid min-h-0 flex-1 grid-cols-[auto_minmax(0,1fr)_16rem] grid-rows-[minmax(0,1fr)] gap-3">
+        <PainelObjetos
+          ref={painelObjetosRef}
+          objetos={documento.objetos}
           selecionadosIds={selecionadosIds}
-          fragmentosId={fragmentosId}
-          estiloMedicao={estiloMedicao}
-          onSelecionar={selecionar}
-          onAlterar={alterar}
-          onCriar={acrescentar}
-          onAjustarFragmentos={setFragmentosId}
+          ferramenta={ferramenta}
+          onEscolher={escolherItem}
+          onSelecionar={selecionarNaLista}
+          onAlternarBloqueio={objeto => alterar(definirBloqueio(historicoRef.current.presente, new Set([objeto.id]), !objeto.bloqueado))}
+          onExcluir={objeto => excluir(new Set([objeto.id]))}
         />
+        <div className="min-h-0 min-w-0"
+          onDragOver={evento => {
+            if (!evento.dataTransfer.types.includes(TIPO_ARRASTE_OBJETO)) return;
+            evento.preventDefault();
+            evento.dataTransfer.dropEffect = cenaRef.current?.pontoNaFolha(evento.clientX, evento.clientY) ? 'copy' : 'none';
+          }}
+          onDrop={soltarItem}>
+          <CenaCroqui
+            ref={cenaRef}
+            documento={documento}
+            ferramenta={ferramenta}
+            selecionadosIds={selecionadosIds}
+            fragmentosId={fragmentosId}
+            estiloMedicao={estiloMedicao}
+            onSelecionar={selecionar}
+            onAlterar={alterar}
+            onCriar={acrescentar}
+            onAjustarFragmentos={setFragmentosId}
+          />
+        </div>
         <PainelCroqui
           documento={documento}
           selecionados={selecionados}
@@ -305,7 +341,7 @@ export function EditorCroqui({ ref, documentoInicial, onMudanca, onSalvar, cabec
           onAlterarObjeto={alterarObjeto}
           onAlterarDocumento={(novo, chave) => alterar(novo, chave ?? null)}
           onDuplicar={duplicar}
-          onExcluir={excluir}
+          onExcluir={() => excluir()}
           onCriarPar={criarPar}
           onAlternarBloqueio={alternarBloqueio}
           onOrdenar={ordenar}

@@ -41,6 +41,10 @@ export interface ControleCena {
   ajustar: () => void;
   aproximar: (fator: number) => void;
   centroVisivel: () => PontoCroqui;
+  /** Converte a posição na janela; `null` fora da folha. */
+  pontoNaFolha: (clientX: number, clientY: number) => PontoCroqui | null;
+  /** Traz o ponto para o meio da área, quando a folha está ampliada. */
+  centralizar: (ponto: PontoCroqui) => void;
   /** O ponteiro está sobre o desenho. */
   sobPonteiro: () => boolean;
   /** Interrompe um arraste ou transformação sem registrar a alteração. */
@@ -191,6 +195,18 @@ export function CenaCroqui({
       x: limitar((area.largura / 2 - vista.x) / vista.escala, 0, folha.largura),
       y: limitar((area.altura / 2 - vista.y) / vista.escala, 0, folha.altura),
     }),
+    pontoNaFolha: (clientX, clientY) => {
+      const quadro = palcoRef.current?.container().getBoundingClientRect();
+      if (!quadro) return null;
+      const x = (clientX - quadro.left - vista.x) / vista.escala;
+      const y = (clientY - quadro.top - vista.y) / vista.escala;
+      return x >= 0 && y >= 0 && x <= folha.largura && y <= folha.altura ? { x, y } : null;
+    },
+    centralizar: ponto => setVista(atual => ({
+      ...atual,
+      x: prenderFolha(area.largura / 2 - ponto.x * atual.escala, area.largura, folha.largura * atual.escala),
+      y: prenderFolha(area.altura / 2 - ponto.y * atual.escala, area.altura, folha.altura * atual.escala),
+    })),
     cancelarInteracao: () => {
       if (gestos.cancelar()) return true;
       const transformador = [transformadorRef.current, transformadorGrupoRef.current].find(item => item?.isTransforming());

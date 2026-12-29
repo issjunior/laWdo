@@ -51,6 +51,7 @@ const GESTOS = [
   ['Arrastar no vazio', 'Selecionar vários'],
   ['Shift + arrastar', 'Selecionar de qualquer ponto'],
   ['Shift + clique', 'Acrescentar ou retirar'],
+  ['Ctrl + F', 'Buscar objeto'],
 ];
 
 function CamposArea({ area, onAlterarObjeto }: { area: AreaCroqui; onAlterarObjeto: AlterarObjeto }) {

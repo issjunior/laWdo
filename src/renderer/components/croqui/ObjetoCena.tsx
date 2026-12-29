@@ -72,6 +72,18 @@ function Anotacao({ anotacao, objetos }: { anotacao: AnotacaoCroqui; objetos: Ob
     fim={posicaoExtremidade(anotacao.fim, objetos)} texto={anotacao.texto} posicaoTexto={posicaoTexto(anotacao, objetos)} />;
 }
 
+/** O objeto na própria posição, sem interação. */
+export function DesenhoObjeto({ objeto, objetos }: { objeto: ObjetoCroqui; objetos: ObjetoCroqui[] }) {
+  if (ehAnotacao(objeto)) return <Anotacao anotacao={objeto} objetos={objetos} />;
+  if (objeto.tipo !== 'texto' && objeto.tipo !== 'pintura' && !ehElemento(objeto)) return <FormaLivre objeto={objeto} />;
+  return (
+    <Group x={objeto.x} y={objeto.y} rotation={objeto.rotacao}>
+      {objeto.tipo === 'texto' ? <FormaTexto objeto={objeto} />
+        : objeto.tipo === 'pintura' ? <FormaPintura pintura={objeto} /> : <FormaElemento elemento={objeto} />}
+    </Group>
+  );
+}
+
 interface Props {
   objeto: ObjetoCroqui;
   /** Informado somente às anotações, cujas pontas dependem dos demais objetos. */
