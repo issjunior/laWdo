@@ -6,6 +6,8 @@ import { registrarConteudoInterativo } from '@/lib/conteudo-interativo';
 import { useConfirmacaoConteudo } from './ConfirmacaoConteudo';
 import { registrarSeletoresTabela, type SessaoSeletorTabela } from '@/lib/seletores-tabela-laudo';
 import { SeletorTabelaLaudo } from './SeletorTabelaLaudo';
+import { BarraFiguraLaudo } from './BarraFiguraLaudo';
+import { registrarBarraFigura, type ControlesFiguraLaudo, type SessaoBarraFigura } from '@/features/figuras/barra-figura';
 import React, { useRef, useState, useEffect, useId, useLayoutEffect, useCallback } from 'react';
 import type { EventoEditorLaudo } from '@shared/diagnostico/contratos';
 import { registrarDiagnosticoEditorLaudo } from '@/lib/diagnostico-editor-laudo';
@@ -27,8 +29,9 @@ import { registrarMenuPreenchimentoB601 } from '@/lib/menu-preenchimento-b601';
 import { MARCADOR_QUEBRA_PAGINA } from '@shared/utils/quebra-pagina';
 import { escaparAtributo, escaparHtml } from '@shared/placeholders/escape';
 import { URL_FIGURA_DUMMY } from '@shared/figura/html';
-import { atualizarOrigemImagemFigura, criarFiguraLaudoHtml } from '@/features/figuras/documento';
+import { atualizarOrigemImagemFigura, criarFiguraLaudoHtml, type FiguraInserida } from '@/features/figuras/documento';
 import { prepararImagemParaEditor } from '@/features/figuras/editor';
+import type { TratamentoFigura } from '@shared/types/imagem-laudo.types';
 import { cancelarPrevisualizacaoAlturaParFiguras, definirAjusteVisualParFiguras, definirAlturaParFiguras, previsualizarAlturaParFiguras, atualizarNumeroFigura, normalizarParesFiguras, obterFiguraEmProcessamento, registrarProtecaoEstruturaFiguras, removerOcorrenciaFigura, substituirImagemOcorrencia } from '@/lib/figuras';
 import type { AjusteVisualParFiguras } from '@shared/figura/enquadramento';
 import {
@@ -193,6 +196,8 @@ interface TinyMceEditorProps {
   /** Solicita a substituição de uma figura dummy pelo fluxo de ilustrações do laudo. */
   onDummyFigureClick?: (imageId: string, ocorrenciaId?: string) => void;
   onFiguraRealClick?: () => void;
+  /** Ações exibidas sobre a figura ao passar o mouse; ausente em templates e cabeçalhos. */
+  controlesFigura?: ControlesFiguraLaudo;
   onSolicitarBusca?: () => void;
   onSolicitarSalvar?: () => void;
   onSolicitarIdentificacaoProjetil?: (solicitacao: SolicitacaoIdentificacaoProjetilB601) => void;
@@ -285,12 +290,6 @@ interface PlaceholderPayload {
   identificadorInsercao?: string;
 }
 
-interface ImagemLaudoPayload {
-  url: string;
-  id: string;
-  legenda: string;
-  previa?: boolean;
-}
 
 async function converterBlobImagemParaDataUri(url: string): Promise<string> {
   const resposta = await fetch(url);
@@ -316,6 +315,7 @@ interface SubstituirImagemPayload {
   newUrl: string;
   imagemOrigemId?: string;
   previa?: boolean;
+  tratamentos?: TratamentoFigura[];
 }
 
 interface AlturaParFigurasPayload {
@@ -544,6 +544,7 @@ export const TinyMceEditor: React.FC<TinyMceEditorProps & Omit<React.HTMLAttribu
   onFalhaInicializacao,
   onDummyFigureClick,
   onFiguraRealClick,
+  controlesFigura,
   onSolicitarBusca,
   onSolicitarSalvar,
   onSolicitarIdentificacaoProjetil,
@@ -559,6 +560,8 @@ export const TinyMceEditor: React.FC<TinyMceEditorProps & Omit<React.HTMLAttribu
 }) => {
   const { confirmar, dialogo } = useConfirmacaoConteudo();
   const [sessaoSeletor, definirSessaoSeletor] = useState<SessaoSeletorTabela | null>(null);
+  const [sessaoBarraFigura, definirSessaoBarraFigura] = useState<SessaoBarraFigura | null>(null);
+  const possuiControlesFigura = Boolean(controlesFigura);
   const confirmarRef = useRef(confirmar);
   confirmarRef.current = confirmar;
   const idReact = useId();
@@ -805,6 +808,7 @@ export const TinyMceEditor: React.FC<TinyMceEditorProps & Omit<React.HTMLAttribu
       {...rest}
     >
       {dialogo}
+      {sessaoBarraFigura && controlesFigura && <BarraFiguraLaudo key={sessaoBarraFigura.ocorrenciaId} sessao={sessaoBarraFigura} controles={controlesFigura} />}
       {sessaoSeletor && <SeletorTabelaLaudo key={sessaoSeletor.id} sessao={sessaoSeletor} />}
       {!ready && (
         <div className="absolute inset-0 z-10 flex min-h-72 items-center justify-center rounded-md border border-border bg-background">
@@ -957,6 +961,7 @@ export const TinyMceEditor: React.FC<TinyMceEditorProps & Omit<React.HTMLAttribu
               border-color: #6d737b;
             }
             body.dark-content figure figcaption { color: #8a8f97; }
+            body.dark-content .nota-tratamento-figura { color: #8a8f97 !important; }
             body.dark-content hr { border-color: #6d737b; }
             [data-quebra-pagina="true"] {
               display: block;
@@ -1401,8 +1406,8 @@ export const TinyMceEditor: React.FC<TinyMceEditorProps & Omit<React.HTMLAttribu
             }) satisfies ComandoTinyMce<PlaceholderPayload>);
 
             editor.addCommand('insertLaudoImage', ((_ui, data) => {
-              editor.insertContent(criarFiguraLaudoHtml(data.url, data.id, data.legenda, { previa: data.previa, quebraFinal: true }));
-            }) satisfies ComandoTinyMce<ImagemLaudoPayload>);
+              editor.insertContent(criarFiguraLaudoHtml(data.url, data.id, data.legenda, { previa: data.previa, quebraFinal: true, tratamentos: data.tratamentos }));
+            }) satisfies ComandoTinyMce<FiguraInserida>);
 
             editor.addCommand('reindexFiguras', () => {
               const body = editor.getBody();
@@ -1431,7 +1436,7 @@ export const TinyMceEditor: React.FC<TinyMceEditorProps & Omit<React.HTMLAttribu
                   figure = body.querySelector(`.laudo-figure[data-image-id="${data.imageId}"]`);
                 }
                 if (!figure) return;
-                substituirImagemOcorrencia(body, figure, { url: data.newUrl, imagemId: data.newImageId, imagemOrigemId: data.imagemOrigemId, previa: data.previa });
+                substituirImagemOcorrencia(body, figure, { url: data.newUrl, imagemId: data.newImageId, imagemOrigemId: data.imagemOrigemId, previa: data.previa, tratamentos: data.tratamentos });
               });
             }) satisfies ComandoTinyMce<SubstituirImagemPayload>);
 
@@ -1458,6 +1463,10 @@ export const TinyMceEditor: React.FC<TinyMceEditorProps & Omit<React.HTMLAttribu
               onImageInserted?.();
               window.requestAnimationFrame(() => figuras.forEach(atualizarPreviaFigura));
             }) satisfies ComandoTinyMce<AlturaParFigurasPayload>);
+
+            editor.addCommand('atualizarPreviasFiguras', ((_ui, data) => {
+              window.requestAnimationFrame(() => data.figuras.forEach(atualizarPreviaFigura));
+            }) satisfies ComandoTinyMce<{ figuras: HTMLElement[] }>);
 
             editor.addCommand('definirAjusteVisualParFiguras', ((_ui, data) => {
               let alterou = false;
@@ -1603,6 +1612,7 @@ export const TinyMceEditor: React.FC<TinyMceEditorProps & Omit<React.HTMLAttribu
               const body = editor.getBody();
               if (laudoId) registrarEdicaoDiretaLaudo(editor);
               registrarSeletoresTabela(editor, definirSessaoSeletor);
+              if (possuiControlesFigura) registrarBarraFigura(editor, definirSessaoBarraFigura);
               registrarSeletoresCamposB601(editor, html => onChange(html, 'usuario'), onSolicitarIdentificacaoProjetil
                 ? solicitacao => aoSolicitarIdentificacaoProjetilRef.current?.(solicitacao)
                 : undefined);

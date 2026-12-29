@@ -1,4 +1,4 @@
-import { ehAnotacao, extremidadesDe, LIMITE_OBJETOS_CROQUI, PERFIL_VIA_PADRAO, VERSAO_CROQUI } from '@shared/croqui/documento';
+import { ehAnotacao, extremidadesDe, LIMITE_OBJETOS_CROQUI, PERFIL_VIA_PADRAO } from '@shared/croqui/documento';
 import { ELEMENTOS_CROQUI } from '@shared/croqui/catalogo';
 import type {
   AnotacaoCroqui, AreaCroqui, BalaoCroqui, CirculoCroqui, SetaCroqui, TextoCroqui, TrajetoriaCroqui, BracoCroqui, CotaCroqui, CruzamentoCroqui, DetritosCroqui, DocumentoCroqui, ElementoCroqui, EstiloLinhaCroqui, ExtremidadeCota,
@@ -24,7 +24,7 @@ export const CORES_VEICULO = [
 ];
 
 export function criarDocumento(): DocumentoCroqui {
-  return { formato: 'lawdo-croqui', versao: VERSAO_CROQUI, id: crypto.randomUUID(), enquadramento: 'paisagem', objetos: [] };
+  return { formato: 'lawdo-croqui', versao: 1, id: crypto.randomUUID(), enquadramento: 'paisagem', objetos: [] };
 }
 
 const novoPerfil = (): PerfilViaCroqui => ({ ...PERFIL_VIA_PADRAO, pintura: { ...PERFIL_VIA_PADRAO.pintura } });
@@ -34,6 +34,12 @@ export function criarCruzamento({ x, y }: PontoCroqui, bracos: 3 | 4): Cruzament
   const braco = (angulo: number): BracoCroqui => ({ angulo, comprimento: 600, ...FAIXAS_PADRAO, ...novoPerfil() });
   // Os dois primeiros braços são a via principal.
   return { id: crypto.randomUUID(), tipo: 'cruzamento', x, y, bracos: (bracos === 3 ? [180, 0, 90] : [180, 0, 90, -90]).map(braco) };
+}
+
+/** Os acessos são braços de cruzamento que terminam no anel. */
+export function criarRotatoria(ponto: PontoCroqui, acessos: 3 | 4): CruzamentoCroqui {
+  const base = criarCruzamento(ponto, acessos);
+  return { ...base, bracos: base.bracos.map(braco => ({ ...braco, comprimento: 700 })), rotatoria: { raioIlha: 160, faixas: 1, larguraFaixa: 160 } };
 }
 
 export function criarArea(pontos: PontoCroqui[]): AreaCroqui {
@@ -140,7 +146,7 @@ export function criarTrajetoria(pontos: PontoCroqui[], documento: DocumentoCroqu
 const CAMADAS: Partial<Record<ObjetoCroqui['tipo'], number>> = {
   area: 0, via: 1, cruzamento: 1, pintura: 2, linha: 2, frenagem: 3, sulcagem: 3, detritos: 3, trajetoria: 3,
   // Manchas e irregularidades do piso ficam sob os veículos.
-  'mancha-oleo': 3, 'mancha-sangue': 3, buraco: 3, lombada: 3,
+  'mancha-oleo': 3, 'mancha-sangue': 3, buraco: 3, lombada: 3, 'boca-de-lobo': 3,
   texto: 5, cota: 5, seta: 5, balao: 5, circulo: 5,
 };
 const camada = (objeto: ObjetoCroqui) => CAMADAS[objeto.tipo] ?? 4;

@@ -346,6 +346,7 @@
         "src/renderer/components/rep/exam-fields/integracao-gdl-b602.utils.ts",
         "src/renderer/components/rep/exam-fields/services/b602.service.ts",
         "src/shared/types/b602-gdl.types.ts",
+        "src/shared/utils/b602-pecas-projecao.ts",
         "src/shared/catalogos/b602-gdl.catalogo.ts",
         "src/shared/catalogos/b602-marcas-armas.catalogo.ts"
       ]
@@ -359,7 +360,9 @@
         "src/renderer/components/rep/exam-fields/b602.tsx",
         "src/main/services/secao-builder.service.ts",
         "src/main/services/laudo.service.ts",
-        "src/renderer/pages/LaudosPage.tsx"
+        "src/renderer/pages/LaudosPage.tsx",
+        "src/main/services/b602-secoes.service.ts",
+        "src/__tests__/main/preservacao-armas-b602.integration.test.ts"
       ]
     },
     {
@@ -384,6 +387,7 @@
         "src/renderer/pages/LaudosPage.tsx",
         "src/renderer/lib/figuras.ts",
         "src/renderer/lib/figura-html.ts",
+        "src/renderer/lib/historico.ts",
         "src/renderer/lib/ilustracoes-secoes.ts",
         "src/renderer/pages/IlustracoesPanelWindow.tsx",
         "src/main/services/imagem-laudo.service.ts",
@@ -401,6 +405,14 @@
         "src/__tests__/main/compactacao-figuras-laudo.test.ts",
         "src/__tests__/renderer/imagens-impressao-laudo.test.ts",
         "src/renderer/features/figuras/**",
+        "src/renderer/components/editor/BarraFiguraLaudo.tsx",
+        "src/__tests__/renderer/reorganizar-figuras.test.ts",
+        "src/__tests__/renderer/barra-figura.component.test.tsx",
+        "src/__tests__/renderer/editor-figura*",
+        "src/__tests__/renderer/figura-tom.test.ts",
+        "src/__tests__/renderer/nota-tratamento-figura.test.ts",
+        "src/__tests__/renderer/protecao-estrutura-figuras.test.ts",
+        "src/__tests__/shared/figura-ajustes.test.ts",
         "src/shared/figura/**",
         "src/shared/types/ia-figuras.types.ts",
         "src/renderer/components/imagens/**"
@@ -487,7 +499,8 @@
         "src/renderer/pages/TemplatesPage.tsx",
         "src/main/services/atualizacao-bloco-gdl.service.ts",
         "src/main/services/atualizacao-rep-gdl.service.ts",
-        "src/renderer/lib/adaptadores-conteudo-laudo.ts"
+        "src/renderer/lib/adaptadores-conteudo-laudo.ts",
+        "src/main/services/b602-secoes.service.ts"
       ]
     },
     {
@@ -631,11 +644,13 @@
         "src/renderer/components/editor/**",
         "src/renderer/pages/TemplatesPage.tsx",
         "src/shared/utils/campo-reservado.ts",
+        "src/renderer/lib/campos-reservados.ts",
         "src/renderer/lib/apresentacao-placeholders.ts",
         "src/renderer/lib/exportacao-placeholders.ts",
         "src/shared/utils/b601-descricao-agrupada.ts",
         "src/renderer/lib/b601-campos-projetil.ts",
-        "src/shared/placeholders/pendente.ts"
+        "src/shared/placeholders/pendente.ts",
+        "src/main/services/b602-secoes.service.ts"
       ]
     },
     {
@@ -1177,7 +1192,10 @@
         "src/renderer/components/ui/opcao-cartao.tsx",
         "src/renderer/components/ui/ajuda-tooltip.tsx",
         "src/renderer/components/imagens/**",
-        "src/renderer/components/ui/alert.tsx"
+        "src/renderer/components/ui/alert.tsx",
+        "src/renderer/components/ui/alerta-andamento.tsx",
+        "src/renderer/components/ui/mensagem-curta.tsx",
+        "src/renderer/components/ui/falha-area.tsx"
       ]
     },
     {
@@ -1263,7 +1281,8 @@
         "SECURITY.md",
         ".github/regras_seguranca.md",
         "package.json",
-        "scripts/saude/**"
+        "scripts/saude/**",
+        "src/__tests__/main/gravacao-html-laudo.test.ts"
       ]
     },
     {
@@ -1317,6 +1336,7 @@
       "autoAtualizavel": true,
       "descricao": "Croqui de acidentes: editor, arquivos, croquis do laudo, modelos, fundo e cópias de segurança.",
       "globsCodigo": [
+        "src/renderer/lib/historico.ts",
         "src/shared/croqui/**",
         "src/shared/types/croqui.types.ts",
         "src/renderer/components/croqui/**",

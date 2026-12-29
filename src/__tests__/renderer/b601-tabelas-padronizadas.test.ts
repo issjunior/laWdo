@@ -97,6 +97,24 @@ describe('contrato comum das tabelas B-601', () => {
     expect(novo).toContain('data-b601-campos-versao="1"');
   });
 
+  it.each(['105', '101'] as const)('põe moldura preta nas células do quadro e não nas fotografias: %s', tipo => {
+    const raiz = document.createElement('div');
+    raiz.innerHTML = gerarDescricaoAgrupadaB601(dados, tipo, 'padrao') + gerarDescricaoColetaB601(dados, tipo, 'necropsia');
+    const bordas = (seletor: string) => [...new Set(Array.from(raiz.querySelectorAll<HTMLElement>(seletor), celula => celula.style.border))];
+    expect(raiz.querySelectorAll('table[data-tabela-laudo="balistica"]')).toHaveLength(2);
+    expect(bordas('table[data-tabela-laudo="balistica"] :is(th, td)')).toEqual(['1px solid rgb(0, 0, 0)']);
+    const fotos = raiz.querySelectorAll<HTMLElement>('[data-b601-fotos-origem] :is(th, td)');
+    expect(fotos.length).toBeGreaterThan(0);
+    expect(Array.from(fotos).some(celula => celula.style.border.includes('solid'))).toBe(false);
+  });
+
+  it.each(['105', '101'] as const)('não põe moldura em quadro já gravado ao sincronizar o laudo: %s', tipo => {
+    const novo = gerarDescricaoAgrupadaB601(dados, tipo, 'secao');
+    const gravado = novo.replaceAll('border:1px solid #000;', '');
+    expect(gravado).not.toBe(novo);
+    expect(preservarDescricaoAgrupadaB601(novo, gravado)).not.toContain('1px solid');
+  });
+
   it.each(['105', '101'] as const)('mantém os campos protegidos em somente leitura: %s', tipo => {
     const sessao = montar(gerarDescricaoColetaB601(dados, tipo, 'secao'), true);
     expect(sessao.raiz.querySelector('select')).toBeNull();

@@ -1,3 +1,4 @@
+import { FalhaArea } from '@/components/ui/falha-area';
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -16,7 +17,7 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from '@/components/ui/tooltip';
-import { Plus, Edit, Trash2, X, Eye, EyeOff, Building2, Users, Loader2, AlertCircle } from 'lucide-react';
+import { Plus, Edit, Trash2, X, Eye, EyeOff, Building2, Users, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import type { DefinicaoColunaTabela } from '@/components/data-table/data-table-features';
 import { DataTable } from '@/components/data-table/data-table';
@@ -482,10 +483,7 @@ export const SolicitantesPage: React.FC = () => {
                 <span className="text-sm">Carregando solicitantes...</span>
               </div>
             ) : error && solicitantes.length === 0 ? (
-              <div className="flex flex-col items-center justify-center py-12 text-muted-foreground gap-3">
-                <AlertCircle size={24} className="text-destructive" />
-                <span className="text-sm text-destructive">{error}</span>
-              </div>
+              <FalhaArea className="py-12" acao={<Button type="button" variant="outline" size="sm" onClick={() => void carregarSolicitantes(mostrarTodos)}>Tentar novamente</Button>}>{error}</FalhaArea>
             ) : solicitantes.length === 0 ? (
               <div className="flex flex-col items-center justify-center py-12 text-muted-foreground gap-3">
                 <Building2 size={32} className="opacity-40" />

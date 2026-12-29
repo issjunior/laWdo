@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { ArrowRight, Check, Image as ImageIcon, ImageDown, ImageOff, LoaderCircle, Sparkles, Trash2, Upload } from 'lucide-react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -9,10 +9,14 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import type { ImagemLaudo } from '@/components/laudo/IlustracoesPanel';
-import { EditorFiguraDialog, type AjustesFigura } from '@/components/laudo/EditorFiguraDialog';
+import { criarAjustesIniciais } from '@/features/figuras/edicao/geometria';
+import { formatarNotaTratamento } from '@/features/figuras/nota-tratamento';
+import { ajustesFiguraValidos, obterTratamentosFigura, type AjustesFigura } from '@shared/types/imagem-laudo.types';
 import { MENSAGEM_LEGENDA_IA_BLOQUEADA } from '@shared/types/ia.types';
 import { AvisoGeracaoLegenda } from './AvisoGeracaoLegenda';
 import { useGeracaoLegendaIa, type AcoesLegendaIa } from './useGeracaoLegendaIa';
+
+const EditorFiguraDialog = lazy(() => import('@/components/laudo/EditorFiguraDialog').then(modulo => ({ default: modulo.EditorFiguraDialog })));
 
 interface SeletorFiguraDialogProps {
   modo?: 'substituir' | 'inserir';
@@ -72,6 +76,8 @@ export function SeletorFiguraDialog({
   const [erroLegenda, setErroLegenda] = useState<string | null>(null);
   const [editorImagemAberto, setEditorImagemAberto] = useState(false);
   const [imagemOriginal, setImagemOriginal] = useState('');
+  /** Cópia feita na abertura: aplicar no editor não pode recarregar a imagem que ele ainda mostra. */
+  const [ajustesIniciais, setAjustesIniciais] = useState<AjustesFigura>();
   const [imagemEditada, setImagemEditada] = useState<{ dataUri: string; ajustes: AjustesFigura } | undefined>();
   const [excluindoFigura, setExcluindoFigura] = useState(false);
   const entradaArquivoRef = useRef<HTMLInputElement>(null);
@@ -91,6 +97,7 @@ export function SeletorFiguraDialog({
     },
   });
   const gerandoLegenda = geracao.gerando;
+  const notaTratamento = imagemEditada ? formatarNotaTratamento(obterTratamentosFigura(imagemEditada.ajustes)) : '';
   const descartarAvisoRef = useRef(geracao.descartar);
   descartarAvisoRef.current = geracao.descartar;
 
@@ -100,15 +107,18 @@ export function SeletorFiguraDialog({
     setErroLegenda(null);
   }, [aberto, figuraAlvo?.id, figuraAlvo?.legenda]);
   useEffect(() => { setErroLegenda(null); setImagemEditada(undefined); descartarAvisoRef.current(); }, [imagemSelecionadaId, aberto]);
+  const legendaSelecionada = imagemSelecionada?.legenda;
   useEffect(() => {
-    if (modo === 'inserir' && imagemSelecionada) setLegenda(imagemSelecionada.legenda);
-  }, [modo, imagemSelecionada]);
+    if (modo === 'inserir' && legendaSelecionada !== undefined) setLegenda(legendaSelecionada);
+  }, [modo, imagemSelecionadaId, legendaSelecionada]);
 
   const abrirEditorImagem = async () => {
     if (!imagemSelecionada) return;
     const resposta = await window.ipcAPI.ilustracoes.obterImagem(laudoId, imagemSelecionada.id);
     if (!resposta.success || !resposta.data?.dataUri) { setErroLegenda(resposta.error || 'A imagem não está disponível.'); return; }
+    const ajustesGravados: unknown = resposta.data.ajustesFigura;
     setImagemOriginal(resposta.data.dataUri);
+    setAjustesIniciais(imagemEditada?.ajustes ?? criarAjustesIniciais(ajustesFiguraValidos(ajustesGravados) ? obterTratamentosFigura(ajustesGravados) : imagemSelecionada.tratamentos));
     setEditorImagemAberto(true);
   };
 
@@ -178,6 +188,7 @@ export function SeletorFiguraDialog({
                   <div className="flex items-center justify-between gap-3"><Label htmlFor="legenda-substituicao">Legenda da nova figura</Label><span className="inline-flex" title={legendaIaBloqueada ? MENSAGEM_LEGENDA_IA_BLOQUEADA : undefined}><Button type="button" variant="outline" size="sm" onClick={() => geracao.iniciar()} disabled={legendaIaBloqueada || !imagemSelecionada || gerandoLegenda}>{gerandoLegenda ? <LoaderCircle className="mr-2 h-3.5 w-3.5 animate-spin" /> : <Sparkles className="mr-2 h-3.5 w-3.5" />}{gerandoLegenda ? 'Gerando' : 'Descrição com IA'}</Button></span></div>
                   <Input id="legenda-substituicao" value={legenda} onChange={(event) => setLegenda(event.target.value)} disabled={!imagemSelecionada || gerandoLegenda} placeholder="Descreva a figura..." />
                   <p className="text-xs text-muted-foreground">A legenda original é o ponto de partida. Você pode editar ou gerar uma descrição com IA para a imagem selecionada.</p>
+                  {notaTratamento && <p className="text-xs text-muted-foreground">Abaixo da legenda sairá: <em>{notaTratamento}</em></p>}
                   {geracao.aviso && (
                     <AvisoGeracaoLegenda
                       aviso={geracao.aviso}
@@ -191,7 +202,7 @@ export function SeletorFiguraDialog({
                       onDescartar={geracao.descartar}
                     />
                   )}
-                  {erroLegenda && <Alert variant="destructive" className="py-3"><AlertTitle>Descrição indisponível</AlertTitle><AlertDescription>{erroLegenda}</AlertDescription></Alert>}
+                  {erroLegenda && <Alert variant="destructive"><AlertTitle>Descrição indisponível</AlertTitle><AlertDescription>{erroLegenda}</AlertDescription></Alert>}
                 </div>
               </CardContent>
             </Card>
@@ -204,7 +215,9 @@ export function SeletorFiguraDialog({
           <Button variant="secondary" onClick={() => void abrirEditorImagem()} disabled={!imagemSelecionada}>Editar imagem</Button>
           <Button onClick={() => onConfirmar(legenda.trim(), imagemEditada)} disabled={!imagemSelecionada || gerandoLegenda}>{modo === 'inserir' ? 'Inserir figura' : 'Substituir figura'}</Button>
         </DialogFooter>
-        <EditorFiguraDialog aberto={editorImagemAberto} origem={imagemOriginal} onAbertoChange={setEditorImagemAberto} onAplicar={(dataUri, ajustes) => setImagemEditada({ dataUri, ajustes })} />
+        {editorImagemAberto && <Suspense fallback={null}><EditorFiguraDialog aberto origem={imagemOriginal} ajustesIniciais={ajustesIniciais} onAbertoChange={setEditorImagemAberto} onAplicar={(dataUri, ajustes) => {
+          setImagemEditada({ dataUri, ajustes });
+        }} /></Suspense>}
       </DialogContent>
       </TooltipProvider>
     </Dialog>

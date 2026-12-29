@@ -1,8 +1,9 @@
 import type { ReactNode } from 'react';
 import type { RenderOptions } from '@testing-library/react';
 import { ConexaoGdlProvider } from '@/contexts/ConexaoGdlContext';
-import { fireEvent, render as renderOriginal, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render as renderOriginal, screen, waitFor } from '@testing-library/react'
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { LIMITE_ANDAMENTO_MS } from '@/components/ui/alerta-andamento'
 import { GdlConfigPage } from '@/pages/GdlConfigPage'
 
 const ipcApiOriginal = window.ipcAPI
@@ -29,6 +30,8 @@ const salvarCredenciais = vi.fn(async (ambiente: string, credenciais: { login: s
   configuracoes.set(`gdl_cpf_usuario_${ambiente}`, credenciais.cpfUsuario)
   return { success: true }
 })
+
+const esperarAmbiente = (nome: string) => waitFor(() => expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(`Ambiente selecionado: ${nome}`))
 
 describe('GdlConfigPage', () => {
   beforeEach(() => {
@@ -179,7 +182,7 @@ describe('GdlConfigPage', () => {
 
     await waitFor(() => expect(obterConfiguracao).toHaveBeenCalledWith('gdl_homologacao_habilitada'))
     expect(screen.getByRole('button', { name: 'Habilitar ambiente de homologação' })).toHaveAttribute('aria-pressed', 'false')
-    expect(screen.getByText('Ambiente selecionado: Produção')).toBeInTheDocument()
+    await esperarAmbiente('Produção')
     expect(screen.queryByRole('button', { name: /Homologação.*Ambiente de testes/s })).not.toBeInTheDocument()
     expect(salvarConfiguracao).not.toHaveBeenCalled()
   })
@@ -189,7 +192,7 @@ describe('GdlConfigPage', () => {
     render(<GdlConfigPage />)
 
     await waitFor(() => expect(obterConfiguracao).toHaveBeenCalledWith('gdl_homologacao_habilitada'))
-    expect(screen.getByText('Ambiente selecionado: Produção')).toBeInTheDocument()
+    await esperarAmbiente('Produção')
     expect(screen.queryByRole('button', { name: /Homologação.*Ambiente de testes/s })).not.toBeInTheDocument()
 
     const botaoHabilitar = screen.getByRole('button', { name: 'Habilitar ambiente de homologação' })
@@ -199,7 +202,23 @@ describe('GdlConfigPage', () => {
     expect(configuracoes.get('gdl_ambiente')).toBe('producao')
     expect(screen.getByRole('button', { name: /Homologação.*Ambiente de testes/s })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Desabilitar ambiente de homologação' })).toHaveAttribute('aria-pressed', 'true')
-    expect(screen.getByText('Ambiente selecionado: Produção')).toBeInTheDocument()
+    await esperarAmbiente('Produção')
+  })
+
+  it('mostra a falha ao habilitar a Homologação no início do card, junto do botão', async () => {
+    render(<GdlConfigPage />)
+    const habilitar = await screen.findByRole('button', { name: 'Habilitar ambiente de homologação' })
+    await waitFor(() => expect(habilitar).toBeEnabled())
+    salvarConfiguracao.mockRejectedValueOnce(new Error('Banco indisponível.'))
+    fireEvent.click(habilitar)
+    const falha = (await screen.findByText('Banco indisponível.')).closest('[role="alert"]')
+    const orientacao = screen.getByText('Solicite seu acesso à API do GDL').closest('[role="alert"]')
+    expect(falha?.nextElementSibling).toBe(orientacao)
+
+    await waitFor(() => expect(habilitar).toBeEnabled())
+    fireEvent.click(habilitar)
+    await screen.findByRole('button', { name: 'Desabilitar ambiente de homologação' })
+    expect(screen.queryByText('Banco indisponível.')).not.toBeInTheDocument()
   })
 
   it('seleciona Produção ao desligar Homologação e preserva as credenciais de teste', async () => {
@@ -209,14 +228,14 @@ describe('GdlConfigPage', () => {
     configuracoes.set('gdl_senha_homologacao', 'senha-teste')
     render(<GdlConfigPage />)
 
-    expect(await screen.findByText('Ambiente selecionado: Homologação')).toBeInTheDocument()
+    await esperarAmbiente('Homologação')
     fireEvent.click(screen.getByRole('button', { name: 'Desabilitar ambiente de homologação' }))
 
     await waitFor(() => expect(configuracoes.get('gdl_ambiente')).toBe('producao'))
     expect(configuracoes.get('gdl_homologacao_habilitada')).toBe('false')
     expect(configuracoes.get('gdl_login_homologacao')).toBe('usuario-teste')
     expect(configuracoes.get('gdl_senha_homologacao')).toBe('senha-teste')
-    expect(screen.getByText('Ambiente selecionado: Produção')).toBeInTheDocument()
+    await esperarAmbiente('Produção')
   })
 
   it('ativa e desativa a listagem sem confirmação de alteração de status', async () => {
@@ -247,7 +266,29 @@ describe('GdlConfigPage', () => {
 
     obterConfiguracao.mockImplementation(async (chave: string) => ({ success: true, data: configuracoes.get(chave) ?? null }))
     fireEvent.click(screen.getByRole('button', { name: 'Tentar novamente' }))
-    expect(await screen.findByText('Ambiente selecionado: Produção')).toBeInTheDocument()
+    await esperarAmbiente('Produção')
+  })
+
+  it('oferece nova tentativa quando a leitura das preferências não responde e ignora a resposta atrasada', async () => {
+    vi.useFakeTimers()
+    try {
+      let responderAtrasada: ((valor: { success: boolean; data: string | null }) => void) | undefined
+      obterConfiguracao.mockImplementation((chave: string) => chave === 'gdl_ambiente'
+        ? new Promise(resolve => { responderAtrasada = resolve })
+        : Promise.resolve({ success: true, data: configuracoes.get(chave) ?? null }))
+      render(<GdlConfigPage />)
+      expect(screen.getByText('Carregando preferências de ambiente do GDL...')).toBeInTheDocument()
+      await act(async () => { await vi.advanceTimersByTimeAsync(LIMITE_ANDAMENTO_MS) })
+      expect(screen.getByText(/Está demorando mais que o esperado/)).toBeInTheDocument()
+
+      obterConfiguracao.mockImplementation(async (chave: string) => ({ success: true, data: configuracoes.get(chave) ?? null }))
+      fireEvent.click(screen.getByRole('button', { name: 'Tentar novamente' }))
+      await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+      expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Ambiente selecionado: Produção')
+
+      await act(async () => { responderAtrasada?.({ success: false, data: null }); await vi.advanceTimersByTimeAsync(0) })
+      expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Ambiente selecionado: Produção')
+    } finally { vi.useRealTimers() }
   })
 
   it('não aceita preferência de ambiente inválida como Produção confirmada', async () => {
@@ -328,7 +369,7 @@ describe('GdlConfigPage', () => {
       ? new Promise(resolve => { concluirValidacaoHomologacao = resolve })
       : Promise.resolve({ success: true, data: { ambiente: 'Produção', validado: false } }))
     render(<GdlConfigPage />)
-    await waitFor(() => expect(screen.getByText(/Há credenciais salvas/)).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Excluir credenciais' })).toBeEnabled())
 
     fireEvent.click(screen.getByRole('button', { name: /Homologação.*Ambiente de testes/s }))
     await waitFor(() => expect(concluirEstadoHomologacao).toBeDefined())
@@ -337,7 +378,7 @@ describe('GdlConfigPage', () => {
     concluirEstadoHomologacao?.({ success: true, data: { configuradas: false, cpfValido: false } })
     concluirValidacaoHomologacao?.({ success: true, data: { ambiente: 'Homologação', validado: true } })
 
-    await waitFor(() => expect(screen.getByText(/Há credenciais salvas/)).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Excluir credenciais' })).toBeEnabled())
     expect(screen.getByText('Pendente')).toBeInTheDocument()
     expect(screen.queryByText('Validada')).not.toBeInTheDocument()
   })

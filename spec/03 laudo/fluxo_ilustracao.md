@@ -17,9 +17,23 @@ A figura de um croqui entra como imagem comum do laudo (estágio, legenda, ediç
 
 ## Edição local por ocorrência
 
-O painel e **Substituir figura** abrem `EditorFiguraDialog` para a imagem escolhida. A prévia mostra a imagem orientada inteira; arrastar cria o retângulo de corte, e suas alças permitem mover e redimensionar. A área externa fica escurecida. O corte é limitado à imagem e convertido de percentuais da prévia para pixels da resolução original. Giros de 90°, rotação livre e espelhamento são aplicados em canvas; a rotação livre preenche as áreas vazias com branco e redefine o corte para a imagem inteira. **Selecionar imagem inteira** desfaz só o corte; **Restaurar imagem** limpa os ajustes e usa a base local, sem novo download do GDL.
+O painel, a barra da figura e **Substituir figura** abrem `EditorFiguraDialog` para a imagem escolhida. A janela mostra a foto ao lado dos controles, ou acima deles em largura menor, e reúne quatro ferramentas:
 
-O resultado é uma nova ocorrência/derivação local: `imagem_origem_id` aponta para a base preservada durante a elaboração e `ajustes_json` registra os ajustes. A v40 adiciona essas colunas. O serviço valida ID, vínculo ao mesmo laudo, data URI e JSON antes de persistir; a base não pode ser excluída enquanto houver derivação. Duas figuras que usam a mesma foto podem ter ajustes independentes. A reconciliação do painel considera IDs de ocorrência, e o backup completo parte dos IDs utilizados no HTML salvo e inclui cada cadeia de `imagem_origem_id` enquanto o laudo não foi concluído. Na conclusão, os vínculos e os atributos `data-image-original-id` são removidos; uma reabertura edita a versão tratada. Apenas existir em `imagens_laudo` ou estar arquivada não garante inclusão. O filtro atua somente no snapshot, conforme `spec/14 backup/backup_usuario.md`. O teste `imagem-editada.integration.test.ts` cobre persistência/restauração local; `editor-figura.test.ts` e `editor-figura.component.test.tsx` cobrem geometria e interação do recorte.
+| Ferramenta | Controles |
+|---|---|
+| **Ajustar imagem** | recorte com 8 alças, grade de terços, proporções Livre, Original, 3:2, 4:3 e 1:1 e tamanho em pixels; giros de 90°, **Endireitar** de −45° a +45° e campo de ângulo; espelhamento |
+| **Luz e cor** | brilho, contraste, sombras, realces, saturação e nitidez, com slider, campo numérico e botão de zerar; tons de cinza e inversão de cores |
+| **Marcações** | seta, círculo, retângulo e marcador numerado, com cor e espessura ou tamanho |
+| **Texto** | textos com cor e tamanho |
+
+- O giro mantém o recorte sobre a mesma parte da foto. As áreas vazias da rotação livre ficam brancas, e **Remover cantos brancos** recorta a maior área sem elas. **Remover recorte** volta à imagem inteira.
+- O espelhamento age sobre o que está visível, em qualquer giro, e conserva a área recortada.
+- O próximo marcador recebe o maior número mais um. Excluir um marcador não renumera os demais, que podem estar citados no texto do laudo.
+- Recorte, marcações e textos aceitam arraste e setas do teclado; Shift aumenta o passo.
+- Desfazer e refazer, **Ver original** e zoom de até 400% ficam sobre a foto. **Restaurar imagem** limpa todos os ajustes e usa a base local, sem novo download do GDL.
+- Clique fora não fecha a janela, e sair com alterações pede confirmação. Falha ao aplicar mantém a janela aberta com os ajustes, para nova tentativa.
+
+O resultado é uma nova ocorrência/derivação local: `imagem_origem_id` aponta para a base preservada durante a elaboração e `ajustes_json` registra os ajustes. A v40 adiciona essas colunas. O serviço valida ID, vínculo ao mesmo laudo, data URI e JSON antes de persistir; a base não pode ser excluída enquanto houver derivação. Duas figuras que usam a mesma foto podem ter ajustes independentes. A reconciliação do painel considera IDs de ocorrência, e o backup completo parte dos IDs utilizados no HTML salvo e inclui cada cadeia de `imagem_origem_id` enquanto o laudo não foi concluído. Na conclusão, os vínculos e os atributos `data-image-original-id` são removidos; uma reabertura edita a versão tratada. Apenas existir em `imagens_laudo` ou estar arquivada não garante inclusão. O filtro atua somente no snapshot, conforme `spec/14 backup/backup_usuario.md`. O teste `imagem-editada.integration.test.ts` cobre persistência/restauração local; `editor-figura.test.ts` e `editor-figura.component.test.tsx` cobrem geometria e interação da janela.
 
 ## Painel e legenda assistida
 
@@ -31,7 +45,7 @@ A legenda gerada é aplicada à ocorrência quando o documento não mudou e não
 
 **Descrever com IA**, ausente em dummy, abre o Assistente com a figura indicada (ver [Assistente IA](../06%20ia/painel_assistente_ia.md)). Com a privacidade protegida, a legenda e a descrição ficam desabilitadas. `ilustracoes-panel-legenda-ia.component.test.tsx` cobre esses fluxos.
 
-Substituição conserva operação única de undo: atualiza `src`, `data-image-id`, legenda e disponibilidade da fila. Atualização do HTML e arquivamento persistido continuam independentes; falha de arquivamento pode exigir correção posterior.
+Substituição conserva operação única de undo: atualiza `src`, `data-image-id`, legenda, nota de tratamento e disponibilidade da fila. Atualização do HTML e arquivamento persistido continuam independentes; falha de arquivamento pode exigir correção posterior.
 
 ## Dock, janela e GDL
 
@@ -58,7 +72,8 @@ Remover uma ocorrência do documento e excluir o arquivo são ações distintas.
 - Enter dentro da figura cria um parágrafo depois dela ou da tabela do par;
 - Backspace no início da legenda, Delete no fim dela ou com o cursor fora da legenda dentro da figura não fazem nada;
 - no bloco vizinho à figura ou ao par, uma linha vazia é removida e um bloco com texto não é mesclado;
-- uma seleção que cruza a borda da figura é bloqueada com aviso, enquanto a edição restrita ao texto da legenda continua livre.
+- uma seleção que cruza a borda da figura é bloqueada com aviso, enquanto a edição restrita ao texto da legenda continua livre;
+- na nota de tratamento, ou com o cursor ao lado dela, digitar, apagar, colar e recortar são bloqueados; digitar e apagar mostram um único aviso, que indica **Editar imagem**.
 
 Novas proteções estruturais de figura entram nesse módulo.
 
@@ -81,6 +96,48 @@ Clicar na imagem de uma figura real abre o dock integrado de Ilustrações, reco
 No seletor em modo **substituir**, **Buscar REP** fica junto de **Carregar arquivo local**, mesmo quando já há imagens na fila. Ao carregar a Lista de Fotos da REP, `GdlImagensRepModal` pré-seleciona os arquivos com `provavelImagem` e sem `status`. A seleção pode ser revista antes da captura; não representa download/persistência automática e não inclui itens com status impeditivo.
 
 `gdl-imagens-rep-modal.component.test.tsx` e `seletor-figura-dialog.component.test.tsx` cobrem seleção inicial e acesso à busca com fila preenchida. `ilustracoes-panel-rolagem.component.test.tsx` e `painel-lateral-redimensionavel.component.test.tsx` verificam a estrutura de rolagem e o trilho com acesso aos atalhos; interação real entre iframe, dock e janela destacada exige smoke manual.
+
+## Barra de ações sobre a figura
+
+Nos dois modos de edição do laudo, passar o mouse sobre uma figura mostra uma barra no topo da imagem. `TinyMceEditor` só a registra quando recebe `controlesFigura`, fornecido por `LaudosPage`; templates e cabeçalhos não a exibem.
+
+| Ação | Foto real | Exemplo | Execução |
+|---|---|---|---|
+| **Ampliar** | sim | não | `VisualizadorFiguras`, sem abrir o painel |
+| **Gerar legenda com IA** | sim | não | painel, na ocorrência escolhida |
+| **Descrever com IA** | sim | não | Assistente IA |
+| **Substituir figura** / **Selecionar foto** | sim | sim | seletor do painel |
+| **Editar imagem** | sim | não | `EditorFiguraDialog`, pelo painel |
+| **Reorganizar figuras** | em tabela elegível | em tabela elegível | menu da própria barra |
+| **Remover** | sim | sim | retira somente a ocorrência, após confirmação |
+
+`registrarBarraFigura()` (`features/figuras/barra-figura.ts`) acompanha o ponteiro no iframe, e `BarraFiguraLaudo.tsx` desenha a barra em portal na página. Nada é inserido no HTML do laudo: mostrar ou ocultar a barra não gera pendência nem nível de desfazer. Ela permanece com o ponteiro sobre si ou com o menu aberto e se oculta ao sair, clicar no documento, digitar, rolar, redimensionar, desfazer/refazer ou alternar a tela cheia. Não aparece em somente leitura nem sobre imagem em processamento.
+
+As ações que dependem do painel chegam a `IlustracoesPanel` como um único pedido `PedidoFiguraPainel` (`acao`, `imagemId`, `ocorrenciaId`), abrem o dock integrado e, como **Descrever com IA**, encerram a tela cheia antes. Com a privacidade protegida, somente as duas ações de IA ficam desabilitadas.
+
+`VisualizadorFiguras.tsx` é a ampliação com lupa compartilhada pela barra e pelo painel. Só visualiza: carrega a imagem armazenada ou em estágio, mais detalhada que a prévia do editor, e, se a carga falhar, avisa e mantém a prévia.
+
+## Organização da tabela de figuras
+
+**Reorganizar figuras** vale para qualquer natureza de exame e monta a tabela com, no máximo, duas figuras por linha. Cada linha organizada tem um destes formatos:
+
+| Formato | Estrutura | Tamanho |
+|---|---|---|
+| par | duas células | metade da largura para cada figura |
+| **Largura média** | célula com `colspan=2` e linha com `data-figura-linha="metade"` | o mesmo de uma figura do par, centralizada |
+| **Largura máxima** | célula com `colspan=2` e linha com `data-figura-linha="inteira"` | toda a largura disponível |
+
+`obterAcoesReorganizacao()` (`features/figuras/documento.ts`) é a única fonte das opções do menu:
+- par: **Uma figura por linha**, **Usar só uma figura** (somente quando há exemplo, que é retirado) e **Adicionar figura abaixo**;
+- figura única: **Largura média**, **Largura máxima**, **Juntar com a de cima**, **Juntar com a de baixo** (quando a linha vizinha também tem figura única), **Adicionar figura ao lado** e **Adicionar figura abaixo**.
+
+A figura adicionada é um exemplo e conta como pendência na conclusão até ser preenchida ou removida. A opção não aparece em figura solta, em tabela que não tenha duas colunas ou tenha células mescladas na vertical, em linha com texto ou outro conteúdo junto da figura, em prévia de placeholder que não seja tabela, nem com imagem da tabela em processamento.
+
+`reorganizarFiguras()` move os próprios nós, preservando identidade, ordem, legendas e título da tabela. `reorganizarFigurasNoEditor()` a executa em um único passo de desfazer, renumera as legendas e, em tabela vinda de placeholder, personaliza antes a tabela. A página a executa na mesma fila das demais operações de figura.
+
+As linhas marcadas usam o quadro dos pares: altura percentual em `data-altura-par-figuras` e ajuste em `data-ajuste-visual-par`, controlados pelo painel por linha. A altura vai de 67% a 150% da largura da figura; em largura máxima, começa em 67% e é limitada a 125%, para caber na folha. `normalizarParesFiguras()` é idempotente. Uma figura única sem `data-figura-linha`, como a que sobra ao remover a outra do par, só é centralizada e conserva o tamanho natural até o perito escolher uma largura; abrir um laudo não acrescenta o marcador. Remover a figura única dimensionada retira a linha; se era a última, a tabela sem título também sai, e a que tem título permanece com a célula livre.
+
+`reorganizar-figuras.test.ts` cobre ações, retornos, sequências variadas, remoção e o repasse à exportação; `barra-figura.component.test.tsx` cobre ações por tipo de figura, saída da tela cheia e ausência de alteração no HTML ao passar o mouse. A posição da barra e a passagem do ponteiro entre iframe e página exigem conferência no Electron.
 
 ## Estágio, persistência e limpeza
 
@@ -128,9 +185,38 @@ Regressões: `sqlite-concorrencia.integration`, `sqlite-recuperacao`, `processad
 
 `obterImagemLaudoPorId()` devolve `ajustesFigura` somente após parse defensivo e validação compartilhada em `imagem-laudo.types.ts`. Ao reeditar, `IlustracoesPanel` parte da ocorrência atual; só recarrega a imagem-base e os ajustes anteriores quando ambos estão disponíveis e válidos. Sem base recuperável, edita os bytes atuais já tratados, evitando restaurar uma imagem errada ou perder o resultado anterior. A conclusão continua rompendo a cadeia e descartando ajustes, conforme o contrato de retenção.
 
-`EditorFiguraDialog` oferece Ajustar e Texto. `renderizacao-figura.ts` aplica giro/espelhamento à base, recorta e só depois desenha os textos: as anotações ficam legíveis, sem serem espelhadas ou giradas com a fotografia. Posição x/y é percentual da figura resultante; tamanho é pequeno/médio/grande e as cores são branco, preto, vermelho, amarelo ou azul, com contorno contrastante. Pode haver até 20 textos, cada um com ID único, até 500 caracteres e posição finita entre 0 e 100. A validação também exige corte positivo dentro da área e ângulo finito.
+### Módulos da edição
 
-Texto pode ser selecionado, movido por arraste/setas e excluído. A prévia usa limite de 1280 px; aplicar renderiza na resolução disponível e produz PNG com os textos incorporados aos pixels. A operação persiste os ajustes junto à derivação para reedição durante a elaboração. Restaurar imagem limpa corte, transformações e textos. Não cria caixas de texto independentes no HTML do laudo. `editor-figura.test.ts`, `editor-figura.component.test.tsx` e `imagem-editada.integration.test.ts` cobrem geometria, textos e reabertura simulada.
+| Responsabilidade | Local |
+|---|---|
+| Contrato, limites e validação de `AjustesFigura`, usados pelo main e pelo renderer | `src/shared/types/imagem-laudo.types.ts` |
+| Luz e cor, geometria, anotações e renderização, sem React | `src/renderer/features/figuras/edicao/` |
+| Ajustes, histórico, prévia e geração do resultado | `edicao/useEdicaoFigura.ts` |
+| Histórico genérico, comum ao croqui, limitado a 100 passos e só com parâmetros | `src/renderer/lib/historico.ts` |
+| Prévia e painel de cada ferramenta | `src/renderer/components/laudo/editor-figura/` |
+
+A ordem de renderização é foto, luz e cor, giro e espelhamento, recorte, marcações e textos. A luz e cor vem antes do giro para que inverter as cores não escureça os cantos brancos; números e textos vêm depois e ficam legíveis em qualquer giro ou espelhamento.
+
+Marcações guardam pontos em percentual da foto original: 1 no marcador, 2 na seta e 4 nas formas. Textos usam a mesma referência, com `referencia: 'imagem'`, e por isso podem ficar fora do recorte. Um texto sem esse campo tem posição relativa ao resultado, entre 0 e 100, e é convertido para a foto ao abrir, sem mudar de lugar. O limite é de 40 marcações, com números de 0 a 999, e 20 textos de até 500 caracteres, todos com ID único. A validação também exige valores inteiros de −100 a 100 em luz e cor (0 a 100 na nitidez), corte positivo dentro da área e ângulo finito. Campos neutros são omitidos do JSON.
+
+A prévia tem até 1280 px, ou 2560 px com zoom, e só refaz a luz e cor quando ela muda; mover o recorte não redesenha a foto. **Aplicar ajustes** processa a resolução disponível em faixas, devolvendo o controle à interface entre elas, e codifica com `canvas.toBlob`. A nitidez lê uma margem em volta de cada faixa para não deixar emendas. Marcações e textos são incorporados aos pixels e não criam elementos no HTML do laudo.
+
+`gerarFiguraEditada()` define o formato pela imagem-base: JPEG ou WebP geram JPEG de qualidade 0,92; PNG, GIF e BMP geram PNG, para conservar traços e letras de croquis e capturas. `nomeArquivoFiguraEditada()` dá ao arquivo a extensão correspondente. A operação persiste os ajustes junto à derivação para reedição durante a elaboração.
+
+`figura-ajustes.test.ts` cobre a validação e os tratamentos informados; `figura-tom.test.ts`, os pixels de luz e cor e as faixas; `editor-figura.test.ts`, geometria, anotações, ordem de renderização e formato; `editor-figura.component.test.tsx`, a janela; `imagem-editada.integration.test.ts`, a persistência e a reabertura. Aparência, arraste e desempenho exigem conferência no Electron.
+
+## Nota de tratamento abaixo da legenda
+
+Figura com ajuste de luz ou cor recebe uma linha própria depois do `figcaption`, como `Tratamento da imagem: brilho, contraste e sombras.` A nota lista só o que foi aplicado, em ordem fixa e sem valores. Recorte, giro, espelhamento, marcações e textos não entram. A opção **Informar o tratamento abaixo da legenda** aparece no editor de imagem quando há tratamento e vem ligada; desligá-la retira a nota.
+
+`features/figuras/nota-tratamento.ts` centraliza texto, leitura e gravação. A linha é um `div.nota-tratamento-figura` não editável, com os tratamentos em `data-tratamentos`; o seletor fica em `src/shared/figura/html.ts`. A descrição do perito não é alterada, e a figura que só tem número também recebe a nota.
+
+- Reescrever, renumerar ou recriar a legenda e reorganizar figuras conservam a nota. Substituir a foto troca a nota pela da nova imagem ou a retira.
+- `prepararImagemEditorLaudo()` devolve `tratamentos` a partir de `ajustes_json`: lista vazia significa nota desligada ou sem tratamento; ausência do campo significa que não há registro válido dos ajustes, e então vale o que a figura do documento informa.
+- A conclusão conserva a nota no HTML, embora descarte `ajustes_json`. Ao reeditar uma figura sem esse registro, os tratamentos lidos da nota entram em `tratamentosAnteriores` e se somam aos novos.
+- Uma nota no formato entre parênteses, escrita no fim da própria legenda, é reconhecida e passa para a linha própria quando a figura é editada ou a legenda é reescrita.
+
+O bloqueio de edição está em `protecao-estrutura.ts`, e a saída em DOCX e ODT, em [Exportação](exportar_laudo.md#figuras-locais-e-proporção-no-docx). `nota-tratamento-figura.test.ts` cobre essas regras no DOM; `imagem-laudo-previa.integration.test.ts` e `conclusao-imagens-laudo.integration.test.ts` cobrem a leitura do registro e a permanência após concluir.
 
 ## Figuras isoladas e moldura legada
 

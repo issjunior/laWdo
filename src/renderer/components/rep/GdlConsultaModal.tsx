@@ -1,3 +1,4 @@
+import { MensagemCurta } from '@/components/ui/mensagem-curta';
 import { DadosAdicionaisPecaGdl } from './DadosAdicionaisPecaGdl';
 import { DadosAdicionaisPecaI801Gdl } from './DadosAdicionaisPecaI801Gdl';
 import type { ResultadoImportacaoGdl } from '@shared/types/gdl-importacao.types';
@@ -35,8 +36,6 @@ import {
   Network,
   RefreshCw,
   CheckCircle,
-  XCircle,
-  AlertTriangle,
   Loader2,
   ArrowRight,
   ArrowLeft,
@@ -821,35 +820,28 @@ export const GdlConsultaModal: React.FC<GdlConsultaModalProps> = ({
           <>
             <div className="flex-1 overflow-y-auto min-h-0 space-y-4 px-1">
               {preTeste && (
-                <Alert variant={preTeste.ok ? 'default' : 'destructive'}>
-                  <div className="flex items-start gap-2">
-                    {preTeste.ok ? (
-                      <CheckCircle className="h-4 w-4 text-green-600 mt-0.5" />
-                    ) : (
-                      <XCircle className="h-4 w-4 mt-0.5" />
+                <Alert variant={preTeste.ok ? 'sucesso' : 'destructive'}>
+                  <AlertDescription className="space-y-1">
+                    <p>{getPreTesteMensagem()}</p>
+                    {!preTeste.ok && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={handleTestarConexao}
+                        disabled={preTesteTestando}
+                        className="mt-2"
+                      >
+                        Testar novamente
+                      </Button>
                     )}
-                    <AlertDescription className="space-y-1">
-                      <p>{getPreTesteMensagem()}</p>
-                      {!preTeste.ok && (
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={handleTestarConexao}
-                          disabled={preTesteTestando}
-                          className="mt-2"
-                        >
-                          Testar novamente
-                        </Button>
-                      )}
-                      {preTeste.rede && (
-                        <div className="flex flex-wrap gap-2 pt-1">
-                          <Badge variant={preTeste.rede.sucesso ? 'secondary' : 'destructive'} className="text-xs">
-                            Rede: {preTeste.rede.sucesso ? 'OK' : 'Falha'}
-                          </Badge>
-                        </div>
-                      )}
-                    </AlertDescription>
-                  </div>
+                    {preTeste.rede && (
+                      <div className="flex flex-wrap gap-2 pt-1">
+                        <Badge variant={preTeste.rede.sucesso ? 'secondary' : 'destructive'} className="text-xs">
+                          Rede: {preTeste.rede.sucesso ? 'OK' : 'Falha'}
+                        </Badge>
+                      </div>
+                    )}
+                  </AlertDescription>
                 </Alert>
               )}
 
@@ -861,7 +853,6 @@ export const GdlConsultaModal: React.FC<GdlConsultaModalProps> = ({
               )}
 
               <Alert variant="atencao">
-                <AlertTriangle className="size-4" />
                 <AlertTitle>Status da REP no GDL</AlertTitle>
                 <AlertDescription className="text-sm leading-relaxed text-muted-foreground">
                   A consulta detalhada pode alterar o status da REP para <GdlStatusBadge status="Laudo em Execução" /> no GDL.
@@ -906,7 +897,7 @@ export const GdlConsultaModal: React.FC<GdlConsultaModalProps> = ({
                         className={anoManualErro ? 'border-destructive' : ''}
                       />
                       {anoManualErro && (
-                        <p className="text-xs text-destructive mt-1">{anoManualErro}</p>
+                        <MensagemCurta className="mt-1">{anoManualErro}</MensagemCurta>
                       )}
                     </div>
                   )}
@@ -914,7 +905,7 @@ export const GdlConsultaModal: React.FC<GdlConsultaModalProps> = ({
               </div>
 
               {erro && (
-                <Alert variant={erroDeCredenciais ? 'atencao' : 'destructive'}>
+                <Alert variant={erroDeCredenciais || avisoNaturezaEmDesenvolvimento ? 'atencao' : 'destructive'}>
                   <AlertDescription className="space-y-2">
                     <p>
                       {avisoNaturezaEmDesenvolvimento ? (
@@ -983,8 +974,7 @@ export const GdlConsultaModal: React.FC<GdlConsultaModalProps> = ({
             )}
             {buscando && <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" />Consultando os detalhes da REP...</p>}
             {identificacao.detalhes?.origemNatureza === 'detalhes' && <p className="text-sm text-muted-foreground">Natureza confirmada na página da REP.</p>}
-            {naturezaSemImportacao && <Alert>
-              <AlertTriangle className="size-4" />
+            {naturezaSemImportacao && <Alert variant="atencao">
               <AlertTitle>Exame ainda em desenvolvimento</AlertTitle>
               <AlertDescription className="space-y-3">
                 <p>O formulário para a natureza de exame <strong className="font-semibold text-foreground">{identificacao.identificacao.textoOriginal || codigoIdentificado}</strong> ainda está em desenvolvimento no laWdo. Os dados não foram importados.</p>
@@ -1097,9 +1087,9 @@ export const GdlConsultaModal: React.FC<GdlConsultaModalProps> = ({
                               </SelectContent>
                             </Select>
                             {exigeSelecaoOrigem && (
-                              <p id="gdl-origem-ajuda" className="text-xs text-amber-700 dark:text-amber-400">
+                              <MensagemCurta id="gdl-origem-ajuda" variant="atencao">
                                 O GDL não retornou BO, IP ou Ofício. Escolha uma origem para continuar.
-                              </p>
+                              </MensagemCurta>
                             )}
                           </div>
                         )}
@@ -1167,7 +1157,6 @@ export const GdlConsultaModal: React.FC<GdlConsultaModalProps> = ({
 
               {!!avisosDestacados.length && (
                 <Alert variant="atencao">
-                  <AlertTriangle className="h-4 w-4" />
                   <AlertDescription>
                     {avisosDestacados.map(aviso => <p key={`${aviso.codigo}-${aviso.mensagem}`}>{aviso.mensagem}</p>)}
                   </AlertDescription>
@@ -1228,7 +1217,6 @@ export const GdlConsultaModal: React.FC<GdlConsultaModalProps> = ({
 
               {temDadosExistentes && (
                 <Alert variant="atencao">
-                  <AlertTriangle className="h-4 w-4" />
                   <AlertDescription>
                     <p className="font-medium mb-1">O formulário já possui dados preenchidos.</p>
                     <div className="flex gap-4 mt-2">

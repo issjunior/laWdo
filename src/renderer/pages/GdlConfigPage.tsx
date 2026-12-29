@@ -1,3 +1,5 @@
+import { MensagemCurta } from '@/components/ui/mensagem-curta';
+import { AlertaAndamento } from '@/components/ui/alerta-andamento';
 import { useConexaoGdl } from '@/hooks/useConexaoGdl';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -5,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { CampoSegredo } from '@/components/ui/campo-segredo';
 import { Label } from '@/components/ui/label';
-import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import {
   Select,
@@ -25,7 +27,6 @@ import {
   Database,
   CheckCircle,
   XCircle,
-  AlertTriangle,
   Wifi,
   Shield,
   FlaskConical,
@@ -134,7 +135,7 @@ function formatarCPF(v: string): string {
 }
 
 export const GdlConfigPage: React.FC = () => {
-  const { estado: estadoConexao, resumo: conexaoCompartilhada, conferirCertificado } = useConexaoGdl();
+  const { resumo: conexaoCompartilhada } = useConexaoGdl();
   const [ambiente, setAmbiente] = useState('producao');
   const [homologacaoHabilitada, setHomologacaoHabilitada] = useState(false);
   const [estadoPreferencias, setEstadoPreferencias] = useState<EstadoLeitura>('carregando');
@@ -146,6 +147,7 @@ export const GdlConfigPage: React.FC = () => {
   const [erroEstadoValidacao, setErroEstadoValidacao] = useState<string | null>(null);
   const [ambienteValidacao, setAmbienteValidacao] = useState<string | null>(null);
   const [salvandoHabilitacao, setSalvandoHabilitacao] = useState(false);
+  const [erroHomologacao, setErroHomologacao] = useState<string | null>(null);
   const [listagemHabilitada, setListagemHabilitada] = useState(false);
   const [preferenciaCarregada, setPreferenciaCarregada] = useState(false);
   const [salvandoListagem, setSalvandoListagem] = useState(false);
@@ -176,6 +178,7 @@ export const GdlConfigPage: React.FC = () => {
   const [validandoCredenciais, setValidandoCredenciais] = useState(false);
   const [erroValidacao, setErroValidacao] = useState<string | null>(null);
   const [sucessoValidacao, setSucessoValidacao] = useState<string | null>(null);
+  const carregamentoPreferenciasAtual = useRef(0);
   const carregamentoCredenciaisAtual = useRef(0);
   const carregamentoValidacaoAtual = useRef(0);
   const carregamentoListagemAtual = useRef(0);
@@ -213,14 +216,17 @@ export const GdlConfigPage: React.FC = () => {
   }, []);
 
   const carregarConfigs = useCallback(async () => {
+    const carregamento = ++carregamentoPreferenciasAtual.current;
     setEstadoPreferencias('carregando');
     setErroPreferencias(null);
     try {
       const preferencias = await obterPreferenciasAmbienteGdlEstritas();
+      if (carregamento !== carregamentoPreferenciasAtual.current) return;
       setHomologacaoHabilitada(preferencias.homologacaoHabilitada);
       setAmbiente(preferencias.ambiente);
       setEstadoPreferencias('pronto');
     } catch (falha: unknown) {
+      if (carregamento !== carregamentoPreferenciasAtual.current) return;
       setErroPreferencias(getMensagemErro(falha, 'Não foi possível ler as preferências de ambiente do GDL.'));
       setEstadoPreferencias('erro');
     }
@@ -420,6 +426,7 @@ export const GdlConfigPage: React.FC = () => {
   const handleHabilitarHomologacao = async (habilitar: boolean) => {
     if (estadoPreferencias !== 'pronto') return;
     setErro(null);
+    setErroHomologacao(null);
     setSalvandoHabilitacao(true);
     try {
       if (habilitar) {
@@ -443,7 +450,7 @@ export const GdlConfigPage: React.FC = () => {
       setHomologacaoHabilitada(habilitar);
 
     } catch (falha: unknown) {
-      setErro(getMensagemErro(falha, 'Não foi possível atualizar o acesso à Homologação.'));
+      setErroHomologacao(getMensagemErro(falha, 'Não foi possível atualizar o acesso à Homologação.'));
     } finally {
       setSalvandoHabilitacao(false);
     }
@@ -574,11 +581,12 @@ export const GdlConfigPage: React.FC = () => {
   return (
     <div className="container mx-auto p-4 md:p-6 space-y-6">
       <div>
-        <h1 className="text-2xl md:text-3xl font-bold flex items-center gap-2">
+        <h1 className="text-2xl md:text-3xl font-bold flex flex-wrap items-center gap-2">
           <Database className="h-6 w-6 text-primary" />
           API GDL
-          <Badge variant={estadoPreferencias === 'pronto' && ambiente === 'producao' ? 'default' : 'secondary'} className="text-xs">
-            {estadoPreferencias === 'pronto' ? `Ambiente selecionado: ${ambienteLabel}` : 'Ambiente não confirmado'}
+          {ambienteConfirmado && <span className="text-sm font-normal text-muted-foreground">Ambiente selecionado:</span>}{' '}
+          <Badge variant={ambienteConfirmado && ambiente === 'producao' ? 'default' : 'secondary'} className="text-xs">
+            {ambienteConfirmado ? ambienteLabel : 'Ambiente não confirmado'}
           </Badge>
         </h1>
         <p className="text-muted-foreground mt-1">
@@ -586,39 +594,9 @@ export const GdlConfigPage: React.FC = () => {
         </p>
       </div>
 
-      {erro && (
-        <Alert variant="destructive">
-          <AlertDescription>{erro}</AlertDescription>
-        </Alert>
-      )}
-
-      {estadoConexao?.certificadoPendente && (
-        <Alert variant="atencao">
-          <AlertTriangle className="h-4 w-4" />
-          <AlertDescription className="flex flex-wrap items-center gap-3">
-            <span className="min-w-0 flex-1">{conexaoCompartilhada.mensagem}. {conexaoCompartilhada.orientacao}</span>
-            <Button type="button" variant="outline" size="sm" onClick={conferirCertificado}>Conferir certificado</Button>
-          </AlertDescription>
-        </Alert>
-      )}
-
-      {estadoPreferencias !== 'pronto' && (
-        <Alert variant={estadoPreferencias === 'erro' ? 'destructive' : 'default'}>
-          <AlertDescription className="flex items-center gap-3">
-            {estadoPreferencias === 'erro' ? erroPreferencias : 'Carregando preferências de ambiente do GDL...'}
-            {estadoPreferencias === 'erro' && <Button type="button" variant="outline" size="sm" onClick={() => void carregarConfigs()}>Tentar novamente</Button>}
-          </AlertDescription>
-        </Alert>
-      )}
-
       <Card>
         <CardHeader className="flex flex-col gap-3 space-y-0 sm:flex-row sm:items-start sm:justify-between">
-          <div className="space-y-1.5">
-            <CardTitle>Conexão</CardTitle>
-            <CardDescription>
-              Credenciais de acesso à API REST do GDL, armazenadas criptografadas localmente.
-            </CardDescription>
-          </div>
+          <CardTitle>Conexão</CardTitle>
           <Button
             type="button"
             variant={homologacaoHabilitada ? 'secondary' : 'outline'}
@@ -637,20 +615,41 @@ export const GdlConfigPage: React.FC = () => {
           </Button>
         </CardHeader>
         <CardContent className="space-y-6">
-          {!credenciaisProntas && estadoPreferencias === 'pronto' && (
-            <Alert variant={estadoCredenciais === 'erro' && ambienteCredenciais === ambiente ? 'destructive' : 'default'}>
+          {erroHomologacao && (
+            <Alert variant="destructive">
+              <AlertDescription>{erroHomologacao}</AlertDescription>
+            </Alert>
+          )}
+
+          <Alert variant="atencao">
+            <AlertTitle>Solicite seu acesso à API do GDL</AlertTitle>
+            <AlertDescription>
+              A integração só funciona para usuários com acesso liberado à API do GDL. Antes de configurar, abra um chamado para a DTEC pela intranet institucional e peça a liberação para o seu usuário.
+            </AlertDescription>
+          </Alert>
+          {estadoPreferencias === 'carregando' && (
+            <AlertaAndamento aoTentarNovamente={() => void carregarConfigs()}>Carregando preferências de ambiente do GDL...</AlertaAndamento>
+          )}
+          {estadoPreferencias === 'erro' && (
+            <Alert variant="destructive">
               <AlertDescription className="flex items-center gap-3">
-                {estadoCredenciais === 'erro' ? erroCredenciais : 'Carregando credenciais do ambiente...'}
-                {estadoCredenciais === 'erro' && <Button type="button" variant="outline" size="sm" onClick={() => void carregarCredenciaisAmbiente(ambiente)}>Tentar novamente</Button>}
+                {erroPreferencias}
+                <Button type="button" variant="outline" size="sm" onClick={() => void carregarConfigs()}>Tentar novamente</Button>
               </AlertDescription>
             </Alert>
           )}
-          {credenciaisProntas && credenciaisSalvas && (
-            <p className="text-sm text-muted-foreground">Há credenciais salvas para este ambiente. Altere os campos e salve para substituí-las.</p>
-          )}
+          {!credenciaisProntas && estadoPreferencias === 'pronto' && (estadoCredenciais === 'erro' ? (
+            <Alert variant="destructive">
+              <AlertDescription className="flex items-center gap-3">
+                {erroCredenciais}
+                <Button type="button" variant="outline" size="sm" onClick={() => void carregarCredenciaisAmbiente(ambiente)}>Tentar novamente</Button>
+              </AlertDescription>
+            </Alert>
+          ) : (
+            <AlertaAndamento aoTentarNovamente={() => void carregarCredenciaisAmbiente(ambiente)}>Carregando credenciais do ambiente...</AlertaAndamento>
+          ))}
           {credenciaisProntas && credenciaisIlegiveis && (
             <Alert variant="atencao">
-              <AlertTriangle className="h-4 w-4" />
               <AlertDescription>As credenciais salvas para este ambiente não puderam ser lidas neste computador e não foram enviadas ao GDL. Informe login, senha e CPF novamente e salve as configurações.</AlertDescription>
             </Alert>
           )}
@@ -766,7 +765,6 @@ export const GdlConfigPage: React.FC = () => {
             </p>
             {credenciaisProntas && credenciaisSalvas && !cpfSalvoValido && (
               <Alert variant="atencao">
-                <AlertTriangle className="h-4 w-4" />
                 <AlertDescription>Complete seu cadastro com um CPF válido e salve as configurações para usar as consultas complementares. A listagem de REPs continua disponível conforme sua configuração atual.</AlertDescription>
               </Alert>
             )}
@@ -784,8 +782,13 @@ export const GdlConfigPage: React.FC = () => {
 
           {salvarErro && (
             <Alert variant="destructive">
-              <AlertTriangle className="h-4 w-4" />
               <AlertDescription>{salvarErro}</AlertDescription>
+            </Alert>
+          )}
+
+          {erro && (
+            <Alert variant="destructive">
+              <AlertDescription>{erro}</AlertDescription>
             </Alert>
           )}
 
@@ -864,9 +867,9 @@ export const GdlConfigPage: React.FC = () => {
                     )}
 
                     {(diagnostico.rede?.erro || diagnostico.erro) && (
-                      <p className="text-sm text-red-600">
+                      <MensagemCurta>
                         {obterMensagemOrientadaErroGdl(diagnostico.rede?.erro || diagnostico.erro || '')}
-                      </p>
+                      </MensagemCurta>
                     )}
                   </div>
                 ) : (
@@ -893,14 +896,16 @@ export const GdlConfigPage: React.FC = () => {
                 </CardDescription>
               </CardHeader>
               <CardContent className="flex flex-1 flex-col gap-4">
-                {(!validacaoPronta || !credenciaisProntas) && estadoPreferencias === 'pronto' && (
-                  <Alert variant={estadoValidacao === 'erro' ? 'destructive' : 'default'}>
+                {!validacaoPronta && estadoPreferencias === 'pronto' && (estadoValidacao === 'erro' ? (
+                  <Alert variant="destructive">
                     <AlertDescription className="flex items-center gap-3">
-                      {estadoValidacao === 'erro' ? erroEstadoValidacao : 'Carregando o estado de validação...'}
-                      {estadoValidacao === 'erro' && <Button type="button" variant="outline" size="sm" onClick={() => void carregarValidacaoAmbiente(ambiente)}>Tentar novamente</Button>}
+                      {erroEstadoValidacao}
+                      <Button type="button" variant="outline" size="sm" onClick={() => void carregarValidacaoAmbiente(ambiente)}>Tentar novamente</Button>
                     </AlertDescription>
                   </Alert>
-                )}
+                ) : (
+                  <AlertaAndamento aoTentarNovamente={() => void carregarValidacaoAmbiente(ambiente)}>Carregando o estado de validação...</AlertaAndamento>
+                ))}
                 <div className="rounded-lg border p-3 space-y-2">
                   <div className="flex items-center gap-2">
                     <span className="font-medium text-sm">Status da sessão</span>
@@ -991,7 +996,7 @@ export const GdlConfigPage: React.FC = () => {
                       className={erroAnoManualValidacao ? 'border-destructive' : ''}
                     />
                     {erroAnoManualValidacao && (
-                      <p className="mt-1 text-xs text-destructive">{erroAnoManualValidacao}</p>
+                      <MensagemCurta className="mt-1">{erroAnoManualValidacao}</MensagemCurta>
                     )}
                   </div>
                 )}
@@ -1005,8 +1010,7 @@ export const GdlConfigPage: React.FC = () => {
             )}
 
             {sucessoValidacao && (
-              <Alert>
-                <CheckCircle className="h-4 w-4 text-green-600" />
+              <Alert variant="sucesso">
                 <AlertDescription>{sucessoValidacao}</AlertDescription>
               </Alert>
             )}

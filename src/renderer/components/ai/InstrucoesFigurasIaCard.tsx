@@ -1,3 +1,5 @@
+import { MensagemCurta } from '@/components/ui/mensagem-curta';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import React, { useState } from 'react';
 import { Images } from 'lucide-react';
 import { toast } from 'sonner';
@@ -85,7 +87,7 @@ export function InstrucoesFigurasIaCard({ instrucoes, onChange, podeSalvar, esta
                   <Input id={idLimite} type="number" min={1} max={LIMITE_PALAVRAS_MAXIMO} step={1} className="w-28" value={Number.isNaN(item.maxPalavras) ? '' : item.maxPalavras} onChange={evento => alterar(finalidade, { maxPalavras: evento.target.value === '' ? Number.NaN : Number(evento.target.value) })} />
                 </div>
                 {!instrucaoFiguraIaValida(item) && (
-                  <p role="alert" className="text-xs text-destructive">Preencha a instrução e use um número inteiro entre 1 e {LIMITE_PALAVRAS_MAXIMO}.</p>
+                  <MensagemCurta role="alert">Preencha a instrução e use um número inteiro entre 1 e {LIMITE_PALAVRAS_MAXIMO}.</MensagemCurta>
                 )}
                 <Button type="button" variant="ghost" size="sm" onClick={() => alterar(finalidade, INSTRUCOES_FIGURAS_IA_PADRAO[finalidade])}>
                   Restaurar padrão da {titulo.toLowerCase()}
@@ -94,8 +96,8 @@ export function InstrucoesFigurasIaCard({ instrucoes, onChange, podeSalvar, esta
             );
           })}
         </div>
+        {erro && <Alert variant="destructive"><AlertDescription>{erro}</AlertDescription></Alert>}
         <div className="flex flex-wrap items-center justify-end gap-3">
-          {erro && <p role="alert" className="text-sm text-destructive">{erro}</p>}
           <Button type="button" onClick={() => void salvar()} disabled={salvando || !podeSalvar || !validas}>
             {salvando ? 'Salvando...' : 'Salvar instruções de figuras'}
           </Button>

@@ -1,5 +1,4 @@
 import { useMemo, useState } from 'react';
-import { TriangleAlert } from 'lucide-react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import {
@@ -94,8 +93,7 @@ export function DialogoReescritaIa({
           </section>
         </div>
         {dadosMudaram && (
-          <Alert variant="destructive" className="max-h-32 overflow-y-auto">
-            <TriangleAlert className="size-4" aria-hidden="true" />
+          <Alert variant="atencao" className="max-h-32 overflow-y-auto">
             <AlertDescription className="text-xs">
               <p className="font-medium">Confira os dados antes de substituir.</p>
               {dados.removidos.length > 0 && <p>Saíram: {dados.removidos.join('; ')}</p>}

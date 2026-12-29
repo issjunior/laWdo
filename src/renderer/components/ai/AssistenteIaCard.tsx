@@ -164,7 +164,7 @@ export function AssistenteIaCard({
 
       <div className="bg-muted/20 p-3">
         {erro && (
-          <Alert variant="destructive" className="mb-3 py-2">
+          <Alert variant="destructive" className="mb-3">
             <AlertDescription>{erro}</AlertDescription>
           </Alert>
         )}

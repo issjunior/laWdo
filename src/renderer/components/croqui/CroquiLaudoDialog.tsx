@@ -1,18 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { Copy, ImagePlus, LibraryBig, Plus, Trash2 } from 'lucide-react';
+import { Copy, CopyPlus, ImagePlus, LibraryBig, Plus, Trash2 } from 'lucide-react';
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { FalhaArea } from '@/components/ui/falha-area';
 import { Input } from '@/components/ui/input';
 import { useRegistrarAlteracoesPendentes } from '@/contexts/AlteracoesPendentesContext';
 import { cn } from '@/lib/utils';
 import { interpretarCroqui } from '@shared/croqui/documento';
 import type { CroquiLaudoResumo, DocumentoCroqui, FiguraCroquiLaudo, RespostaCroquiLaudo } from '@shared/types/croqui.types';
 import { EditorCroqui, type ControleEditorCroqui } from './EditorCroqui';
+import { LimiteCroqui } from './LimiteCroqui';
 import { ModelosCroquiDialog, type CroquiNomeado } from './ModelosCroquiDialog';
 import { criarDocumento } from './objetos';
 import { PerguntaFundo } from './PerguntaFundo';
@@ -56,6 +58,9 @@ async function exigir<T>(chamada: Promise<RespostaCroquiLaudo<T>>, alternativa: 
 
 export function CroquiLaudoDialog({ laudoId, onFechar, situarFigura, aplicarFigura }: Props) {
   const [croquis, setCroquis] = useState<CroquiLaudoResumo[] | null>(null);
+  const [falhaLista, setFalhaLista] = useState<string | null>(null);
+  /** Croqui que não pôde ser aberto quando nenhum outro está em edição. */
+  const [falhaAbertura, setFalhaAbertura] = useState<{ croqui: CroquiLaudoResumo; erro: string } | null>(null);
   const [aberto, setAberto] = useState<{ chave: number; id: string; documento: DocumentoCroqui } | null>(null);
   const [nome, setNome] = useState('');
   const [estado, setEstado] = useState<EstadoRascunho>('salvo');
@@ -146,14 +151,30 @@ export function CroquiLaudoDialog({ laudoId, onFechar, situarFigura, aplicarFigu
     chaveRef.current += 1;
     setNome(croqui.nome);
     setAberto({ chave: chaveRef.current, id, documento: leitura.documento });
+    setFalhaAbertura(null);
     setEstado('salvo');
     registrarErro(null);
   };
 
+  const abrir = async (croqui: CroquiLaudoResumo) => {
+    try {
+      await carregar(croqui.id);
+    } catch (falha: unknown) {
+      if (!ativoRef.current) setFalhaAbertura({ croqui, erro: mensagem(falha) });
+      throw falha;
+    }
+  };
+
   const listar = async () => {
-    const lista = await exigir(window.ipcAPI.croquiLaudo.listar(laudoId), 'Não foi possível listar os croquis.');
-    setCroquis(lista);
-    return lista;
+    try {
+      const lista = await exigir(window.ipcAPI.croquiLaudo.listar(laudoId), 'Não foi possível listar os croquis.');
+      setCroquis(lista);
+      setFalhaLista(null);
+      return lista;
+    } catch (falha: unknown) {
+      setFalhaLista(mensagem(falha));
+      throw falha;
+    }
   };
 
   /** Uma operação por vez, sempre depois de gravar o croqui atual. */
@@ -174,7 +195,7 @@ export function CroquiLaudoDialog({ laudoId, onFechar, situarFigura, aplicarFigu
 
   const abrirMaisRecente = async (lista: CroquiLaudoResumo[]) => {
     const recente = [...lista].sort((a, b) => b.atualizadoEm.localeCompare(a.atualizadoEm))[0];
-    if (recente) await carregar(recente.id);
+    if (recente) await abrir(recente);
   };
 
   const operarRef = useRef(operar);
@@ -218,6 +239,21 @@ export function CroquiLaudoDialog({ laudoId, onFechar, situarFigura, aplicarFigu
     void criar(criarDocumento(), `Croqui ${numero}`);
   };
 
+  /** Saída para o rascunho que não pode mais ser gravado sobre o original. */
+  const salvarComoCopia = () => operar(async () => {
+    window.clearTimeout(esperaRef.current);
+    await filaRef.current;
+    const documento = documentoRef.current;
+    if (!documento) return;
+    const titulo = `Cópia de ${nomeRef.current.trim() || gravadoRef.current.nome}`.slice(0, 120);
+    const criado = await exigir(
+      window.ipcAPI.croquiLaudo.criar(laudoId, titulo, { ...documento, id: crypto.randomUUID() }), 'Não foi possível salvar a cópia.',
+    );
+    await carregar(criado.id);
+    await listar();
+    toast.success('Cópia salva. O croqui original não foi alterado.');
+  }, false);
+
   const abrirModelos = () => setModelos({
     atual: documentoRef.current ? { nome: nomeRef.current.trim() || gravadoRef.current.nome, documento: documentoRef.current } : undefined,
   });
@@ -242,6 +278,7 @@ export function CroquiLaudoDialog({ laudoId, onFechar, situarFigura, aplicarFigu
       throw new Error(resposta.error || 'Não foi possível excluir o croqui.');
     }
     if (eraAtivo) fecharCroqui();
+    if (falhaAbertura?.croqui.id === alvo.id) setFalhaAbertura(null);
     const lista = await listar();
     if (eraAtivo) await abrirMaisRecente(lista);
   }, ativoRef.current?.id !== alvo.id);
@@ -312,7 +349,7 @@ export function CroquiLaudoDialog({ laudoId, onFechar, situarFigura, aplicarFigu
             {(croquis ?? []).map(croqui => (
               <div key={croqui.id} className={cn('rounded-md border p-2', croqui.id === aberto?.id && 'border-primary bg-accent/50')}>
                 <button type="button" className="block w-full truncate text-left text-sm font-medium" aria-current={croqui.id === aberto?.id}
-                  disabled={ocupado} onClick={() => { if (croqui.id !== aberto?.id) void operar(() => carregar(croqui.id)); }}>
+                  disabled={ocupado} onClick={() => { if (croqui.id !== aberto?.id) void operar(() => abrir(croqui)); }}>
                   {croqui.nome}
                 </button>
                 <div className="mt-1 flex items-center justify-between gap-1">
@@ -327,30 +364,48 @@ export function CroquiLaudoDialog({ laudoId, onFechar, situarFigura, aplicarFigu
           </nav>
           <div className="min-h-0 min-w-0 overflow-auto">
             {aberto ? (
-              <EditorCroqui
-                key={aberto.chave}
-                ref={editorRef}
-                documentoInicial={aberto.documento}
-                onMudanca={documento => { documentoRef.current = documento; agendar(); }}
-                onSalvar={() => { void salvarRascunho(); }}
-                cabecalho={(
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Input aria-label="Nome do croqui" className="h-8 w-56" maxLength={120} value={nome}
-                      onChange={evento => { setNome(evento.target.value); nomeRef.current = evento.target.value; agendar(); }} />
-                    <span className={cn('text-sm', estado === 'falha' ? 'text-destructive' : 'text-muted-foreground')} role="status">
-                      Ilustração sem escala · {textoRascunho}{estado === 'falha' && erro ? `: ${erro}` : ''}
-                    </span>
-                    {estado === 'falha' && <Button type="button" variant="outline" size="sm" onClick={() => { void salvarRascunho(); }}>Tentar novamente</Button>}
-                    <Button type="button" size="sm" className="ml-auto" disabled={ocupado} onClick={aplicar}>
-                      <ImagePlus />{situacaoAtiva ? 'Atualizar figura' : 'Inserir no laudo'}
-                    </Button>
-                  </div>
-                )}
-              />
+              <LimiteCroqui key={aberto.chave} titulo="O desenho encontrou um problema"
+                descricao="O laudo e a última versão deste croqui continuam disponíveis."
+                acoes={tentar => <Button type="button" variant="outline" onClick={() => {
+                  const documento = documentoRef.current;
+                  if (documento) setAberto(atual => atual && { ...atual, documento });
+                  tentar();
+                }}>Tentar novamente</Button>}>
+                <EditorCroqui
+                  ref={editorRef}
+                  documentoInicial={aberto.documento}
+                  onMudanca={documento => { documentoRef.current = documento; agendar(); }}
+                  onSalvar={() => { void salvarRascunho(); }}
+                  cabecalho={(
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Input aria-label="Nome do croqui" className="h-8 w-56" maxLength={120} value={nome}
+                        onChange={evento => { setNome(evento.target.value); nomeRef.current = evento.target.value; agendar(); }} />
+                      <span className={cn('text-sm', estado === 'falha' ? 'text-red-700 dark:text-red-400' : 'text-muted-foreground')} role="status">
+                        Ilustração sem escala · {textoRascunho}{estado === 'falha' && erro ? `: ${erro}` : ''}
+                      </span>
+                      {estado === 'falha' && <Button type="button" variant="outline" size="sm" onClick={() => { void salvarRascunho(); }}>Tentar novamente</Button>}
+                      {estado === 'falha' && <Button type="button" variant="outline" size="sm" disabled={ocupado} onClick={() => { void salvarComoCopia(); }}><CopyPlus />Salvar como cópia</Button>}
+                      <Button type="button" size="sm" className="ml-auto" disabled={ocupado} onClick={aplicar}>
+                        <ImagePlus />{situacaoAtiva ? 'Atualizar figura' : 'Inserir no laudo'}
+                      </Button>
+                    </div>
+                  )}
+                />
+              </LimiteCroqui>
+            ) : falhaAbertura ? (
+              <FalhaArea className="h-full" titulo={`Não foi possível abrir ${falhaAbertura.croqui.nome}`}
+                acao={<Button type="button" variant="outline" disabled={ocupado} onClick={() => { void operar(() => abrir(falhaAbertura.croqui)); }}>Tentar novamente</Button>}>
+                {falhaAbertura.erro} Você também pode escolher outro croqui na lista.
+              </FalhaArea>
+            ) : falhaLista && croquis === null ? (
+              <FalhaArea className="h-full" titulo="Não foi possível carregar os croquis"
+                acao={<Button type="button" variant="outline" disabled={ocupado} onClick={() => { void operar(async () => { await abrirMaisRecente(await listar()); }); }}>Tentar novamente</Button>}>
+                {falhaLista}
+              </FalhaArea>
             ) : (
               <div className="flex h-full flex-col items-center justify-center gap-3 text-sm text-muted-foreground">
                 {croquis === null ? <p>Carregando croquis...</p> : <>
-                  <p>Nenhum croqui neste laudo.</p>
+                  <p>{croquis.length ? 'Escolha um croqui na lista.' : 'Nenhum croqui neste laudo.'}</p>
                   <Button type="button" disabled={ocupado} onClick={criarNovo}><Plus />Criar croqui</Button>
                 </>}
               </div>

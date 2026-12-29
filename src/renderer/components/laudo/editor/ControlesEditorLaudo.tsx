@@ -17,6 +17,8 @@ import {
   FileText,
   Layers3,
   Loader2,
+  PanelBottom,
+  PanelTop,
   Save,
   RefreshCw,
 } from 'lucide-react';
@@ -29,6 +31,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import type { ParteApresentacaoLaudo } from '@shared/configuracoes/apresentacao-laudo';
 import type { EstadoSalvamentoLaudo } from '@/hooks/useGerenciadorAlteracoesLaudo';
 import { cn } from '@/lib/utils';
 export { obterClasseBadgeStatusLocal as obterClasseBadgeStatusLaudo } from '@/lib/status-visual';
@@ -283,6 +286,11 @@ export function CabecalhoEditorLaudo({
   );
 }
 
+const PARTES_APRESENTACAO: Array<{ parte: ParteApresentacaoLaudo; rotulo: string; dica: string; icone: LucideIcon }> = [
+  { parte: 'cabecalho', rotulo: 'Cabeçalho', dica: 'Editar o cabeçalho somente deste laudo', icone: PanelTop },
+  { parte: 'fechamento', rotulo: 'Fechamento', dica: 'Editar o fechamento somente deste laudo', icone: PanelBottom },
+];
+
 interface BarraEditorLaudoProps {
   bloqueado?: boolean;
   modoConteudo: ModoConteudoLaudo;
@@ -290,6 +298,8 @@ interface BarraEditorLaudoProps {
   onModoConteudoChange: (modo: ModoConteudoLaudo) => void;
   onModoOrganizacaoChange: (modo: ModoOrganizacaoLaudo) => void;
   onAbrirIndicePlaceholders?: () => void;
+  /** Ausente quando o cabeçalho e o fechamento do laudo não podem ser alterados. */
+  onEditarApresentacao?: (parte: ParteApresentacaoLaudo) => void;
 }
 
 export function BarraEditorLaudo({
@@ -299,6 +309,7 @@ export function BarraEditorLaudo({
   onModoConteudoChange,
   onModoOrganizacaoChange,
   onAbrirIndicePlaceholders = () => undefined,
+  onEditarApresentacao,
 }: BarraEditorLaudoProps) {
   return (
     <div className="flex min-w-0 flex-wrap items-end gap-3 border-t pt-4">
@@ -357,6 +368,28 @@ export function BarraEditorLaudo({
           { valor: 'multi', rotulo: 'Por seções', icone: Layers3 },
         ]}
       />
+      {onEditarApresentacao && (
+        <div className="flex min-w-0 flex-col gap-1.5">
+          <span className="text-xs font-medium text-muted-foreground">Somente neste laudo</span>
+          <div role="group" aria-label="Somente neste laudo" className="flex min-w-0 items-center gap-1 rounded-lg border bg-muted/50 p-1">
+            {PARTES_APRESENTACAO.map(({ parte, rotulo, dica, icone: Icone }) => (
+              <Button
+                key={parte}
+                type="button"
+                variant="ghost"
+                size="sm"
+                title={dica}
+                disabled={bloqueado}
+                onClick={() => onEditarApresentacao(parte)}
+                className="h-8 min-w-0 gap-1.5 px-2.5 text-xs"
+              >
+                <Icone className="size-3.5" />
+                <span className="truncate">{rotulo}</span>
+              </Button>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

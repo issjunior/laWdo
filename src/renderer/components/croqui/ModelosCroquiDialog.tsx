@@ -6,7 +6,10 @@ import {
 } from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { FalhaArea } from '@/components/ui/falha-area';
+import { Input } from '@/components/ui/input';
 import type { DocumentoCroqui, ModeloCroquiResumo, RespostaModeloCroqui } from '@shared/types/croqui.types';
+import { normalizarBusca } from './paleta';
 import { SalvarModeloDialog } from './SalvarModeloDialog';
 
 export interface CroquiNomeado {
@@ -31,18 +34,23 @@ async function exigir<T>(chamada: Promise<RespostaModeloCroqui<T>>): Promise<{ d
 
 export function ModelosCroquiDialog({ atual, onUsar, onFechar }: Props) {
   const [modelos, setModelos] = useState<ModeloCroquiResumo[] | null>(null);
+  const [falha, setFalha] = useState<string | null>(null);
+  const [busca, setBusca] = useState('');
   const [ocupado, setOcupado] = useState(false);
   const [aSalvar, setASalvar] = useState<CroquiNomeado | null>(null);
   const [aUsar, setAUsar] = useState<ModeloCroquiResumo | null>(null);
   const [aExcluir, setAExcluir] = useState<ModeloCroquiResumo | null>(null);
 
+  const encontrados = modelos?.filter(modelo => normalizarBusca(modelo.nome).includes(normalizarBusca(busca)));
+
   const listar = useCallback(async () => {
     try {
       const lista = await exigir(window.ipcAPI.croquiModelo.listar());
       if (lista) setModelos(lista.data);
-    } catch (falha: unknown) {
-      setModelos([]);
-      toast.error(falha instanceof Error ? falha.message : 'Erro inesperado');
+      setFalha(null);
+    } catch (erro: unknown) {
+      setModelos(null);
+      setFalha(erro instanceof Error ? erro.message : 'Erro inesperado');
     }
   }, []);
   useEffect(() => { void listar(); }, [listar]);
@@ -90,12 +98,20 @@ export function ModelosCroquiDialog({ atual, onUsar, onFechar }: Props) {
         <div className="flex flex-wrap gap-2">
           {atual && <Button type="button" variant="outline" size="sm" disabled={ocupado} onClick={() => setASalvar(atual)}><Save />Salvar o croqui atual</Button>}
           <Button type="button" variant="outline" size="sm" disabled={ocupado} onClick={() => { void importar(); }}><FileUp />Importar arquivo</Button>
+          {Boolean(modelos?.length) && <Input type="search" value={busca} aria-label="Buscar modelo" placeholder="Buscar modelo" className="ml-auto h-8 w-56" onChange={evento => setBusca(evento.target.value)} />}
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto">
-          {modelos === null && <p className="py-8 text-center text-sm text-muted-foreground">Carregando modelos...</p>}
+          {falha && (
+            <FalhaArea titulo="Não foi possível carregar a biblioteca"
+              acao={<Button type="button" variant="outline" onClick={() => { setFalha(null); void listar(); }}>Tentar novamente</Button>}>
+              {falha}
+            </FalhaArea>
+          )}
+          {modelos === null && !falha && <p className="py-8 text-center text-sm text-muted-foreground">Carregando modelos...</p>}
           {modelos?.length === 0 && <p className="py-8 text-center text-sm text-muted-foreground">Nenhum modelo na biblioteca.</p>}
+          {Boolean(modelos?.length) && !encontrados?.length && <p className="py-8 text-center text-sm text-muted-foreground">Nenhum modelo encontrado. Tente outro nome.</p>}
           <ul className="grid grid-cols-2 gap-3 md:grid-cols-3">
-            {modelos?.map(modelo => (
+            {encontrados?.map(modelo => (
               <li key={modelo.id} className="flex flex-col gap-2 rounded-md border p-2">
                 <img src={modelo.miniatura} alt={`Miniatura de ${modelo.nome}`} className="h-32 w-full rounded border bg-white object-contain" />
                 <div>

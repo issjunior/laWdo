@@ -1,3 +1,4 @@
+import { MensagemCurta } from '@/components/ui/mensagem-curta';
 import { esperaIpcInformativa } from '@shared/desempenho/esperas-ipc';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Activity, Download } from 'lucide-react';
@@ -99,7 +100,7 @@ export function DesempenhoTab() {
         </Select>
         <Badge variant={detalhada ? 'default' : 'secondary'}>{detalhada ? 'Detalhado ativo' : `Perfil ${estado?.perfil ?? 'importante'}`}</Badge>
         {restanteSegundos !== null && <span className="text-xs text-muted-foreground">{Math.floor(restanteSegundos / 60)}m {restanteSegundos % 60}s restantes</span>}
-        {(estado?.eventosDescartados ?? 0) > 0 && <span className="text-xs text-amber-600">{estado?.eventosDescartados} evento(s) descartado(s) para proteger o desempenho.</span>}
+        {(estado?.eventosDescartados ?? 0) > 0 && <MensagemCurta variant="atencao">{estado?.eventosDescartados} evento(s) descartado(s) para proteger o desempenho.</MensagemCurta>}
         <CapturaLogsControle sondas={['desempenho']} compacto />
         <Button variant="outline" onClick={exportar}><Download className="mr-2 h-4 w-4" />Exportar CSV de desempenho</Button>
       </CardContent>

@@ -60,6 +60,8 @@ Ao revisar PRs, especialmente automáticos:
 - tratar major de `github-actions` como mudança de infraestrutura de CI;
 - validar `type-check`, `lint`, `test` e, quando aplicável, `test:coverage` antes de misturar PR automático com feature.
 
+`htmlparser2`, `domutils` e `dom-serializer` definem o formato gravado nos laudos. O `overrides` de `package.json` fixa as versões dos dois últimos sob a chave `htmlparser2@<versão>`, que precisa acompanhar a versão instalada do `htmlparser2`; o `dom-serializer` 3.2.0 altera a gravação dos acentos. Se `src/__tests__/main/gravacao-html-laudo.test.ts` falhar após uma atualização, avalie os laudos já salvos antes de mudar o valor esperado.
+
 ## Graphify
 
 Knowledge graph local para consultar relações entre arquivos e funções. O pacote é `graphifyy` (PyPI); o comando é `graphify`.

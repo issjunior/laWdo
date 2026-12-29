@@ -3,7 +3,7 @@ import path from 'path';
 import fs from 'fs';
 import sharp from 'sharp';
 import { randomUUID } from 'node:crypto';
-import type { DocumentoExportacao, MargensExportacao } from '../../shared/types/exportacao.types.js';
+import type { DocumentoExportacao, MargensExportacao, ParagrafoExportacao } from '../../shared/types/exportacao.types.js';
 import { obterNomeArquivoLaudo } from '../../shared/utils/nomes-documentos-rep.js';
 import type {
   ParagraphChild,
@@ -41,20 +41,33 @@ export interface ExportarParams {
 
 type TipoImagemDocx = 'jpg' | 'png' | 'gif' | 'bmp';
 
+function paragrafoValido(valor: unknown): valor is ParagrafoExportacao {
+  const paragrafo = valor as Partial<ParagrafoExportacao> | null;
+  return paragrafo?.tipo === 'paragrafo' && Array.isArray(paragrafo.trechos) && paragrafo.trechos.every(t => t && typeof t.texto === 'string');
+}
+
+function figuraValida(bloco: FiguraExportacao): boolean {
+  return typeof bloco.base64 === 'string' && typeof bloco.formato === 'string'
+    && (bloco.alturaParPercentual === undefined || alturaParFigurasValida(bloco.alturaParPercentual))
+    && (bloco.enquadramento === undefined || enquadramentoParFigurasValido(bloco.enquadramento))
+    && (bloco.ajusteVisualPar === undefined || ajusteVisualParFigurasValido(bloco.ajusteVisualPar))
+    && (bloco.linhaInteira === undefined || typeof bloco.linhaInteira === 'boolean')
+    && (bloco.legenda === undefined || paragrafoValido(bloco.legenda))
+    && (bloco.notaTratamento === undefined || paragrafoValido(bloco.notaTratamento));
+}
+
 function documentoValido(valor: unknown): valor is DocumentoExportacao {
   if (!valor || typeof valor !== 'object') return false;
   const d = valor as Partial<DocumentoExportacao>;
   if (d.versao !== 1 || typeof d.fontePadrao !== 'string' || !Number.isFinite(d.tamanhoPadraoPt) || !Array.isArray(d.secoes)) return false;
   return d.secoes.every(secao => secao && typeof secao === 'object' && Array.isArray(secao.blocos) && secao.blocos.every(bloco => {
     if (!bloco || typeof bloco !== 'object' || !('tipo' in bloco)) return false;
-    if (bloco.tipo === 'paragrafo') return Array.isArray(bloco.trechos) && bloco.trechos.every(t => t && typeof t.texto === 'string');
+    if (bloco.tipo === 'paragrafo') return paragrafoValido(bloco);
     if (bloco.tipo === 'lista') return typeof bloco.ordenada === 'boolean' && Number.isInteger(bloco.nivel) && Array.isArray(bloco.itens) && bloco.itens.every(item => Array.isArray(item.trechos));
     if (bloco.tipo === 'tabela') return Array.isArray(bloco.linhas) && bloco.linhas.every(linha => Array.isArray(linha) && linha.every(celula => Array.isArray(celula.paragrafos)
-      && (celula.margemInternaPx === undefined || (Number.isFinite(celula.margemInternaPx) && celula.margemInternaPx >= 0 && celula.margemInternaPx <= 50))));
-    if (bloco.tipo === 'figura') return typeof bloco.base64 === 'string' && typeof bloco.formato === 'string'
-      && (bloco.alturaParPercentual === undefined || alturaParFigurasValida(bloco.alturaParPercentual))
-      && (bloco.enquadramento === undefined || enquadramentoParFigurasValido(bloco.enquadramento))
-      && (bloco.ajusteVisualPar === undefined || ajusteVisualParFigurasValido(bloco.ajusteVisualPar));
+      && (celula.margemInternaPx === undefined || (Number.isFinite(celula.margemInternaPx) && celula.margemInternaPx >= 0 && celula.margemInternaPx <= 50))
+      && (celula.blocos === undefined || (Array.isArray(celula.blocos) && celula.blocos.every(item => item && typeof item === 'object' && (item.tipo !== 'figura' || figuraValida(item)))))));
+    if (bloco.tipo === 'figura') return figuraValida(bloco);
     if (bloco.tipo === 'quebra-pagina') return true;
     return bloco.tipo === 'linha-horizontal';
   }));
@@ -209,7 +222,7 @@ export async function gerarDOCXCanonico(documento: DocumentoExportacao, cabecalh
       const alturaFonte = Math.max(1, Math.round(larguraFonte / proporcaoSaida));
       const bytes = await sharp(dados, { limitInputPixels: 100_000_000, animated: false, failOn: 'warning' })
         .rotate()
-        .resize({ width: larguraFonte, height: alturaFonte, fit: bloco.ajusteVisualPar === 'preencher' ? 'cover' : 'contain', position: 'centre', background: '#ffffff', withoutEnlargement: bloco.ajusteVisualPar !== 'preencher' })
+        .resize({ width: larguraFonte, height: alturaFonte, fit: bloco.ajusteVisualPar === 'preencher' ? 'cover' : 'contain', position: 'centre', background: '#ffffff', withoutEnlargement: bloco.ajusteVisualPar !== 'preencher' && !bloco.linhaInteira })
         .flatten({ background: '#ffffff' })
         .png()
         .toBuffer();
@@ -244,6 +257,8 @@ export async function gerarDOCXCanonico(documento: DocumentoExportacao, cabecalh
       else if (bloco.tipo === 'linha-horizontal') filhos.push(new Paragraph({ border: { bottom: { style: BorderStyle.SINGLE, size: 8, color: '808080' } } }));
       else if (bloco.tipo === 'tabela') {
         const rows: InstanceType<typeof TableRow>[] = [];
+        // Sem outra linha dividida, a mesclagem criaria uma coluna inexistente na grade do documento.
+        const colunaUnica = bloco.linhas.every(linha => linha.length <= 1);
         for (const linha of bloco.linhas) {
           const celulas: InstanceType<typeof TableCell>[] = [];
           for (const celula of linha) {
@@ -252,8 +267,10 @@ export async function gerarDOCXCanonico(documento: DocumentoExportacao, cabecalh
               for (const blocoCelula of celula.blocos) {
                 if (blocoCelula.tipo === 'paragrafo') conteudoCelula.push(para(blocoCelula));
                 else if (blocoCelula.tipo === 'figura') {
-                  conteudoCelula.push(new Paragraph({ alignment: alinhar(blocoCelula.alinhamento), children: [await criarImagemDocx(blocoCelula, 180)] }));
+                  const larguraFigura = blocoCelula.linhaInteira ? larguraPaginaPx - 2 * (celula.margemInternaPx ?? 8) - 2 : 180;
+                  conteudoCelula.push(new Paragraph({ alignment: alinhar(blocoCelula.alinhamento), children: [await criarImagemDocx(blocoCelula, larguraFigura)] }));
                   if (blocoCelula.legenda) conteudoCelula.push(para(blocoCelula.legenda, { alignment: AlignmentType.CENTER }));
+                  if (blocoCelula.notaTratamento) conteudoCelula.push(para(blocoCelula.notaTratamento, { alignment: AlignmentType.CENTER }));
                 } else if (blocoCelula.tipo === 'linha-horizontal') {
                   conteudoCelula.push(new Paragraph({ border: { bottom: { style: BorderStyle.SINGLE, size: 4, color: '808080' } } }));
                 } else if (blocoCelula.tipo === 'lista') {
@@ -263,7 +280,7 @@ export async function gerarDOCXCanonico(documento: DocumentoExportacao, cabecalh
               }
             } else conteudoCelula.push(...celula.paragrafos.map(p => para(p)));
             celulas.push(new TableCell({
-              children: conteudoCelula, columnSpan: celula.colspan, rowSpan: celula.rowspan,
+              children: conteudoCelula, columnSpan: colunaUnica ? undefined : celula.colspan, rowSpan: celula.rowspan,
               margins: celula.margemInternaPx === undefined ? undefined : {
                 top: Math.round(celula.margemInternaPx * 15),
                 bottom: Math.round(celula.margemInternaPx * 15),
@@ -278,7 +295,11 @@ export async function gerarDOCXCanonico(documento: DocumentoExportacao, cabecalh
         }
         filhos.push(new Table({ width: { size: 100, type: WidthType.PERCENTAGE }, rows }));
       }
-      else { filhos.push(new Paragraph({ alignment: alinhar(bloco.alinhamento), keepNext: Boolean(bloco.legenda), children: [await criarImagemDocx(bloco, 500)] })); if (bloco.legenda) filhos.push(para(bloco.legenda, { alignment: AlignmentType.CENTER })); }
+      else {
+        filhos.push(new Paragraph({ alignment: alinhar(bloco.alinhamento), keepNext: Boolean(bloco.legenda ?? bloco.notaTratamento), children: [await criarImagemDocx(bloco, 500)] }));
+        if (bloco.legenda) filhos.push(para(bloco.legenda, { alignment: AlignmentType.CENTER, keepNext: Boolean(bloco.notaTratamento) }));
+        if (bloco.notaTratamento) filhos.push(para(bloco.notaTratamento, { alignment: AlignmentType.CENTER }));
+      }
     }
     if (secao.fechamento) {
       const conteudo = filhos.splice(inicioFilhos);

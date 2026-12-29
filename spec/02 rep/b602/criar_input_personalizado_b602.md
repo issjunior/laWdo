@@ -35,6 +35,8 @@ Na revisão da consulta, BO, IP e Ofício são origens preferenciais. Caso o GDL
 
 `b602.pecas` é a origem persistida. Para consumidores legados do laudo, `projetarB602ParaLaudo()` produz visão determinística de armas, cartuchos, estojos e material encaminhado, com fallback de leitura dos arrays antigos. Preview, exportação, tabelas, placeholders e seções repetíveis devem consumir essa projeção, sem conversões independentes.
 
+A projeção informa em `ditoNoOficioDigitado` a origem de `dito_oficio`. Nas peças, o campo recebe a identificação da peça, que não é o texto do ofício, e `b602_tabela_material_oficio` deixa a coluna pendente. Nos registros antigos preenchidos à mão (`material_enc`), o texto digitado é usado entre aspas; vazio, também fica pendente.
+
 ## Evidência, testes e limites
 
 Os 19 tipos disponíveis têm round-trip confirmado por normalização, handlers IPC, SQLite e reabertura. A suíte também verifica o catálogo, a exclusão de `771`, a completude manual de cada tipo, a reconciliação, o editor, os modais e a serialização.

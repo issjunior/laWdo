@@ -13,6 +13,7 @@ vi.mock('@/contexts/AlteracoesPendentesContext', () => ({ useSolicitarSaida: () 
 const excluir = vi.fn();
 const listar = vi.fn();
 beforeEach(() => {
+  vi.mocked(toast.success).mockClear(); vi.mocked(toast.error).mockClear();
   excluir.mockReset().mockResolvedValue({ success: true, message: 'Laudo removido' });
   listar.mockReset().mockResolvedValue({ success: true, data: [{ id: 'laudo', rep_id: 'rep', rep_numero: '123/2026', status: 'Em andamento', data_inicio: '2026-10-28' }] });
   const vazio = vi.fn().mockResolvedValue({ success: true, data: [] });
@@ -42,9 +43,20 @@ describe('exclusão do laudo na listagem', () => {
     render(<MemoryRouter><TooltipProvider><LaudosPage /></TooltipProvider></MemoryRouter>);
     fireEvent.click(await screen.findByRole('button', { name: 'Excluir laudo da REP 123/2026' }));
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Excluir Laudo' }));
-    await screen.findByText('Falha ao excluir');
+    expect(await within(screen.getByRole('dialog')).findByText('Falha ao excluir')).toBeInTheDocument();
     expect(toast.success).not.toHaveBeenCalled();
-    expect(screen.getByRole('dialog')).toBeInTheDocument();
     expect(listar).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancelar' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Excluir laudo da REP 123/2026' }));
+    expect(within(await screen.findByRole('dialog')).queryByText('Falha ao excluir')).not.toBeInTheDocument();
+  });
+
+  it('avisa fora da lista quando a abertura de um laudo falha', async () => {
+    Object.assign(window.ipcAPI.laudo, { findById: vi.fn().mockResolvedValue({ success: false, error: 'Banco indisponível.' }) });
+    render(<MemoryRouter><TooltipProvider><LaudosPage /></TooltipProvider></MemoryRouter>);
+    fireEvent.click(await screen.findByRole('button', { name: 'Editar laudo da REP 123/2026' }));
+    const alerta = await screen.findByRole('alert');
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith(alerta.textContent);
   });
 });

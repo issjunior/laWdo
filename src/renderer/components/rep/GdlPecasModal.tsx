@@ -1,7 +1,7 @@
 import { DadosAdicionaisPecaGdl } from './DadosAdicionaisPecaGdl'
 import { DadosAdicionaisPecaI801Gdl } from './DadosAdicionaisPecaI801Gdl'
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { AlertTriangle, Loader2, PackageSearch, RefreshCw } from 'lucide-react'
+import { Loader2, PackageSearch, RefreshCw } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -195,7 +195,6 @@ export const GdlPecasModal: React.FC<GdlPecasModalProps> = ({
 
           {erro && (
             <Alert variant="destructive">
-              <AlertTriangle className="h-4 w-4" />
               <AlertDescription className="space-y-3">
                 <p>{erro}</p>
                 <Button type="button" variant="outline" size="sm" className="gap-2" onClick={() => void consultarPecas()}>

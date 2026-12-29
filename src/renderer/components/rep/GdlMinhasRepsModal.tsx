@@ -1,3 +1,4 @@
+import { MensagemCurta } from '@/components/ui/mensagem-curta';
 import { ReiterandoBadge } from '@/components/ui/reiterando-badge';
 import { apresentarNaturezaExame } from '@shared/gdl/natureza-exame';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -352,9 +353,7 @@ export const GdlMinhasRepsModal: React.FC<GdlMinhasRepsModalProps> = ({
                     />
                   </div>
                   {intervaloInvalido && (
-                    <p className="text-xs text-destructive">
-                      A data inicial deve ser anterior ou igual à final.
-                    </p>
+                    <MensagemCurta>A data inicial deve ser anterior ou igual à final.</MensagemCurta>
                   )}
                 </PopoverContent>
               </Popover>

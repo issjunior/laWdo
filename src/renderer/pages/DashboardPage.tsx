@@ -1,3 +1,5 @@
+import { MensagemCurta } from '@/components/ui/mensagem-curta';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import {
@@ -13,7 +15,6 @@ import {
   YAxis,
 } from 'recharts';
 import {
-  AlertTriangle,
   BarChart3,
   CalendarSearch,
   ChevronDown,
@@ -543,17 +544,15 @@ export function DashboardPage() {
             Carregando indicadores...
           </p>
         ) : erro ? (
-          <div
-            role="alert"
-            className="flex flex-wrap items-center gap-2 rounded-lg border border-destructive/40 p-3 text-sm"
-          >
-            <AlertTriangle className="h-4 w-4 text-destructive" />
-            <span>{erro}</span>
-            <Button variant="outline" size="sm" onClick={() => void carregar()}>
-              <RefreshCcw />
-              Tentar novamente
-            </Button>
-          </div>
+          <Alert variant="destructive">
+            <AlertDescription className="flex flex-wrap items-center gap-2">
+              <span>{erro}</span>
+              <Button variant="outline" size="sm" onClick={() => void carregar()}>
+                <RefreshCcw />
+                Tentar novamente
+              </Button>
+            </AlertDescription>
+          </Alert>
         ) : (
           <div className="grid grid-cols-2 gap-2 @min-[56rem]:grid-cols-4">
             {prioridades.map(item => (
@@ -603,11 +602,7 @@ export function DashboardPage() {
             {modalAberto === 'situacao' && (
               <div className="space-y-3">
                 {carregando && <p role="status">Carregando indicadores...</p>}
-                {erro && (
-                  <p role="alert" className="text-destructive">
-                    {erro}
-                  </p>
-                )}
+                {erro && <Alert variant="destructive"><AlertDescription>{erro}</AlertDescription></Alert>}
                 <div className="flex items-center gap-2">
                   <Label htmlFor="tipo-grafico">Visualização</Label>
                   <Select
@@ -727,7 +722,7 @@ export function DashboardPage() {
                       <Button onClick={() => { setHistoricoCursoresConsulta([undefined]); void consultar(); }} disabled={consultando}>
                         {consultando ? 'Consultando...' : 'Consultar'}
                       </Button>
-                      {erroConsulta && <p className="text-sm text-destructive">{erroConsulta}</p>}
+                      {erroConsulta && <Alert variant="destructive"><AlertDescription>{erroConsulta}</AlertDescription></Alert>}
                       {consulta && (
                         <div className="space-y-3">
                           <div className="flex items-center justify-between">
@@ -806,7 +801,7 @@ export function DashboardPage() {
                         >
                           {consultando ? 'Buscando...' : 'Buscar laudo'}
                         </Button>
-                        {erroConsulta && <p className="text-sm text-destructive">{erroConsulta}</p>}
+                        {erroConsulta && <Alert variant="destructive"><AlertDescription>{erroConsulta}</AlertDescription></Alert>}
                       </div>
                       {resultadoBuscaLaudo && (
                         <div className="space-y-2">
@@ -833,9 +828,7 @@ export function DashboardPage() {
                       )}
                     </TabsContent>
                   </Tabs>
-                  {erroCronologia && (
-                    <p className="mt-3 text-sm text-destructive">{erroCronologia}</p>
-                  )}
+                  {erroCronologia && <Alert variant="destructive" className="mt-3"><AlertDescription>{erroCronologia}</AlertDescription></Alert>}
                 </div>
                 {graficoConsultaAberto && (
                   <div className="space-y-3">
@@ -963,7 +956,7 @@ export function DashboardPage() {
                     </Button>
                   </div>
                 </div>
-                {erroProducao && <p className="text-sm text-destructive">{erroProducao}</p>}
+                {erroProducao && <Alert variant="destructive"><AlertDescription>{erroProducao}</AlertDescription></Alert>}
                 <div className="grid gap-3 md:grid-cols-2">
                   {producao.length ? (
                     producao.map(item => (
@@ -983,9 +976,7 @@ export function DashboardPage() {
                           {item.laudoAteConclusao.quantidade})
                         </p>
                         {item.repAteConclusao.quantidade === 1 && (
-                          <p className="mt-2 text-xs font-medium text-amber-700 dark:text-amber-300">
-                            A amostra possui apenas um laudo.
-                          </p>
+                          <MensagemCurta variant="atencao" className="mt-2">A amostra possui apenas um laudo.</MensagemCurta>
                         )}
                       </div>
                     ))

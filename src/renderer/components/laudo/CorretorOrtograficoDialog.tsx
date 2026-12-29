@@ -1,3 +1,4 @@
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { useEffect, useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -95,7 +96,7 @@ export function CorretorOrtograficoDialog({ aberto, onAbertoChange }: {
             {!palavras.length && <li className="p-3 text-sm text-muted-foreground">{ocupado && !estado ? 'Carregando…' : filtro ? 'Nenhum termo encontrado.' : 'Nenhum termo adicionado.'}</li>}
           </ul>
         </div>
-        {erro && <p role="alert" className="text-sm text-destructive">{erro}</p>}
+        {erro && <Alert variant="destructive"><AlertDescription>{erro}</AlertDescription></Alert>}
       </div>
     </DialogContent>
   </Dialog>;

@@ -1,6 +1,6 @@
 import { resultadoFiguraIaValido } from '../types/ia-figuras.types.js';
 import { ajusteVisualParFigurasValido, alturaParFigurasValida, type AjusteVisualParFiguras } from './enquadramento.js';
-import type { ResultadoAtualizacaoFiguras, ResultadoExclusaoArquivoImagem, ResultadoInsercaoFiguras, ResultadoOperacaoPainelFiguras } from '../types/imagem-laudo.types.js';
+import { tratamentosFiguraValidos, type ResultadoAtualizacaoFiguras, type ResultadoExclusaoArquivoImagem, type ResultadoInsercaoFiguras, type ResultadoOperacaoPainelFiguras, type TratamentoFigura } from '../types/imagem-laudo.types.js';
 
 export interface ImagemLaudoPainel {
   id: string;
@@ -9,6 +9,7 @@ export interface ImagemLaudoPainel {
   thumbnailUrl: string;
   legenda: string;
   legendaSubstituicao?: string;
+  tratamentos?: TratamentoFigura[];
   numero_figura: number;
   sequencia: number;
   created_at: string;
@@ -19,6 +20,8 @@ export interface ImagemLaudoPainel {
   imagemOrigemId?: string;
   alturaParPercentual?: number;
   ajusteVisualPar?: AjusteVisualParFiguras;
+  /** Figura única em largura máxima, com limite próprio de altura. */
+  linhaInteira?: boolean;
 }
 
 export interface EstadoPainelFiguras {
@@ -61,11 +64,13 @@ export function ehImagemLaudoPainel(valor: unknown): valor is ImagemLaudoPainel 
     && typeof valor.numero_figura === 'number' && Number.isFinite(valor.numero_figura)
     && typeof valor.sequencia === 'number' && Number.isFinite(valor.sequencia) && texto(valor.created_at)
     && opcionalTexto(valor.ocorrenciaId) && opcionalTexto(valor.imagemOrigemId) && opcionalTexto(valor.legendaSubstituicao)
+    && (valor.tratamentos === undefined || tratamentosFiguraValidos(valor.tratamentos))
     && (valor.dummy === undefined || typeof valor.dummy === 'boolean')
     && (valor.origem === undefined || valor.origem === 'gdl')
     && opcionalTexto(valor.sha256) && opcionalTexto(valor.nomeArquivo)
     && (valor.alturaParPercentual === undefined || alturaParFigurasValida(valor.alturaParPercentual))
-    && (valor.ajusteVisualPar === undefined || ajusteVisualParFigurasValido(valor.ajusteVisualPar));
+    && (valor.ajusteVisualPar === undefined || ajusteVisualParFigurasValido(valor.ajusteVisualPar))
+    && (valor.linhaInteira === undefined || typeof valor.linhaInteira === 'boolean');
 }
 
 export function ehEstadoPainelFiguras(valor: unknown): valor is EstadoPainelFiguras {

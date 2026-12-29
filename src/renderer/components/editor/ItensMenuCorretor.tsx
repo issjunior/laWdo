@@ -1,3 +1,4 @@
+import { MensagemCurta } from '@/components/ui/mensagem-curta';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { ContextMenuItem, ContextMenuLabel } from '@/components/ui/context-menu';
@@ -26,8 +27,8 @@ export function ItensMenuCorretor({ correcao }: { correcao: ContextoCorrecao }) 
         else toast.error(resposta.error);
       }).catch(() => toast.error('Não foi possível adicionar a palavra.'));
     }}>Adicionar ao dicionário</ContextMenuItem>
-    {(!valida || erro) && <p role="alert" className="px-2 py-1 text-xs text-destructive">
+    {(!valida || erro) && <MensagemCurta role="alert" className="px-2 py-1">
       {!valida ? 'As opções do corretor mudaram. Clique novamente na palavra.' : 'O texto mudou ou está protegido. Clique novamente na palavra.'}
-    </p>}
+    </MensagemCurta>}
   </>;
 }

@@ -4,7 +4,7 @@ import { FOLHAS_CROQUI, interpretarCroqui } from '@shared/croqui/documento';
 import type { DocumentoCroqui, ObjetoCroqui, PinturaCroqui } from '@shared/types/croqui.types';
 import { aplicarFundo, CREDITOS_FUNDO, removerFundo } from '@/components/croqui/fundo';
 import { posicaoExtremidade } from '@/components/croqui/geometria';
-import { desfazer, iniciarHistorico, refazer, registrar } from '@/components/croqui/historico';
+import { desfazer, iniciarHistorico, refazer, registrar } from '@/lib/historico';
 import { entradasLegenda, itensDaLegenda, LEGENDA_PADRAO } from '@/components/croqui/legenda';
 import {
   adicionarObjeto, anotacoesVinculadas, criarArea, criarBalao, criarCota, criarCruzamento, criarDetritos, criarDocumento, criarElemento,
@@ -95,7 +95,7 @@ describe('objetos', () => {
     const removida = removerObjeto(documento, veiculo.id, false);
     expect(removida.objetos).toEqual([]);
 
-    const historico = desfazer(registrar(iniciarHistorico(documento), mantida));
+    const historico = desfazer(registrar(iniciarHistorico<DocumentoCroqui>(documento), mantida));
     expect(achar(historico.presente, cota.id)).toMatchObject({ inicio: ancora });
   });
 });

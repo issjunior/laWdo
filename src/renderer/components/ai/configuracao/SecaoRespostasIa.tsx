@@ -1,3 +1,4 @@
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { useState, type Dispatch, type SetStateAction } from 'react';
 import { toast } from 'sonner';
 import { EstadoLeituraConfiguracaoIa } from '@/components/ai/configuracao/EstadoLeituraConfiguracaoIa';
@@ -110,8 +111,8 @@ export function SecaoRespostasIa({ perfil, onChange, estado, motivoErro, tentarN
           <Textarea id="instrucoes-personalizadas" value={perfil.instrucoesPersonalizadas} maxLength={2000} onChange={evento => alterar({ instrucoesPersonalizadas: evento.target.value })} placeholder="Ex.: priorize frases curtas e linguagem impessoal." />
           <p className="text-xs text-muted-foreground">{perfil.instrucoesPersonalizadas.length}/2000 caracteres</p>
         </div>
+        {erro && <Alert variant="destructive"><AlertDescription>{erro}</AlertDescription></Alert>}
         <div className="flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-end">
-          {erro && <p role="alert" className="text-sm text-destructive">{erro}</p>}
           <Button type="button" variant="outline" onClick={() => { setErro(null); onChange(PERFIL_RESPOSTA_IA_PADRAO); }}>Restaurar padrão</Button>
           <Button type="button" onClick={() => void salvar()} disabled={salvando || estado !== 'pronto'}>{salvando ? 'Salvando...' : 'Salvar preferências'}</Button>
         </div>

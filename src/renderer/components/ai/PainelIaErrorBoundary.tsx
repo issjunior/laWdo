@@ -1,3 +1,4 @@
+import { FalhaArea } from '@/components/ui/falha-area';
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 
@@ -23,11 +24,13 @@ export class PainelIaErrorBoundary extends Component<PainelIaErrorBoundaryProps,
   render(): ReactNode {
     if (!this.state.erro) return this.props.children;
     return (
-      <section className="flex h-full min-h-48 flex-col items-start justify-center gap-3 p-5" role="alert">
-        <h2 className="text-sm font-semibold">O painel de IA encontrou um problema</h2>
-        <p className="text-sm text-muted-foreground">O editor e o conteúdo do laudo continuam disponíveis.</p>
-        <Button type="button" variant="outline" onClick={() => this.setState({ erro: null })}>Tentar novamente</Button>
-      </section>
+      <FalhaArea
+        className="h-full min-h-48"
+        titulo="O painel de IA encontrou um problema"
+        acao={<Button type="button" variant="outline" onClick={() => this.setState({ erro: null })}>Tentar novamente</Button>}
+      >
+        O editor e o conteúdo do laudo continuam disponíveis.
+      </FalhaArea>
     );
   }
 }

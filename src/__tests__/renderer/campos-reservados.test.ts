@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { encontrarCampoReservado, preencherCampoReservado, restaurarCampoReservado } from '../../renderer/lib/campos-reservados';
+import { encontrarCampoReservado, obterHtmlCampo, preencherCampoReservado, restaurarCampoReservado } from '../../renderer/lib/campos-reservados';
 import { removerFormatacaoPlaceholders } from '../../renderer/lib/utils';
 import { resolverPlaceholdersExportacao } from '../../renderer/lib/exportacao-placeholders';
 import { aplicarVisualizacaoPlaceholders } from '../../renderer/lib/apresentacao-placeholders';
+import { criarDitoNoOficio } from '../../shared/placeholders/tabelas';
 import type { Editor as TinyMceEditorInstance } from 'tinymce';
 
 describe('campos reservados do laudo', () => {
@@ -93,5 +94,15 @@ describe('campos reservados do laudo', () => {
     expect(preencherCampoReservado(campo, '   ')).toBe(false);
     expect(campo.textContent).toBe('XXX');
     expect(campo.hasAttribute('data-reservado')).toBe(true);
+  });
+
+  it('preenche o texto do ofício mantendo as aspas, sem os espaços do XXX', () => {
+    document.body.innerHTML = `<table><tbody><tr><td>${criarDitoNoOficio().html}</td></tr></tbody></table>`;
+    const campo = document.body.querySelector<HTMLElement>('[data-reservado="true"]')!;
+
+    expect(obterHtmlCampo(campo)).toBe('XXX');
+    expect(preencherCampoReservado(campo, 'dois projéteis')).toBe(true);
+    expect(document.body.querySelector('td')?.textContent).toBe('"dois projéteis"');
+    expect(obterHtmlCampo(campo)).toBe('dois projéteis');
   });
 });

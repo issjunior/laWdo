@@ -6,6 +6,8 @@ const CHAVES_INTERFACE_LOCAL = [
   'dashboard_secoes_expandidas',
   'lawdo:laudo:painel-ilustracoes:largura:v1',
   'lawdo:laudo:painel-ia:largura:v1',
+  'lawdo:croqui:objetos-recentes:v1',
+  'lawdo:croqui:painel-objetos-recolhido:v1',
 ];
 
 export async function reiniciarAplicacaoComFallback(

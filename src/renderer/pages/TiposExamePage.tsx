@@ -1,10 +1,12 @@
+import { FalhaArea } from '@/components/ui/falha-area';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
-import { Plus, Edit, Trash2, X, Eye, EyeOff, FlaskConical, Loader2, AlertCircle } from 'lucide-react';
+import { Plus, Edit, Trash2, X, Eye, EyeOff, FlaskConical, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import type { DefinicaoColunaTabela } from '@/components/data-table/data-table-features';
 import { DataTable } from '@/components/data-table/data-table';
@@ -305,11 +307,12 @@ export const TiposExamePage: React.FC = () => {
 
         {/* Cards de estatísticas */}
         {erroTotais && (
-          <div role="alert" className="flex items-center gap-3 text-sm text-destructive">
-            <AlertCircle size={16} />
-            <span>Totais indisponíveis: {erroTotais}</span>
-            <Button type="button" variant="outline" size="sm" onClick={() => void carregarTodosTipos()}>Tentar novamente</Button>
-          </div>
+          <Alert variant="destructive">
+            <AlertDescription className="flex items-center gap-3">
+              <span>Totais indisponíveis: {erroTotais}</span>
+              <Button type="button" variant="outline" size="sm" onClick={() => void carregarTodosTipos()}>Tentar novamente</Button>
+            </AlertDescription>
+          </Alert>
         )}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <Card>
@@ -397,11 +400,7 @@ export const TiposExamePage: React.FC = () => {
                 <span className="text-sm">Carregando tipos de exame...</span>
               </div>
             ) : erroLista ? (
-              <div className="flex flex-col items-center justify-center py-12 text-muted-foreground gap-3">
-                <AlertCircle size={24} className="text-destructive" />
-                <span className="text-sm text-destructive">{erroLista}</span>
-                <Button type="button" variant="outline" size="sm" onClick={() => void carregarLista()}>Tentar novamente</Button>
-              </div>
+              <FalhaArea className="py-12" acao={<Button type="button" variant="outline" size="sm" onClick={() => void carregarLista()}>Tentar novamente</Button>}>{erroLista}</FalhaArea>
             ) : tiposExame.length === 0 ? (
               <div className="flex flex-col items-center justify-center py-12 text-muted-foreground gap-3">
                 <FlaskConical size={32} className="opacity-40" />

@@ -1,4 +1,7 @@
-import { BringToFront, Copy, Lock, LockOpen, Maximize2, SendToBack, Trash2 } from 'lucide-react';
+import {
+  AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignHorizontalSpaceAround, AlignStartHorizontal,
+  AlignStartVertical, AlignVerticalSpaceAround, BringToFront, Copy, Lock, LockOpen, Maximize2, SendToBack, Trash2, type LucideIcon,
+} from 'lucide-react';
 import { AjudaTooltip } from '@/components/ui/ajuda-tooltip';
 import { Button } from '@/components/ui/button';
 import { OpcaoCartao } from '@/components/ui/opcao-cartao';
@@ -7,6 +10,7 @@ import { ehAnotacao } from '@shared/croqui/documento';
 import type {
   AreaCroqui, DocumentoCroqui, ElementoCroqui, FrenagemCroqui, ObjetoCroqui, OrientacaoCroqui, PosicaoVeiculoCroqui,
 } from '@shared/types/croqui.types';
+import { contarAlinhaveis, type Alinhamento, type Distribuicao } from './alinhamento';
 import { CamposAnotacao, CamposTexto, CamposTrajetoria } from './CamposAnotacoes';
 import { CamposLegenda } from './CamposLegenda';
 import { CampoSelecao } from './campos';
@@ -32,6 +36,8 @@ interface Props {
   onAlterarDocumento: (documento: DocumentoCroqui, chave?: string) => void;
   onDuplicar: () => void;
   onExcluir: () => void;
+  onAlinhar: (modo: Alinhamento) => void;
+  onDistribuir: (eixo: Distribuicao) => void;
   onCriarPar: (marca: FrenagemCroqui, afastamento: number) => void;
   onAlternarBloqueio: () => void;
   onOrdenar: (direcao: 'frente' | 'tras') => void;
@@ -51,7 +57,41 @@ const GESTOS = [
   ['Arrastar no vazio', 'Selecionar vários'],
   ['Shift + arrastar', 'Selecionar de qualquer ponto'],
   ['Shift + clique', 'Acrescentar ou retirar'],
+  ['Alt + arrastar', 'Mover sem aderir às guias'],
+  ['Ctrl + F', 'Buscar objeto'],
 ];
+
+const ALINHAMENTOS: { modo: Alinhamento; rotulo: string; icone: LucideIcon }[] = [
+  { modo: 'esquerda', rotulo: 'Alinhar à esquerda', icone: AlignStartVertical },
+  { modo: 'centro', rotulo: 'Alinhar pelo centro', icone: AlignCenterVertical },
+  { modo: 'direita', rotulo: 'Alinhar à direita', icone: AlignEndVertical },
+  { modo: 'topo', rotulo: 'Alinhar pelo topo', icone: AlignStartHorizontal },
+  { modo: 'meio', rotulo: 'Alinhar pelo meio', icone: AlignCenterHorizontal },
+  { modo: 'base', rotulo: 'Alinhar pela base', icone: AlignEndHorizontal },
+];
+const DISTRIBUICOES: { eixo: Distribuicao; rotulo: string; icone: LucideIcon }[] = [
+  { eixo: 'horizontal', rotulo: 'Distribuir na horizontal', icone: AlignHorizontalSpaceAround },
+  { eixo: 'vertical', rotulo: 'Distribuir na vertical', icone: AlignVerticalSpaceAround },
+];
+
+function CamposAlinhamento({ selecionados, onAlinhar, onDistribuir }: Pick<Props, 'selecionados' | 'onAlinhar' | 'onDistribuir'>) {
+  const { total, livres } = contarAlinhaveis(selecionados);
+  return (
+    <div className="grid gap-1.5">
+      <span className="text-sm font-medium">Alinhar e distribuir</span>
+      <div className="flex flex-wrap gap-1">
+        {ALINHAMENTOS.map(({ modo, rotulo, icone: Icone }) => (
+          <Button key={modo} type="button" variant="outline" size="icon" className="size-8" title={rotulo} aria-label={rotulo}
+            disabled={total < 2 || !livres} onClick={() => onAlinhar(modo)}><Icone /></Button>
+        ))}
+        {DISTRIBUICOES.map(({ eixo, rotulo, icone: Icone }) => (
+          <Button key={eixo} type="button" variant="outline" size="icon" className="size-8" title={`${rotulo} (três ou mais objetos)`} aria-label={rotulo}
+            disabled={livres < 3} onClick={() => onDistribuir(eixo)}><Icone /></Button>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 function CamposArea({ area, onAlterarObjeto }: { area: AreaCroqui; onAlterarObjeto: AlterarObjeto }) {
   return <>
@@ -62,7 +102,7 @@ function CamposArea({ area, onAlterarObjeto }: { area: AreaCroqui; onAlterarObje
 
 
 export function PainelCroqui({
-  documento, selecionados, fragmentosId, onAlterarObjeto, onAlterarDocumento, onDuplicar, onExcluir, onCriarPar,
+  documento, selecionados, fragmentosId, onAlterarObjeto, onAlterarDocumento, onDuplicar, onExcluir, onAlinhar, onDistribuir, onCriarPar,
   onAlternarBloqueio, onOrdenar, onAjustarFragmentos, onCriarPosicao,
 }: Props) {
   const alterarEnquadramento = (enquadramento: OrientacaoCroqui) => onAlterarDocumento(trocarEnquadramento(documento, enquadramento));
@@ -125,6 +165,7 @@ export function PainelCroqui({
             {ehAnotacao(selecionado) && <CamposAnotacao anotacao={selecionado} objetos={documento.objetos} onAlterarObjeto={onAlterarObjeto} />}
           </fieldset>
         )}
+        {!selecionado && <CamposAlinhamento selecionados={selecionados} onAlinhar={onAlinhar} onDistribuir={onDistribuir} />}
         {!selecionado && <p className="text-xs text-muted-foreground">Arraste a caixa para mover o conjunto; as alças giram e redimensionam. As setas do teclado movem 1 mm, ou 5 mm com Shift.</p>}
         <div className="flex flex-wrap gap-2 border-t pt-4">
           <Button type="button" variant="outline" size="sm" onClick={onDuplicar}><Copy />Duplicar</Button>

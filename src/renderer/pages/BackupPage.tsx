@@ -1,3 +1,5 @@
+import { MensagemCurta } from '@/components/ui/mensagem-curta';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import React, { useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { Cloud, Database, Download, Loader2, Settings, Upload } from 'lucide-react';
@@ -234,7 +236,7 @@ export const BackupPage: React.FC<{ currentUser: Record<string, unknown> | null 
                 ? 'Observação: se mudá-la depois, este arquivo ainda exigirá a senha usada hoje.'
                 : 'Backups anteriores podem exigir uma senha própria. A senha não pode ser recuperada pelo laWdo.'}</p>
               {operacao?.acao === 'criar' && textoEspera && (
-                <p className="text-sm font-medium tabular-nums text-destructive">{textoEspera}</p>
+                <MensagemCurta className="font-medium tabular-nums">{textoEspera}</MensagemCurta>
               )}
             </div>
           ) : (
@@ -246,9 +248,11 @@ export const BackupPage: React.FC<{ currentUser: Record<string, unknown> | null 
                 <p>{quantidades.map(([nome, total]) => `${nome}: ${numero(total)}`).join(' · ')}</p>
               )}
               <p>Perfil do perito{previa.possuiAvatar ? ' e avatar' : ''}; configurações e credenciais presentes no arquivo.</p>
-              <p className="rounded-md border border-destructive/30 bg-destructive/10 p-3 font-medium text-foreground">
-                {typeof previa.aviso === 'string' ? previa.aviso : 'Os dados locais serão substituídos.'}
-              </p>
+              <Alert variant="destructive">
+                <AlertDescription className="font-medium">
+                  {typeof previa.aviso === 'string' ? previa.aviso : 'Os dados locais serão substituídos.'}
+                </AlertDescription>
+              </Alert>
             </div>
           )}
           <DialogFooter>

@@ -5,11 +5,11 @@ import {
 import type {
   BracoCroqui, DocumentoCroqui, ExtremidadeCota, FundoCroqui, ObjetoCroqui, OrientacaoCroqui, PerfilViaCroqui, PontoCroqui,
 } from '@shared/types/croqui.types';
-import { desenharCruzamento, vegetacaoDoCruzamento } from './cruzamento';
 import { estiloResolvido } from './estilo';
 import { ehElemento, posicaoExtremidade, posicaoTexto } from './geometria';
 import { quadroDaLegenda } from './legenda';
 import { desenharVia, vegetacaoDaVia } from './pista';
+import { desenharIntersecao, vegetacaoDaIntersecao } from './rotatoria';
 import { larguraTexto } from './texto';
 import { amostrarEixo } from './vestigios';
 import { ehPintura, moverPintura, normalizarAngulo, sincronizarVinculos } from './vinculos';
@@ -109,8 +109,8 @@ function contorno(objeto: ObjetoCroqui, objetos: ObjetoCroqui[]): PontoCroqui[] 
   switch (objeto.tipo) {
     case 'via':
     case 'cruzamento': {
-      const desenho = objeto.tipo === 'via' ? desenharVia(objeto) : desenharCruzamento(objeto);
-      const mata = objeto.tipo === 'via' ? vegetacaoDaVia(objeto) : vegetacaoDoCruzamento(objeto);
+      const desenho = objeto.tipo === 'via' ? desenharVia(objeto) : desenharIntersecao(objeto);
+      const mata = objeto.tipo === 'via' ? vegetacaoDaVia(objeto) : vegetacaoDaIntersecao(objeto);
       return [...desenho.preenchimentos, ...desenho.linhas].map(item => item.pontos).concat(mata).flatMap(pares);
     }
     case 'area': return objeto.pontos;
@@ -173,6 +173,7 @@ export function escalaPermitida(documento: DocumentoCroqui, ids: ReadonlySet<str
       perfil(objeto);
     } else if (objeto.tipo === 'cruzamento') {
       objeto.bracos.forEach(braco => { [braco.comprimento, braco.larguraFaixa].forEach(medida); perfil(braco); });
+      if (objeto.rotatoria) [objeto.rotatoria.raioIlha, objeto.rotatoria.larguraFaixa].forEach(medida);
     } else if (objeto.tipo === 'linha' || objeto.tipo === 'sulcagem') medida(objeto.espessura);
     else if (objeto.tipo === 'frenagem') medida(objeto.largura);
     else if (objeto.tipo === 'detritos') objeto.fragmentos.forEach(f => medida(f.tamanho));
@@ -239,7 +240,12 @@ export function transformarObjetos(documento: DocumentoCroqui, ids: ReadonlySet<
         eixo: { inicio: ponto(objeto.eixo.inicio), meio: ponto(objeto.eixo.meio), fim: ponto(objeto.eixo.fim) },
         secoes: objeto.secoes.map(secao => ({ ...secao, larguraFaixa: dimensao(secao.larguraFaixa * fator) })),
       };
-      case 'cruzamento': return { ...ponto(objeto), bracos: objeto.bracos.map(braco) };
+      case 'cruzamento': return {
+        ...ponto(objeto), bracos: objeto.bracos.map(braco),
+        ...(objeto.rotatoria ? {
+          rotatoria: { ...objeto.rotatoria, raioIlha: dimensao(objeto.rotatoria.raioIlha * fator), larguraFaixa: dimensao(objeto.rotatoria.larguraFaixa * fator) },
+        } : {}),
+      };
       case 'area': return { ...objeto, pontos: objeto.pontos.map(ponto) };
       case 'trajetoria': return { ...objeto, pontos: objeto.pontos.map(ponto) };
       case 'linha':

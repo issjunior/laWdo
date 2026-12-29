@@ -1,4 +1,5 @@
 import { localizarReferencias } from '../../../shared/placeholders/referencia.js';
+import { isTag } from 'domhandler';
 import { parseDocument, DomUtils } from 'htmlparser2';
 import { randomUUID } from 'crypto';
 import { criarHtmlFigura, URL_FIGURA_DUMMY } from '../../../shared/figura/html.js';
@@ -8,7 +9,7 @@ import { sanitizarHtmlImportacao } from './sanitizacao.js';
 
 function substituirHtml(elemento: ElementoDocumento, html: string): void {
   const novo = parseDocument(html).children[0];
-  if (novo && DomUtils.isTag(novo)) {
+  if (novo && isTag(novo)) {
     for (const campo of ['data-importacao-elemento', 'data-importacao-pagina']) if (elemento.attribs[campo]) novo.attribs[campo] = elemento.attribs[campo];
   }
   if (novo) DomUtils.replaceElement(elemento, novo);
@@ -17,7 +18,7 @@ function substituirHtml(elemento: ElementoDocumento, html: string): void {
 function ancestral(elemento: NoDocumento, tag: string): ElementoDocumento | null {
   let no = elemento.parent;
   while (no) {
-    if (DomUtils.isTag(no) && no.name === tag) return no;
+    if (isTag(no) && no.name === tag) return no;
     no = no.parent;
   }
   return null;
@@ -27,7 +28,7 @@ function unirPlaceholders(elemento: ElementoDocumento): void {
   const nos: Extract<NoDocumento, { type: 'text' }>[] = [];
   const coletar = (filhos: NoDocumento[]) => {
     for (const no of filhos) {
-      if (['td', 'th'].includes(elemento.name) && DomUtils.isTag(no) && ['p', 'table', 'figure', 'ol', 'ul', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6'].includes(no.name)) continue;
+      if (['td', 'th'].includes(elemento.name) && isTag(no) && ['p', 'table', 'figure', 'ol', 'ul', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6'].includes(no.name)) continue;
       if (no.type === 'text') nos.push(no);
       else if ('children' in no) coletar(no.children);
     }

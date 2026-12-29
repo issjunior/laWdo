@@ -1,8 +1,10 @@
 import { obterSecoesDoLaudo, calcularPecasDoLaudo, lerEstruturaIncorporada } from './laudo-estrutura.service.js';
 import { esquemaRespostasIncorporadas } from '../../shared/types/laudo-bkp.types.js';
 import { capturarApresentacaoLaudo } from './apresentacao-laudo.service.js';
+import { lerApresentacaoLaudo, type PersonalizacaoLaudo } from '../../shared/configuracoes/apresentacao-laudo.js';
 import { obterPreviaEditorImagemLaudo } from './imagem-laudo.service.js';
 import { criarRevisaoSecaoB601, preservarComplementoB601, preservarDescricaoAgrupadaB601, preservarRevisoesB601, preservarTextoPecasB601, reterDescricoesPendentesB601, revisarPecasAusentesB601, sinalizarDescricaoDesatualizadaB601 } from './b601-secoes.service.js';
+import { preservarArmasB602 } from './b602-secoes.service.js';
 import { calcularNumeracaoSecoes } from '../../shared/utils/numeracao-secoes.js';
 import { BaseService } from './base.service.js';
 import { LaudoRow } from '../types/database.js';
@@ -296,6 +298,29 @@ class LaudoService extends BaseService<LaudoRow> {
       });
     } catch (error) {
       log.error('Erro ao salvar conteúdo do laudo', error);
+      throw error;
+    }
+  }
+
+  /** Troca o cabeçalho e/ou o fechamento deste laudo; o que não for enviado e os dados do perito permanecem os gravados. */
+  async atualizarApresentacao(id: string, { cabecalho, fechamento }: PersonalizacaoLaudo): Promise<LaudoRow> {
+    try {
+      return await withTransaction(async () => {
+        const [laudo] = await executeQuery<LaudoRow>('SELECT * FROM laudos WHERE id = ?', [id]);
+        if (!laudo) throw new Error('Laudo não encontrado.');
+        if (laudo.status !== 'Em andamento') throw new Error('Só é possível editar o cabeçalho e o fechamento de laudos em andamento.');
+        const atual = laudo.apresentacao_json
+          ? lerApresentacaoLaudo(laudo.apresentacao_json)
+          : await capturarApresentacaoLaudo(laudo.perito_id);
+        await executeNonQuery(
+          'UPDATE laudos SET apresentacao_json = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
+          [JSON.stringify({ ...atual, cabecalho: cabecalho ?? atual.cabecalho, fechamento: fechamento ?? atual.fechamento }), id],
+        );
+        const rows = await executeQuery<LaudoRow>('SELECT * FROM laudos WHERE id = ?', [id]);
+        return rows[0];
+      });
+    } catch (error) {
+      log.error('Erro ao salvar cabeçalho e fechamento do laudo', error);
       throw error;
     }
   }
@@ -630,7 +655,8 @@ class LaudoService extends BaseService<LaudoRow> {
             ? blocoAtual.conteudo
             : preservarTextoPecasB601(blocoBase.conteudo, htmlAtual, camposEspecificos.b601);
         } else {
-          conteudoBaseEscolhido = this._preservarBlocosPericiaisB602(blocoBase.conteudo, blocoAtual?.conteudo || '');
+          const conteudoAtual = blocoAtual?.conteudo || '';
+          conteudoBaseEscolhido = preservarArmasB602(this._preservarBlocosPericiaisB602(blocoBase.conteudo, conteudoAtual), conteudoAtual);
         }
       }
       if (camposEspecificos.b601) {

@@ -1,4 +1,5 @@
-import { obterAjusteVisualParFigura, obterAlturaParFigura } from './documento';
+import { figuraOcupaLinhaInteira, obterAjusteVisualParFigura, obterAlturaParFigura } from './documento';
+import { lerNotaTratamento, separarNotaDaLegenda } from './nota-tratamento';
 import type { ImagemLaudo } from './tipos';
 
 /** Extrai figuras do HTML de um editor (modo multi ou single) */
@@ -22,7 +23,8 @@ export const extrairFigurasDaRaiz = (raiz: ParentNode): ImagemLaudo[] => {
         ocorrenciaId: fig.getAttribute('data-figure-id') || undefined,
         url: img?.getAttribute('src') || '',
         thumbnailUrl: img?.getAttribute('src') || '',
-        legenda: figcaption?.textContent?.replace(/^Fig(?:ura|\.)\s*(?:\d+|XX)[:\s]*\s*/i, '').trim() || '',
+        legenda: separarNotaDaLegenda(figcaption?.textContent?.replace(/^Fig(?:ura|\.)\s*(?:\d+|XX)[:\s]*\s*/i, '') || '').legenda.trim(),
+        tratamentos: lerNotaTratamento(fig),
         numero_figura: idx + 1,
         sequencia: idx + 1,
         created_at: '',
@@ -30,6 +32,7 @@ export const extrairFigurasDaRaiz = (raiz: ParentNode): ImagemLaudo[] => {
         imagemOrigemId: fig.getAttribute('data-image-original-id') || undefined,
         alturaParPercentual: obterAlturaParFigura(fig),
         ajusteVisualPar: obterAjusteVisualParFigura(fig),
+        linhaInteira: figuraOcupaLinhaInteira(fig) || undefined,
       };
     })
     .filter(f => f.id && f.url);

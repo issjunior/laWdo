@@ -1,3 +1,4 @@
+import { MensagemCurta } from '@/components/ui/mensagem-curta';
 import { codigoExameParaFormulario, normalizarCodigoExame } from '@shared/gdl/natureza-exame';
 import { ImportarBkpLaudo } from '@/components/laudo/ImportarBkpLaudo';
 import { ExportarBkpLaudoDialog } from '@/components/laudo/ExportarBkpLaudoDialog';
@@ -16,6 +17,7 @@ import { useAtalhoSalvarLaudo } from '@/hooks/useAtalhoSalvarLaudo';
 import { useEsperaSenha } from '@/hooks/useEsperaSenha';
 import { avaliarPendenciasCroqui, useCroquiLaudo } from '@/hooks/useCroquiLaudo';
 import type { CroquiPendente } from '@/components/croqui/PendenciasCroqui';
+import type { ParteApresentacaoLaudo } from '@shared/configuracoes/apresentacao-laudo';
 import { permiteCroqui } from '@shared/croqui/catalogo';
 import { useBuscaTextoLaudo } from '@/hooks/useBuscaTextoLaudo';
 import { BarraBuscaLaudo } from '@/components/laudo/editor/BarraBuscaLaudo';
@@ -30,6 +32,7 @@ import {
 import type { Editor as TinyMceEditorInstance } from 'tinymce';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
+import { LimiteCroqui } from '@/components/croqui/LimiteCroqui';
 import { Input } from '@/components/ui/input';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -73,6 +76,10 @@ import { aplicarAjustePar, atualizarNumeroFigura, centralizarFigurasSozinhasHtml
 import { ajusteVisualParFigurasValido, alturaParFigurasValida, type AjusteVisualParFiguras } from '@shared/figura/enquadramento';
 import { ehImagemLaudoPainel as isImagemLaudo } from '@shared/figura/painel';
 import type { ResultadoAtualizacaoFiguras, ResultadoExclusaoArquivoImagem, ResultadoInsercaoFiguras, ResultadoOperacaoPainelFiguras } from '@shared/types/imagem-laudo.types';
+import type { ControlesFiguraLaudo } from '@/features/figuras/barra-figura';
+import type { AcaoReorganizacaoFiguras } from '@/features/figuras/documento';
+import type { PedidoFiguraPainel } from '@/features/figuras/tipos';
+import { VisualizadorFiguras } from '@/components/laudo/VisualizadorFiguras';
 import type { ResultadoFiguraIa } from '@shared/types/ia-figuras.types';
 import type { LaudoConteudo, LaudoResumoLista } from '@shared/types/laudo.types';
 import {
@@ -127,13 +134,14 @@ import {
   type ModoVisualizacaoPlaceholders,
 } from '@/lib/apresentacao-placeholders';
 import { buildPdfHeaderConfig, ErroCabecalhoPdf, montarCabecalhoPrimeiraPagina } from '@/lib/pdf-header';
-import { criarSessaoPlaceholders } from '@/lib/placeholders/sessao';
+import { criarSessaoPlaceholders, type SessaoPlaceholders } from '@/lib/placeholders/sessao';
 import { mensagemFalhaPdf, validarFalhaPdf } from '@/lib/falha-pdf';
 import type { FalhaPdf } from '@shared/types/pdf.types';
 import {
   construirMapaPlaceholdersResolvidos,
   limparIndicadoresCondicionais,
   type MapaPlaceholdersResolvidos,
+  type ExportacaoContext,
 } from '@/lib/exportacao-placeholders';
 import { IndicadoresSecao } from '@/components/ui/indicadores-secao';
 import { criarIndicadoresSecaoHtml } from '@/lib/indicadores-secao';
@@ -152,7 +160,7 @@ import {
 } from '@/lib/pendencias-conclusao-laudo';
 import { toast } from 'sonner';
 import { obterNomeArquivoLaudo } from '@shared/utils/nomes-documentos-rep';
-import { atualizarOrigemImagemFigura, criarFigurasLaudoHtml, prepararIdentidadesFigurasHtml } from '@/features/figuras/documento';
+import { atualizarOrigemImagemFigura, criarFigurasLaudoHtml, prepararIdentidadesFigurasHtml, type FiguraInserida } from '@/features/figuras/documento';
 import { extrairFigurasDoHtml } from '@/features/figuras/extracao';
 import { useControleFigurasLaudo } from '@/features/figuras/useControleFigurasLaudo';
 import { executarExclusaoGuiadaImagem } from '@/features/figuras/exclusao-guiada-imagem';
@@ -243,6 +251,7 @@ const isLaudoConteudo = (valor: unknown): valor is LaudoConteudo => (
 
 const PendenciasCroqui = React.lazy(() => import('@/components/croqui/PendenciasCroqui').then(modulo => ({ default: modulo.PendenciasCroqui })));
 const CroquiLaudoDialog = React.lazy(() => import('@/components/croqui/CroquiLaudoDialog').then(modulo => ({ default: modulo.CroquiLaudoDialog })));
+const ApresentacaoLaudoDialog = React.lazy(() => import('@/components/cabecalho/ApresentacaoLaudoDialog').then(modulo => ({ default: modulo.ApresentacaoLaudoDialog })));
 const FerramentaProjeteis = React.lazy(() => import('@/components/projeteis/FerramentaProjeteis').then(modulo => ({ default: modulo.FerramentaProjeteis })));
 
 async function buscarConteudoLaudo(id: string): Promise<LaudoConteudo> {
@@ -251,6 +260,48 @@ async function buscarConteudoLaudo(id: string): Promise<LaudoConteudo> {
     throw new Error(resposta.error || 'Não foi possível carregar o conteúdo do laudo.');
   }
   return resposta.data;
+}
+
+/** Placeholders de um laudo salvo, sem depender de ele estar aberto no editor. */
+async function montarSessaoPlaceholdersDaRep(
+  repData: ExportacaoContext['repData'] & { solicitante_id?: string | null; tipo_exame_id?: string | null },
+  placeholdersPersonalizados: ExportacaoContext['placeholdersPersonalizados'],
+  operacao: string,
+): Promise<SessaoPlaceholders> {
+  let solicitanteNome = '';
+  let tipoExameNome = '';
+  let tipoExameCodigo = '';
+  if (repData.solicitante_id) {
+    try {
+      const rSol = await window.ipcAPI.solicitante.findById(repData.solicitante_id);
+      if (rSol.success && rSol.data) solicitanteNome = rSol.data.nome || '';
+    } catch (erro) {
+      window.ipcAPI.logWarning('laudo', `Solicitante indisponível em ${operacao}: ${obterMensagemErro(erro, 'erro inesperado')}`);
+    }
+  }
+  if (repData.tipo_exame_id) {
+    try {
+      const rTipo = await window.ipcAPI.tipoExame.findById(repData.tipo_exame_id);
+      if (rTipo.success && rTipo.data) {
+        tipoExameNome = rTipo.data.nome || '';
+        tipoExameCodigo = rTipo.data.codigo || '';
+      }
+    } catch (erro) {
+      window.ipcAPI.logWarning('laudo', `Tipo de exame indisponível em ${operacao}: ${obterMensagemErro(erro, 'erro inesperado')}`);
+    }
+  }
+
+  const margensTabelas = await getMargens();
+  const preferenciasGdl = await obterPreferenciasAmbienteGdlEstritas().catch(() => null);
+  return criarSessaoPlaceholders({
+    larguraUtilTabelasCm: 21 - margensTabelas.left - margensTabelas.right,
+    ambienteGdl: preferenciasGdl?.ambiente ?? null,
+    repData,
+    solicitanteNome,
+    tipoExameNome,
+    tipoExameCodigo,
+    placeholdersPersonalizados,
+  });
 }
 
 type LaudoItem = LaudoResumoLista;
@@ -342,7 +393,7 @@ export const LaudosPage: React.FC = () => {
   } = useGerenciadorAlteracoesLaudo(() => ({ montagem: versaoMontagemEditor, modo: editorMode }));
   const sessaoEditor = obterSessao();
   const editoresFigurasAlteradosRef = useRef(new Set<string>());
-  const { extrairFigurasDoEditor, obterAlvoFigura, obterImagensProtegidas, obterFigurasDevolvidas, consumirFigurasDevolvidas, inserirFiguraNaSelecao, inserirFigurasDocumentoUnico, inserirFigurasEmEditor, substituirFigura, atualizarLegendaFigura, conferirLegendaFigura, ajustarParFigura: ajustarParNoControle, removerFiguraDocumentoUnico, removerFiguraSecao, iniciarProcessamentoImagem, haOperacoesPendentes, executarOperacaoFigura } = useControleFigurasLaudo({ editorMode, singleEditorHtml, secoes, secoesAtuaisRef, sessaoEditor, obterSessao, sessaoAtual, obterEditor: obterEditorTinyMce, editoresFigurasAlteradosRef });
+  const { extrairFigurasDoEditor, obterAlvoFigura, obterImagensProtegidas, obterFigurasDevolvidas, consumirFigurasDevolvidas, inserirFiguraNaSelecao, inserirFigurasDocumentoUnico, inserirFigurasEmEditor, substituirFigura, atualizarLegendaFigura, conferirLegendaFigura, ajustarParFigura: ajustarParNoControle, reorganizarFigura: reorganizarNoControle, removerFiguraDocumentoUnico, removerFiguraSecao, iniciarProcessamentoImagem, haOperacoesPendentes, executarOperacaoFigura } = useControleFigurasLaudo({ editorMode, singleEditorHtml, secoes, secoesAtuaisRef, sessaoEditor, obterSessao, sessaoAtual, obterEditor: obterEditorTinyMce, editoresFigurasAlteradosRef });
   const registrarEventoPagina = useCallback((evento: 'visualizacao_aplicada' | 'tabelas_corrigidas' | 'editor_pronto', dados: { ocultosAtual?: number; previasAtual?: number; atualTamanho?: number } = {}) => {
     registrarDiagnosticoEditorLaudo({ evento, sessao: obterSessao(), montagem: versaoMontagemEditor, modo: editorMode, origem: 'automatica', ...dados });
   }, [editorMode, obterSessao, versaoMontagemEditor]);
@@ -356,6 +407,11 @@ export const LaudosPage: React.FC = () => {
   });
   const [error, setError] = useState<string | null>(null);
   const [erroPdf, setErroPdf] = useState<{ mensagem: string; repetir: () => void } | null>(null);
+  /** Falha de ação iniciada em uma linha: o alerta fica no topo da lista, que pode estar fora da vista. */
+  const informarErroLista = useCallback((mensagem: string) => {
+    setError(mensagem);
+    toast.error(mensagem);
+  }, []);
   const mostrarFalhaPdf = useCallback((valor: unknown, repetir: () => void, mensagemSalvamento?: string) => {
     if (!validarFalhaPdf(valor) && mensagemSalvamento?.trim()) {
       setErroPdf({ mensagem: mensagemSalvamento, repetir });
@@ -389,14 +445,15 @@ export const LaudosPage: React.FC = () => {
   const [laudoParaExcluir, setLaudoParaExcluir] = useState<LaudoItem | null>(null);
   const [senhaExclusao, setSenhaExclusao] = useState('');
   const [senhaExclusaoErro, setSenhaExclusaoErro] = useState('');
+  const [erroExclusao, setErroExclusao] = useState<string | null>(null);
   const [verificandoSenhaExclusao, setVerificandoSenhaExclusao] = useState(false);
   const { emEspera: emEsperaSenha, textoEspera: textoEsperaSenha, iniciarEspera: iniciarEsperaSenha } = useEsperaSenha();
   const [passoExclusao, setPassoExclusao] = useState<'confirmar' | 'senha'>('confirmar');
   const [iluminacoesPanelOpen, setIlustracoesPanelOpen] = useState(false);
   const [panelCollapsed, setPanelCollapsed] = useState(false);
   const [panelPoppedOut, setPanelPoppedOut] = useState(false);
-  const [figuraSubstituicaoSolicitada, setFiguraSubstituicaoSolicitada] = useState<string | null>(null);
-  const [ocorrenciaSubstituicaoSolicitada, setOcorrenciaSubstituicaoSolicitada] = useState<string | null>(null);
+  const [acaoFiguraSolicitada, setAcaoFiguraSolicitada] = useState<PedidoFiguraPainel | null>(null);
+  const [figuraAmpliadaId, setFiguraAmpliadaId] = useState<string | null>(null);
   const [insercaoNoCursorSolicitada, setInsercaoNoCursorSolicitada] = useState<number | null>(null);
   const alvoInsercaoFiguraRef = useRef<{ editor: TinyMceEditorInstance; bookmark: BookmarkTinyMce } | null>(null);
   const [dialogoCampoReservadoAberto, setDialogoCampoReservadoAberto] = useState(false);
@@ -1244,7 +1301,7 @@ export const LaudosPage: React.FC = () => {
 
   const aplicarFigurasNoEditor = useCallback((
     operacao: string,
-    imagens: Array<{ url: string; id: string; legenda: string; previa?: boolean }>,
+    imagens: FiguraInserida[],
   ): { metodo: 'execCommand' | 'remount'; idsAplicados: string[]; falhas: ResultadoInsercaoFiguras['falhas'] } => {
     const { editorId, idx, editor, secoesAtuais } = obterEditorIlustracoes();
 
@@ -1306,6 +1363,7 @@ export const LaudosPage: React.FC = () => {
     onConfirmarAlturaPar: (indice: number, alturaPercentual: number, ocorrenciaId?: string) => Promise<boolean> | boolean;
     onCancelarAlturaPar: (indice: number, ocorrenciaId?: string) => void;
     onDefinirAjusteVisualPar: (indice: number, ajusteVisual: AjusteVisualParFiguras, ocorrenciaId?: string) => Promise<boolean> | boolean;
+    onReorganizarFigura: (ocorrenciaId: string, acao: AcaoReorganizacaoFiguras) => Promise<boolean> | boolean;
     onGerarLegenda: (imageId: string, modelo?: string) => Promise<ResultadoFiguraIa>;
     onAplicarLegenda: (imageId: string, esperada: string, nova: string, ocorrenciaId?: string) => Promise<boolean>;
     onDescreverFigura: (imageId: string, ocorrenciaId?: string) => void;
@@ -1326,6 +1384,7 @@ export const LaudosPage: React.FC = () => {
     onConfirmarAlturaPar: () => false,
     onCancelarAlturaPar: () => {},
     onDefinirAjusteVisualPar: () => false,
+    onReorganizarFigura: () => false,
     onGerarLegenda: async () => ({ tipo: 'erro', mensagem: 'A geração de legenda não está disponível.' }),
     onAplicarLegenda: async () => false,
     onDescreverFigura: () => {},
@@ -1333,7 +1392,10 @@ export const LaudosPage: React.FC = () => {
   });
 
   const ajustarParFigura = (indice: number, ocorrenciaId: string | undefined, ajuste: Parameters<typeof aplicarAjustePar>[2]): boolean => {
-    const resultado = ajustarParNoControle(indice, ocorrenciaId, ajuste);
+    return registrarAjusteFiguras(ajustarParNoControle(indice, ocorrenciaId, ajuste));
+  };
+
+  const registrarAjusteFiguras = (resultado: ReturnType<typeof ajustarParNoControle>): boolean => {
     if (!resultado) return false;
     if (resultado.alterou) {
       if (resultado.indiceSecao === null) {
@@ -1360,6 +1422,8 @@ export const LaudosPage: React.FC = () => {
   };
 
   const botaoCroquiRef = useRef<HTMLElement | null>(null);
+  const [apresentacaoAberta, setApresentacaoAberta] = useState<ParteApresentacaoLaudo | null>(null);
+  const botaoApresentacaoRef = useRef<HTMLElement | null>(null);
   const croqui = useCroquiLaudo({
     laudoId: editando?.id,
     editorUnico: editorMode === 'single',
@@ -1468,6 +1532,7 @@ export const LaudosPage: React.FC = () => {
         return false;
       }
       const url = preparacao.data.previaDataUri;
+      const tratamentos = preparacao.data.tratamentos ?? obterFigurasDevolvidas().find(figura => figura.id === id)?.tratamentos;
       if (editorMode === 'single') {
         const editor = obterEditorTinyMce('laudo-single-editor');
         if (!editor) {
@@ -1475,7 +1540,7 @@ export const LaudosPage: React.FC = () => {
           toast.error('Editor não encontrado. Tente recarregar a página.');
           return false;
         }
-        const aplicacao = inserirFigurasDocumentoUnico(editor, [{ url, id, legenda, previa: true }], secoes, parseSingleHtmlToSecoes, buildSingleHtmlFromSecoes);
+        const aplicacao = inserirFigurasDocumentoUnico(editor, [{ url, id, legenda, previa: true, tratamentos }], secoes, parseSingleHtmlToSecoes, buildSingleHtmlFromSecoes);
         if (!aplicacao.idsAplicados.includes(id)) return false;
         consumirFigurasDevolvidas([id]);
         setSingleEditorHtml(aplicacao.html);
@@ -1483,7 +1548,7 @@ export const LaudosPage: React.FC = () => {
         toast.success('Imagem inserida na seção ILUSTRAÇÕES');
         return true;
       }
-      const r = aplicarFigurasNoEditor('insertImage', [{ url, id, legenda, previa: true }]);
+      const r = aplicarFigurasNoEditor('insertImage', [{ url, id, legenda, previa: true, tratamentos }]);
       if (!r.idsAplicados.includes(id)) return false;
       consumirFigurasDevolvidas([id]);
       if (r.metodo === 'execCommand') {
@@ -1738,7 +1803,7 @@ export const LaudosPage: React.FC = () => {
       const indiceIlustracoes = secoesAtuaisRef.current.findIndex(secao => secao.titulo.trim().toUpperCase() === 'ILUSTRAÇÕES');
       const editorDestino = editorMode === 'single' ? obterEditorTinyMce('laudo-single-editor') : indiceIlustracoes >= 0 ? obterEditorTinyMce(`secao-${indiceIlustracoes}`) : null;
       const largura = Math.max(1, editorDestino?.getBody()?.clientWidth || 800);
-      const preparadas: Array<{ url: string; id: string; legenda: string; previa: true }> = [];
+      const preparadas: FiguraInserida[] = [];
       for (const imagem of imagens) {
         let resposta;
         try {
@@ -1753,7 +1818,7 @@ export const LaudosPage: React.FC = () => {
           resultado.falhas.push({ imagemId: imagem.id, mensagem: resposta.error || 'Não foi possível preparar a imagem.' });
           continue;
         }
-        preparadas.push({ url: resposta.data.previaDataUri, id: imagem.id, legenda: imagem.legenda, previa: true });
+        preparadas.push({ url: resposta.data.previaDataUri, id: imagem.id, legenda: imagem.legenda, previa: true, tratamentos: resposta.data.tratamentos ?? imagem.tratamentos });
       }
       if (preparadas.length === 0) return resultado;
       let idsAplicados: string[];
@@ -1800,7 +1865,7 @@ export const LaudosPage: React.FC = () => {
         toast.error(preparacao.error || 'Não foi possível gerar a prévia da figura.');
         return false;
       }
-      const substituida = substituirFiguraNoDocumento(imageId, imagem, preparacao.data.previaDataUri, indice, false, imagem.legendaSubstituicao);
+      const substituida = substituirFiguraNoDocumento(imageId, { ...imagem, tratamentos: preparacao.data.tratamentos ?? imagem.tratamentos }, preparacao.data.previaDataUri, indice, false, imagem.legendaSubstituicao);
       if (substituida) removerFiguraIndicada(imageId);
       return substituida;
     },
@@ -1812,7 +1877,7 @@ export const LaudosPage: React.FC = () => {
         throw new Error('A sessão ou o modo de edição do laudo mudou.');
       }
       if (!preparacao.success || !preparacao.data) throw new Error(preparacao.error || 'Não foi possível preparar a prévia da imagem editada.');
-      if (!substituirFiguraNoDocumento(imagemAnteriorId, { ...imagem, imagemOrigemId }, preparacao.data.previaDataUri, indice, true)) {
+      if (!substituirFiguraNoDocumento(imagemAnteriorId, { ...imagem, imagemOrigemId, tratamentos: preparacao.data.tratamentos }, preparacao.data.previaDataUri, indice, true)) {
         throw new Error('A figura mudou ou não está mais disponível. Abra a edição novamente.');
       }
     },
@@ -1829,6 +1894,7 @@ export const LaudosPage: React.FC = () => {
       if (!ajusteVisualParFigurasValido(ajusteVisual)) return false;
       return ajustarParFigura(indice, ocorrenciaId, { tipo: 'visual', valor: ajusteVisual });
     },
+    onReorganizarFigura: (ocorrenciaId, acao) => registrarAjusteFiguras(reorganizarNoControle(ocorrenciaId, acao)),
     onCancelarAlturaPar: (indice, ocorrenciaId) => {
       const alvo = obterAlvoFigura(indice, ocorrenciaId);
       alvo?.editor?.execCommand('cancelarPrevisualizacaoAlturaParFiguras', false, { figureElement: alvo.figura });
@@ -1914,6 +1980,11 @@ export const LaudosPage: React.FC = () => {
   callbacksFiguras.onDefinirAjusteVisualPar = (...args) => {
     const sessao = obterSessao();
     return executarOperacaoFigura(async () => sessaoAtual(sessao) && await operacoesFigurasRef.current.onDefinirAjusteVisualPar(...args));
+  };
+
+  callbacksFiguras.onReorganizarFigura = (...args) => {
+    const sessao = obterSessao();
+    return executarOperacaoFigura(async () => sessaoAtual(sessao) && await operacoesFigurasRef.current.onReorganizarFigura(...args));
   };
 
   const solicitarExclusaoFigura = (imagemId: string, ocorrenciaId: string) => {
@@ -2125,6 +2196,27 @@ export const LaudosPage: React.FC = () => {
     if (!assistenteVisivelRef.current) abrirPainelIlustracoes();
   };
 
+  const solicitarAcaoFiguraNoPainel = (pedido: PedidoFiguraPainel) => {
+    setAcaoFiguraSolicitada(pedido);
+    setFiguraAtivaId(pedido.imagemId);
+    setFiguraAtivaOcorrenciaId(pedido.ocorrenciaId ?? null);
+    abrirPainelIlustracoes();
+  };
+  const consumirAcaoFigura = useCallback(() => setAcaoFiguraSolicitada(null), []);
+
+  const controlesFigura: ControlesFiguraLaudo = {
+    iaBloqueada: legendaIaBloqueada,
+    ampliar: ocorrenciaId => setFiguraAmpliadaId(ocorrenciaId),
+    solicitarNoPainel: solicitarAcaoFiguraNoPainel,
+    descrever: (imagemId, ocorrenciaId) => panelCallbacksRef.current.onDescreverFigura(imagemId, ocorrenciaId),
+    reorganizar: (ocorrenciaId, acao) => {
+      void Promise.resolve(panelCallbacksRef.current.onReorganizarFigura(ocorrenciaId, acao)).then(aplicada => {
+        if (!aplicada) toast.error('Não foi possível reorganizar: a figura mudou ou não está mais disponível.');
+      }).catch((erro: unknown) => toast.error(obterMensagemErro(erro, 'Não foi possível reorganizar as figuras.')));
+    },
+    remover: solicitarExclusaoFigura,
+  };
+
   const handleToggleIlustracoes = () => {
     fecharAssistente();
     if (panelPoppedOut) {
@@ -2250,45 +2342,12 @@ export const LaudosPage: React.FC = () => {
         window.ipcAPI.rep.findById(laudo.rep_id),
       ]);
       if (!rRep.success || !rRep.data) {
-        setError('Erro ao carregar dados da REP para o preview');
+        informarErroLista('Erro ao carregar dados da REP para o preview');
         return;
       }
       const repData = rRep.data;
 
-      let solicitanteNome = '';
-      let tipoExameNome = '';
-      let tipoExameCodigo = '';
-      if (repData.solicitante_id) {
-        try {
-          const rSol = await window.ipcAPI.solicitante.findById(repData.solicitante_id);
-          if (rSol.success && rSol.data) solicitanteNome = rSol.data.nome || '';
-        } catch (erro) {
-          window.ipcAPI.logWarning('laudo', `Solicitante indisponível no preview: ${obterMensagemErro(erro, 'erro inesperado')}`);
-        }
-      }
-      if (repData.tipo_exame_id) {
-        try {
-          const rTipo = await window.ipcAPI.tipoExame.findById(repData.tipo_exame_id);
-          if (rTipo.success && rTipo.data) {
-            tipoExameNome = rTipo.data.nome || '';
-            tipoExameCodigo = rTipo.data.codigo || '';
-          }
-        } catch (erro) {
-          window.ipcAPI.logWarning('laudo', `Tipo de exame indisponível no preview: ${obterMensagemErro(erro, 'erro inesperado')}`);
-        }
-      }
-
-      const margensTabelas = await getMargens();
-      const preferenciasGdl = await obterPreferenciasAmbienteGdlEstritas().catch(() => null);
-      const sessaoPlaceholders = criarSessaoPlaceholders({
-        larguraUtilTabelasCm: 21 - margensTabelas.left - margensTabelas.right,
-        ambienteGdl: preferenciasGdl?.ambiente ?? null,
-        repData,
-        solicitanteNome,
-        tipoExameNome,
-        tipoExameCodigo,
-        placeholdersPersonalizados: placeholders,
-      });
+      const sessaoPlaceholders = await montarSessaoPlaceholdersDaRep(repData, placeholders, 'preview');
 
       const { headerTemplate, cabecalhoPrimeiraPagina, fechamentoHtml } = await buildPdfHeaderConfig({
         numeroRepFallback: repData.numero || '',
@@ -2319,13 +2378,15 @@ export const LaudosPage: React.FC = () => {
         setListaPreviewOpen(true);
       } else {
         mostrarFalhaPdf(result.falhaPdf, () => { void handleListaPreview(laudo); });
+        toast.error('Não foi possível gerar o PDF do laudo. Veja os detalhes no topo da lista.');
       }
     } catch (e: unknown) {
       mostrarFalhaPdf(e instanceof ErroCabecalhoPdf || e instanceof ErroPreparacaoImagemPdf ? e.falhaPdf : undefined, () => { void handleListaPreview(laudo); });
+      toast.error('Não foi possível gerar o PDF do laudo. Veja os detalhes no topo da lista.');
     } finally {
       setListaPreviewLoading(false);
     }
-  }, [listaPreviewBlobUrl, placeholders, mostrarFalhaPdf]);
+  }, [listaPreviewBlobUrl, placeholders, mostrarFalhaPdf, informarErroLista]);
 
   const baixarPdfVisualizado = (url: string, nomeArquivo: string) => {
     if (!url) return;
@@ -2541,7 +2602,7 @@ export const LaudosPage: React.FC = () => {
     try {
       laudoCompleto = await buscarConteudoLaudo(laudo.id);
     } catch (erro) {
-      if (aberturaLaudoRef.current === abertura) setError(obterMensagemErro(erro, 'Não foi possível abrir o laudo.'));
+      if (aberturaLaudoRef.current === abertura) informarErroLista(obterMensagemErro(erro, 'Não foi possível abrir o laudo.'));
       return;
     } finally {
       if (aberturaLaudoRef.current === abertura) setAbrindoLaudoId(null);
@@ -2597,7 +2658,7 @@ export const LaudosPage: React.FC = () => {
     setSecoesMontadas(new Set());
     setError(null);
     setEditando({ ...laudo, apresentacao_json: laudoCompleto.apresentacao_json });
-  }, [navigate, placeholderChaves, buildSingleHtmlFromSecoes, iniciarSessao, montarHtmlEstruturalAtual, montarMapaDaRep, aplicarCamposEspecificosDaRep]);
+  }, [informarErroLista, navigate, placeholderChaves, buildSingleHtmlFromSecoes, iniciarSessao, montarHtmlEstruturalAtual, montarMapaDaRep, aplicarCamposEspecificosDaRep]);
 
   useEffect(() => {
     const estadoNavegacao = location.state;
@@ -2680,7 +2741,7 @@ export const LaudosPage: React.FC = () => {
     window.ipcAPI?.desempenho?.registrar({
       origem: 'placeholder', categoria: 'visualizacao', evento: 'fallback',
       operacao: 'fallback_visualizacao_completa',
-      metadados: { falhou: Boolean(ancora), tabelaB602: chave === 'b602_tabela_material_enc', fallback: true },
+      metadados: { falhou: Boolean(ancora), tabelaB602: /^b602_tabela_material_(enc|oficio)$/.test(chave), fallback: true },
     });
     aplicarModoNoEditor(editor);
   }, [aplicarModoNoEditor, conferirTabelasEditores, mapaPlaceholdersResolvidos, modoVisualizacaoPlaceholders, placeholders]);
@@ -2874,6 +2935,7 @@ export const LaudosPage: React.FC = () => {
     aberturaLaudoRef.current += 1;
     setConsultaProjeteis(null);
     croqui.fechar();
+    setApresentacaoAberta(null);
     setEditando(null);
     cacheComparacaoRef.current = null;
     setSecoes([]);
@@ -3056,13 +3118,13 @@ export const LaudosPage: React.FC = () => {
   };
 
   const salvarPeloAtalho = () => {
-    if (!editando || inicializando || salvando || carregandoPreview || exportando || projeteisAberto || croqui.aberto) return;
+    if (!editando || inicializando || salvando || carregandoPreview || exportando || projeteisAberto || croqui.aberto || apresentacaoAberta !== null) return;
     void handleSalvar();
   };
 
   useAtalhoSalvarLaudo({
     ativo: Boolean(editando),
-    bloqueado: inicializando || salvando || carregandoPreview || exportando || projeteisAberto || croqui.aberto,
+    bloqueado: inicializando || salvando || carregandoPreview || exportando || projeteisAberto || croqui.aberto || apresentacaoAberta !== null,
     onSalvar: salvarPeloAtalho,
   });
 
@@ -3109,6 +3171,7 @@ export const LaudosPage: React.FC = () => {
 
   const handleAbrirExclusao = useCallback((laudo: LaudoItem) => {
     setLaudoParaExcluir(laudo);
+    setErroExclusao(null);
     setSenhaExclusao('');
     setSenhaExclusaoErro('');
     setVerificandoSenhaExclusao(false);
@@ -3147,7 +3210,7 @@ export const LaudosPage: React.FC = () => {
   const handleExcluir = async () => {
     if (!laudoParaExcluir) return;
     try {
-      setError(null);
+      setErroExclusao(null);
       const r = await window.ipcAPI.laudo.delete(laudoParaExcluir.id);
       if (r.success) {
         toast.success(r.message || 'Laudo excluído com sucesso!');
@@ -3156,10 +3219,10 @@ export const LaudosPage: React.FC = () => {
         setSenhaExclusao('');
         carregarLaudos();
       } else {
-        setError(r.error || 'Erro ao excluir laudo');
+        setErroExclusao(r.error || 'Erro ao excluir laudo');
       }
     } catch (e: unknown) {
-      setError(obterMensagemErro(e, 'Erro ao excluir laudo'));
+      setErroExclusao(obterMensagemErro(e, 'Erro ao excluir laudo'));
     }
   };
 
@@ -3170,31 +3233,36 @@ export const LaudosPage: React.FC = () => {
       if (r.success) {
         carregarLaudos();
       } else {
-        setError(r.error || 'Erro ao atualizar status');
+        informarErroLista(r.error || 'Erro ao atualizar status');
       }
     } catch (e: unknown) {
-      setError(obterMensagemErro(e, 'Erro ao atualizar status'));
+      informarErroLista(obterMensagemErro(e, 'Erro ao atualizar status'));
     }
-  }, [carregarLaudos]);
+  }, [carregarLaudos, informarErroLista]);
 
   const handleUpdateStatus = useCallback(async (laudo: LaudoItem, novoStatus: string) => {
     if (novoStatus === 'Concluído' || novoStatus === 'Entregue') {
       try {
-        const conteudo = await buscarConteudoLaudo(laudo.id);
-        const pendencias = identificarPendenciasConclusaoLaudo(conteudo.conteudo);
+        const [conteudo, rRep] = await Promise.all([
+          buscarConteudoLaudo(laudo.id),
+          window.ipcAPI.rep.findById(laudo.rep_id),
+        ]);
+        if (!rRep.success || !rRep.data) throw new Error('Não foi possível carregar a REP para verificar as pendências do laudo. Tente novamente.');
+        const sessao = await montarSessaoPlaceholdersDaRep(rRep.data, placeholders, 'verificação de pendências');
+        const pendencias = identificarPendenciasConclusaoLaudo(sessao.aplicarEmHtml(conteudo.conteudo));
         const croquis = await avaliarPendenciasCroqui(laudo.id, conteudo.conteudo);
         if (possuiPendenciasConclusaoLaudo(pendencias) || croquis.length) {
           setAtualizacaoStatusPendente({ laudo, novoStatus, pendencias, croquis });
           return;
         }
       } catch (erro) {
-        setError(obterMensagemErro(erro, 'Não foi possível verificar as pendências do laudo.'));
+        informarErroLista(obterMensagemErro(erro, 'Não foi possível verificar as pendências do laudo.'));
         return;
       }
     }
 
     await atualizarStatus(laudo, novoStatus);
-  }, [atualizarStatus]);
+  }, [atualizarStatus, informarErroLista, placeholders]);
 
   const confirmarAtualizacaoStatus = useCallback(() => {
     const pendencia = atualizacaoStatusPendente;
@@ -3465,9 +3533,8 @@ export const LaudosPage: React.FC = () => {
         }}
         onDescreverFigura={panelCallbacksRef.current.onDescreverFigura}
         legendaIaBloqueada={legendaIaBloqueada}
-        figuraSubstituicaoSolicitada={figuraSubstituicaoSolicitada}
-        ocorrenciaSubstituicaoSolicitada={ocorrenciaSubstituicaoSolicitada}
-        onFiguraSubstituicaoSolicitadaConsumida={() => { setFiguraSubstituicaoSolicitada(null); setOcorrenciaSubstituicaoSolicitada(null); }}
+        acaoFiguraSolicitada={acaoFiguraSolicitada}
+        onAcaoFiguraSolicitadaConsumida={consumirAcaoFigura}
         insercaoNoCursorSolicitada={insercaoNoCursorSolicitada}
         onInsercaoNoCursorConsumida={() => setInsercaoNoCursorSolicitada(null)}
         onIniciarProcessamentoImagem={() => iniciarProcessamentoImagem(sessaoEditor)}
@@ -3496,7 +3563,7 @@ export const LaudosPage: React.FC = () => {
               || alvoInsercaoFiguraRef.current !== alvo || obterEditorTinyMce(editor.id) !== editor || editor.removed || editor.destroyed
               || !editor.getBody().contains(ancoraInicial) || !editor.getBody().contains(ancoraFinal)
               || !editor.getBody().contains(intervalo.startContainer) || !editor.getBody().contains(intervalo.endContainer)) return false;
-            if (!inserirFiguraNaSelecao(editor, intervalo, imagem, preparacao.data.previaDataUri)) return false;
+            if (!inserirFiguraNaSelecao(editor, intervalo, { ...imagem, tratamentos: preparacao.data.tratamentos ?? imagem.tratamentos }, preparacao.data.previaDataUri)) return false;
             consumirFigurasDevolvidas([imagem.id, ...(imagem.imagemOrigemId ? [imagem.imagemOrigemId] : [])]);
             const html = editor.getContent();
             if (editorMode === 'single') {
@@ -3570,6 +3637,10 @@ export const LaudosPage: React.FC = () => {
               onModoConteudoChange={setModoVisualizacaoPlaceholders}
               onModoOrganizacaoChange={handleEditorModeChange}
               onAbrirIndicePlaceholders={abrirIndicePlaceholders}
+              onEditarApresentacao={editando.status === 'Em andamento' ? parte => {
+                botaoApresentacaoRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+                setApresentacaoAberta(parte);
+              } : undefined}
             />
 
 
@@ -3692,11 +3763,11 @@ export const LaudosPage: React.FC = () => {
                         onSolicitarBusca={buscaLaudo.abrir}
                         onSolicitarSalvar={salvarPeloAtalho}
                         onSolicitarIdentificacaoProjetil={solicitarIdentificacaoProjetil}
-                        onDummyFigureClick={(imageId, ocorrenciaId) => {
-                          setFiguraSubstituicaoSolicitada(imageId);
-                          setOcorrenciaSubstituicaoSolicitada(ocorrenciaId || null);
+                        onDummyFigureClick={(imagemId, ocorrenciaId) => {
+                          setAcaoFiguraSolicitada({ acao: 'substituir', imagemId, ocorrenciaId });
                           abrirPainelIlustracoes();
                         }}
+                        controlesFigura={controlesFigura}
                       />
                     </PlaceholderContextMenu>
                   </div>
@@ -3824,11 +3895,11 @@ export const LaudosPage: React.FC = () => {
                                     onSolicitarBusca={buscaLaudo.abrir}
                                     onSolicitarSalvar={salvarPeloAtalho}
                                     onSolicitarIdentificacaoProjetil={solicitarIdentificacaoProjetil}
-                                    onDummyFigureClick={(imageId, ocorrenciaId) => {
-                                      setFiguraSubstituicaoSolicitada(imageId);
-                                      setOcorrenciaSubstituicaoSolicitada(ocorrenciaId || null);
+                                    onDummyFigureClick={(imagemId, ocorrenciaId) => {
+                                      setAcaoFiguraSolicitada({ acao: 'substituir', imagemId, ocorrenciaId });
                                       abrirPainelIlustracoes();
                                     }}
+                                    controlesFigura={controlesFigura}
                                   />
 
                                   {isIlustracoes && ilustracoesRemounting && (
@@ -3872,6 +3943,14 @@ export const LaudosPage: React.FC = () => {
           </CardContent>
         </Card>
 
+        {figuraAmpliadaId && (() => {
+          const figurasReais = extrairFigurasDoEditor().filter(figura => !figura.dummy);
+          const indice = figurasReais.findIndex(figura => figura.ocorrenciaId === figuraAmpliadaId);
+          return indice >= 0 && (
+            <VisualizadorFiguras laudoId={editando.id} figuras={figurasReais} indiceInicial={indice} onFechar={() => setFiguraAmpliadaId(null)} />
+          );
+        })()}
+
         {permiteConsultarProjeteis && consultaProjeteis?.laudoId === editando.id && <React.Suspense fallback={<div className="fixed inset-0 z-50 flex items-center justify-center bg-background/70 text-sm text-muted-foreground" role="status">Carregando ferramenta de projéteis...</div>}><FerramentaProjeteis key={editando.id} dialogo={{
           aberto: consultaProjeteis.aberto,
           aoAlterarAbertura: aberto => setConsultaProjeteis(atual => atual?.laudoId === editando.id
@@ -3885,9 +3964,28 @@ export const LaudosPage: React.FC = () => {
           },
           preenchimento: consultaProjeteis.preenchimento,
         }} /></React.Suspense>}
-        {croqui.aberto && <React.Suspense fallback={<div className="fixed inset-0 z-50 flex items-center justify-center bg-background/70 text-sm text-muted-foreground" role="status">Carregando croqui...</div>}>
+        {croqui.aberto && <LimiteCroqui key={editando.id} className="fixed inset-0 z-50 bg-background" titulo="O croqui encontrou um problema"
+          descricao="O laudo continua aberto. Feche o croqui para voltar a ele."
+          acoes={() => <Button type="button" variant="outline" onClick={croqui.fechar}>Fechar croqui</Button>}
+        ><React.Suspense fallback={<div className="fixed inset-0 z-50 flex items-center justify-center bg-background/70 text-sm text-muted-foreground" role="status">Carregando croqui...</div>}>
           <CroquiLaudoDialog key={editando.id} laudoId={editando.id} situarFigura={croqui.situarFigura} aplicarFigura={croqui.aplicarFigura}
             onFechar={() => { croqui.fechar(); queueMicrotask(() => botaoCroquiRef.current?.focus()); }} />
+        </React.Suspense></LimiteCroqui>}
+        {apresentacaoAberta && <React.Suspense fallback={<div className="fixed inset-0 z-50 flex items-center justify-center bg-background/70 text-sm text-muted-foreground" role="status">Carregando cabeçalho e fechamento...</div>}>
+          <ApresentacaoLaudoDialog
+            key={editando.id}
+            abaInicial={apresentacaoAberta}
+            laudoId={editando.id}
+            apresentacaoJson={editando.apresentacao_json}
+            categorias={categorias}
+            placeholders={placeholders}
+            placeholderChaves={placeholderChaves}
+            onSalvo={salvo => {
+              setEditando(atual => atual?.id === salvo.id ? { ...atual, apresentacao_json: salvo.apresentacao_json, updated_at: salvo.updated_at } : atual);
+              setLaudos(atuais => atuais.map(item => item.id === salvo.id ? { ...item, updated_at: salvo.updated_at } : item));
+            }}
+            onFechar={() => { setApresentacaoAberta(null); queueMicrotask(() => botaoApresentacaoRef.current?.focus()); }}
+          />
         </React.Suspense>}
         <AtalhosLaudoDialog aberto={atalhosLaudoAberto} onAbertoChange={setAtalhosLaudoAberto} />
         <CorretorOrtograficoDialog aberto={corretorAberto} onAbertoChange={definirCorretorAberto} />
@@ -3957,7 +4055,7 @@ export const LaudosPage: React.FC = () => {
                   onRecuoChange={recuo => { rascunhoRecuoCampoReservadoRef.current = recuo; }}
                   onChange={html => { rascunhoCampoReservadoRef.current = html; setErroCampoReservado(null); }} />}
               </div>
-              {erroCampoReservado && <p className="text-sm text-destructive">{erroCampoReservado}</p>}
+              {erroCampoReservado && <MensagemCurta>{erroCampoReservado}</MensagemCurta>}
             </div>
             <DialogFooter className="shrink-0">
               {campoReservadoSelecionadoRef.current?.elemento.hasAttribute('data-placeholder-personalizado-html') && campoReservadoSelecionadoRef.current.elemento.hasAttribute('data-placeholder') && <Button type="button" variant="secondary" onClick={restaurarValorDaRep}>Restaurar valor da REP</Button>}
@@ -4112,8 +4210,8 @@ export const LaudosPage: React.FC = () => {
             <AlertDialogDescription asChild>
               <div className="space-y-3">
                 {atualizacaoStatusPendente && possuiPendenciasConclusaoLaudo(atualizacaoStatusPendente.pendencias) && <>
-                  <Alert variant="atencao" className="py-3">
-                    <AlertDescription className="text-center">
+                  <Alert variant="atencao">
+                    <AlertDescription>
                       Revise as pendências abaixo antes de {atualizacaoStatusPendente?.novoStatus === 'Entregue' ? 'entregá-lo' : 'concluí-lo'}.
                     </AlertDescription>
                   </Alert>
@@ -4195,12 +4293,13 @@ export const LaudosPage: React.FC = () => {
                     autoFocus
                   />
                   {senhaExclusaoErro && (
-                    <p className="text-sm text-destructive">{senhaExclusaoErro}</p>
+                    <MensagemCurta>{senhaExclusaoErro}</MensagemCurta>
                   )}
                   {textoEsperaSenha && (
-                    <p className="text-sm font-medium tabular-nums text-destructive">{textoEsperaSenha}</p>
+                    <MensagemCurta className="font-medium tabular-nums">{textoEsperaSenha}</MensagemCurta>
                   )}
                 </div>
+                {erroExclusao && <Alert variant="destructive"><AlertDescription>{erroExclusao}</AlertDescription></Alert>}
               </div>
               <div className="flex justify-end gap-2 mt-4">
                 <Button variant="outline" onClick={() => setDeleteDialogOpen(false)} disabled={verificandoSenhaExclusao}>
@@ -4224,6 +4323,7 @@ export const LaudosPage: React.FC = () => {
                     A REP vinculada voltará para o status <strong>Pendente</strong>.
                   </AlertDescription>
                 </Alert>
+                {erroExclusao && <Alert variant="destructive"><AlertDescription>{erroExclusao}</AlertDescription></Alert>}
               </div>
               <div className="flex justify-end gap-2 mt-4">
                 <Button variant="outline" onClick={() => setDeleteDialogOpen(false)}>Cancelar</Button>

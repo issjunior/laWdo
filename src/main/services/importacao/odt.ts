@@ -1,3 +1,4 @@
+import { isTag } from 'domhandler';
 import { DomUtils } from 'htmlparser2';
 import { randomUUID } from 'crypto';
 import { URL_FIGURA_DUMMY } from '../../../shared/figura/html.js';
@@ -52,7 +53,7 @@ export function lerOdt(dados: Buffer): DocumentoExtraido {
   };
   const renderizar = (no: NoDocumento, cabecalho = false): string => {
     if (++expansoes > 30_000) throw new Error('ODT excede o limite de 30000 elementos expandidos');
-    if (!DomUtils.isTag(no)) return escaparHtml(DomUtils.textContent(no));
+    if (!isTag(no)) return escaparHtml(DomUtils.textContent(no));
     const filhos = (comoCabecalho = cabecalho) => no.children.map(filho => renderizar(filho, comoCabecalho)).join('');
     const nome = nomeXml(no);
     const nomeLocal = no.name.split(':').at(-1) || '';

@@ -1,3 +1,4 @@
+import { MensagemCurta } from '@/components/ui/mensagem-curta';
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import type { DefinicaoColunaTabela } from '@/components/data-table/data-table-features';
 import { toast } from 'sonner';
@@ -7,7 +8,6 @@ import {
   FileText,
   ShieldAlert,
   Lock,
-  AlertTriangle,
   RotateCcw,
   Search,
   Filter,
@@ -804,7 +804,7 @@ export function LogsPage() {
                 </Button>
               </div>
               {timelineError && (
-                <p className="text-sm text-destructive mt-2">{timelineError}</p>
+                <MensagemCurta className="mt-2">{timelineError}</MensagemCurta>
               )}
             </CardContent>
           </Card>
@@ -858,7 +858,6 @@ export function LogsPage() {
           {passoConfirmacao === 0 ? (
             <>
               <Alert variant="destructive">
-                <AlertTriangle className="h-4 w-4" />
                 <AlertTitle>Atenção</AlertTitle>
                 <AlertDescription>
                   <ul className="list-disc pl-4 mt-1 space-y-1 text-sm">
@@ -890,10 +889,10 @@ export function LogsPage() {
                     autoFocus
                   />
                   {senhaErro && (
-                    <p className="text-sm text-destructive">{senhaErro}</p>
+                    <MensagemCurta>{senhaErro}</MensagemCurta>
                   )}
                   {textoEspera && (
-                    <p className="text-sm font-medium tabular-nums text-destructive">{textoEspera}</p>
+                    <MensagemCurta className="font-medium tabular-nums">{textoEspera}</MensagemCurta>
                   )}
                 </div>
               </div>
@@ -913,8 +912,7 @@ export function LogsPage() {
             </>
           ) : (
             <>
-              <Alert>
-                <AlertTriangle className="h-4 w-4" />
+              <Alert variant="destructive">
                 <AlertTitle>Confirmação final</AlertTitle>
                 <AlertDescription>
                   Ao prosseguir, todos os registros serão permanentemente removidos.

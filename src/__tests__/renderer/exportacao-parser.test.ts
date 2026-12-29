@@ -138,4 +138,19 @@ describe('parseHtmlParaEstrutura', () => {
     expect(tabela.linhas[1][1].paragrafos.map(paragrafo => paragrafo.trechos.map(trecho => trecho.texto).join('')))
       .toEqual(['Antes', 'Detalhe', 'Depois']);
   });
+
+  it('leva a nota de tratamento separada da legenda, dentro e fora de tabela', () => {
+    const figura = '<figure class="laudo-figure"><img src="data:image/png;base64,aGVsbG8="><figcaption>Figura 01: Estojo</figcaption>'
+      + '<div class="nota-tratamento-figura" data-tratamentos="brilho" contenteditable="false" style="text-align:center;font-size:8pt;font-style:italic">Tratamento da imagem: brilho.</div></figure>';
+    const [solta, tabela] = parseHtmlParaEstrutura(`${figura}<table><tr><td>${figura}</td><td>Texto</td></tr></table>`).secoes[0].blocos;
+    expect(tabela.tipo).toBe('tabela');
+    if (tabela.tipo !== 'tabela') return;
+    for (const bloco of [solta, ...tabela.linhas[0][0].blocos!]) {
+      expect(bloco).toMatchObject({
+        tipo: 'figura', legenda: { trechos: [{ texto: 'Figura 01: Estojo' }] },
+        notaTratamento: { alinhamento: 'center', trechos: [{ texto: 'Tratamento da imagem: brilho.', estilo: { italico: true, tamanhoPt: 8 } }] },
+      });
+    }
+    expect(JSON.stringify(solta).match(/Tratamento da imagem/g)).toHaveLength(1);
+  });
 });

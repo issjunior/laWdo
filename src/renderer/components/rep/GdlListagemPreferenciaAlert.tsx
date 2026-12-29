@@ -1,4 +1,3 @@
-import { AlertTriangle } from 'lucide-react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 
@@ -16,7 +15,6 @@ export function GdlListagemPreferenciaAlert({ habilitada, cacheVisivel, tentativ
 
   return (
     <Alert variant="atencao">
-      <AlertTriangle className="h-4 w-4" />
       <AlertDescription className="flex flex-wrap items-center gap-2">
         <span role="alert">
           {tentativaBloqueada ? 'Consulta da lista bloqueada: a listagem do GDL está desativada. ' : 'Listagem do GDL desativada. '}

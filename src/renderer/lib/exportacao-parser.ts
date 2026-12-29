@@ -1,7 +1,8 @@
 import { converterMedidaTextoParaPt } from './medidas-texto';
 import type { AlinhamentoDocumento, BlocoExportacao, DocumentoExportacao, EstiloTextoExportacao, ListaExportacao, ParagrafoExportacao, TrechoExportacao } from '@shared/types/exportacao.types';
 import { elementoEhQuebraPagina, normalizarQuebrasPaginaHtml } from '@shared/utils/quebra-pagina';
-import { ajusteVisualParFigurasValido, alturaParFigurasValida, enquadramentoParFigurasValido } from '@shared/figura/enquadramento';
+import { ATRIBUTO_FIGURA_LINHA, ajusteVisualParFigurasValido, alturaParFigurasValida, enquadramentoParFigurasValido } from '@shared/figura/enquadramento';
+import { SELETOR_NOTA_TRATAMENTO } from '@shared/figura/html';
 import { centralizarFigurasSozinhas, normalizarParesFiguras } from './figuras';
 const numero = (v: string | null): number | undefined => { const n = Number.parseFloat(v || ''); return Number.isFinite(n) ? n : undefined; };
 const cor = (v: string): string | undefined => { const m = v.match(/#([0-9a-f]{6}|[0-9a-f]{3})\b/i); return m ? (m[1].length === 3 ? m[1].split('').map(x => x + x).join('') : m[1]).toUpperCase() : undefined; };
@@ -92,7 +93,9 @@ function blocos(p: Element, emTabela = false): BlocoExportacao[] {
         tipo: 'tabela',
         linhas: Array.from(elemento.querySelectorAll(':scope > thead > tr,:scope > tbody > tr,:scope > tr')).map(linha =>
           Array.from(linha.querySelectorAll(':scope > th,:scope > td')).map(celula => {
-            const conteudo = blocosCelula(celula);
+            const linhaInteira = linha.getAttribute(ATRIBUTO_FIGURA_LINHA) === 'inteira';
+            const conteudo = blocosCelula(celula)
+              .map(bloco => linhaInteira && bloco.tipo === 'figura' ? { ...bloco, linhaInteira } : bloco);
             return {
               paragrafos: conteudo.filter((bloco): bloco is ParagrafoExportacao => bloco.tipo === 'paragrafo'),
               blocos: conteudo,
@@ -110,6 +113,7 @@ function blocos(p: Element, emTabela = false): BlocoExportacao[] {
     const dados = imagem?.getAttribute('src')?.match(/^data:image\/(\w+);base64,(.+)$/i);
     if ((tipo === 'figure' || tipo === 'img') && dados) {
       const css = imagem?.getAttribute('style') || '';
+      const nota = elemento.querySelector(SELETOR_NOTA_TRATAMENTO);
       const enquadramentoAtributo = elemento.closest('[data-enquadramento-figura]')?.getAttribute('data-enquadramento-figura');
       const alturaParAtributo = Number(elemento.closest('[data-altura-par-figuras]')?.getAttribute('data-altura-par-figuras'));
       const ajusteVisualAtributo = elemento.closest('[data-ajuste-visual-par]')?.getAttribute('data-ajuste-visual-par');
@@ -122,6 +126,7 @@ function blocos(p: Element, emTabela = false): BlocoExportacao[] {
         ajusteVisualPar: ajusteVisualParFigurasValido(ajusteVisualAtributo) ? ajusteVisualAtributo : undefined,
         alinhamento: alinhamento(elemento),
         legenda: elemento.querySelector('figcaption') ? paragrafo(elemento.querySelector('figcaption')!) : undefined,
+        notaTratamento: nota ? paragrafo(nota) : undefined,
       });
       continue;
     }

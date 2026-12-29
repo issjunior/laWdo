@@ -137,7 +137,7 @@ export const esquemaPacoteLaudo = z.object({
     data_inicio: z.string().min(1), data_conclusao: textoNulo, data_entrega: textoNulo,
     versao: z.number().int().positive(), tipo_criacao: z.enum(['template', 'wizard']),
     respostas: esquemaRespostasIncorporadas,
-    // Ausente nos BKPs legados; quando presente, preserva a apresentação original.
+    // Ausente nos BKPs legados; quando presente, preserva cabeçalho e fechamento do laudo.
     apresentacao_json: textoNulo,
   }),
   estrutura: esquemaEstruturaIncorporada,

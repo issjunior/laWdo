@@ -174,4 +174,18 @@ describe('prévia do editor e arquivo original', () => {
     expect(await sqlite.executeQuery('SELECT id FROM imagens_laudo WHERE id = ?', ['falha'])).toEqual([]);
     expect(imagens.obterImagemEstagiadaLaudo('laudo', 'falha').dataUri).toMatch(/^data:image\/png;base64,/);
   });
+
+  it('devolve os tratamentos gravados e distingue a nota desligada da falta de registro', async () => {
+    await estagiar('foto-tratada', 'image/jpeg');
+    const preparar = async (ajustes: string | null) => {
+      await sqlite.executeNonQuery('UPDATE imagens_laudo SET ajustes_json = ? WHERE id = ?', [ajustes, 'foto-tratada']);
+      return (await imagens.prepararImagemEditorLaudo('laudo', 'foto-tratada', 400, 300, 1)).tratamentos;
+    };
+    expect(await preparar(null)).toBeUndefined();
+    const ajustes = { angulo: 0, espelharHorizontal: false, espelharVertical: false, corte: { x: 0, y: 0, largura: 100, altura: 100 }, tom: { contraste: 10, brilho: 5 } };
+    expect(await preparar(JSON.stringify(ajustes))).toEqual(['brilho', 'contraste']);
+    expect(await preparar(JSON.stringify({ ...ajustes, informarTratamento: false }))).toEqual([]);
+    expect(await preparar(JSON.stringify({ ...ajustes, tom: { brilho: 900 } }))).toBeUndefined();
+    expect(await preparar('{inválido')).toBeUndefined();
+  });
 });

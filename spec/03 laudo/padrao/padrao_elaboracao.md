@@ -26,6 +26,7 @@ Os caminhos abaixo são relativos à raiz do repositório.
 | Acionadores no iframe e menus externos dos seletores | src/renderer/lib/seletores-tabela-laudo.ts e src/renderer/components/editor/SeletorTabelaLaudo.tsx |
 | HTML comum das figuras e imagem dummy | src/shared/figura/html.ts |
 | Contrato validado do painel, identidade e operações de figuras | src/shared/figura/painel.ts e src/renderer/features/figuras/ |
+| Barra de ações sobre a figura e organização da tabela | src/renderer/features/figuras/barra-figura.ts, src/renderer/features/figuras/documento.ts e src/renderer/components/editor/BarraFiguraLaudo.tsx |
 | Materialização de tabelas editadas no laudo | src/renderer/lib/edicao-direta-laudo.ts |
 | Campos e opções dos quadros B-601 | src/shared/catalogos/b601-tabelas.catalogo.ts |
 | Corretor e menu de sugestões | src/main/services/corretor.service.ts e src/renderer/lib/corretor-editor.ts |
@@ -95,6 +96,8 @@ Os modelos integrados ativos e novos quadros fotográficos automáticos B-601 us
 
 O estilo compartilhado de impressão em `src/main/services/pdf-tabelas.ts`, consumido pela prévia e exportação, respeita `border="0"` também nas células sem estilo explícito. Estilos de borda definidos na própria célula continuam prevalecendo; tabelas de dados conservam suas bordas. A preparação do editor não converte figuras ou tabelas já salvas. Novas inserções recebem o padrão mesmo em documentos existentes; laudos, clones e templates personalizados não são migrados automaticamente. As versões integradas estão em [Templates integrados](../templates_integrados.md).
 
+No laudo, a barra sobre a figura e a opção **Reorganizar figuras** valem para todas as naturezas de exame. Para que um quadro fotográfico seja reorganizável, manter duas colunas, sem mesclagem vertical, e apenas a figura em cada célula. As regras estão em [Ilustrações](../fluxo_ilustracao.md#organização-da-tabela-de-figuras).
+
 `src/__tests__/main/templates-figuras-padrao.test.ts` cobre o SVG, os modelos ativos, a preservação das versões-fonte e as bordas de impressão. A validação visual no Electron deve conferir também o menu nativo, cópia da tabela, substituição da figura e PDF.
 
 ## Integridade da sessão, salvamento e saída
@@ -127,11 +130,11 @@ Os arquivos abaixo ficam em src/__tests__/renderer/; esta tabela identifica cobe
 
 O DOM simulado não comprova seleção, aparência, foco entre iframe/janela ou histórico real do TinyMCE no Electron. Mudanças nesses contratos exigem smoke proporcional: abrir e sair sem editar; editar, desfazer/refazer, salvar e reabrir; alternar organização; abrir/fechar ferramentas; conferir temas e saída sem controles transitórios.
 
-Quando o layout do documento mudar, conferir também prévia e PDF exportado com as mesmas margens e conteúdo: textos longos, tabela que atravesse uma página, cabeçalhos repetidos e figuras novas/substituídas conforme o recurso afetado. Verificar preservação das bordas escolhidas, legendas e numeração, além da independência da impressão em relação ao tema claro/escuro. Usar os três modelos integrados como amostras quando a mudança atingir o padrão comum; diferenças de capacidade permanecem regidas pelas specs de cada exame. Resultados de uma execução pertencem ao relatório da tarefa, não a esta documentação de estado atual.
+Quando o layout do documento mudar, conferir também prévia e PDF exportado com as mesmas margens e conteúdo: textos longos, tabela que atravesse uma página, cabeçalhos repetidos e figuras novas/substituídas conforme o recurso afetado. Verificar preservação das bordas escolhidas, legendas e numeração, além da independência da impressão em relação ao tema claro/escuro. Usar os quatro modelos integrados como amostras quando a mudança atingir o padrão comum; diferenças de capacidade permanecem regidas pelas specs de cada exame. Resultados de uma execução pertencem ao relatório da tarefa, não a esta documentação de estado atual.
 
 ## Padrão comum e templates embarcados
 
-Os três modelos ativos compartilham editor, confirmação, preparação, limpeza, figuras e saída; a versão do catálogo não concede capacidades adicionais ao editor. Os templates hardcoded ficam em `src/main/templates/integrados/catalogo.ts`: B-602 v12, B-601 v3 e B-601 Local com Necropsia v5. Não replicar opções, HTML de figuras ou regras de impressão dentro de cada versão: os geradores e catálogos compartilhados são as fontes desses contratos. A separação entre modelo versionado, projeção dos dados locais e HTML próprio do laudo está em [Templates integrados](../templates_integrados.md).
+Os quatro modelos ativos compartilham editor, confirmação, preparação, limpeza, figuras e saída; a versão do catálogo não concede capacidades adicionais ao editor. Os templates hardcoded ficam em `src/main/templates/integrados/catalogo.ts`: B-602 v13, B-601 v5, B-601 Local com Necropsia v6 e I-801 v3. Não replicar opções, HTML de figuras ou regras de impressão dentro de cada versão: os geradores e catálogos compartilhados são as fontes desses contratos. A separação entre modelo versionado, projeção dos dados locais e HTML próprio do laudo está em [Templates integrados](../templates_integrados.md).
 
 O corretor é ferramenta do trilho e atua no editor principal e no diálogo de personalização. Abertura, configuração e consulta do dicionário não alteram o documento; aplicar uma sugestão válida é edição local com undo. O contrato específico está em [Editor](../editor_texto.md#corretor-ortográfico-local).
 

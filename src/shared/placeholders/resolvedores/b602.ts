@@ -4,7 +4,7 @@ import { TEXTOS_ESTOJOS_B602 } from '../../catalogos/b602-textos-estojos.catalog
 import { listarItensLacreB602, projetarB602ParaLaudo } from '../../utils/b602-pecas-projecao.js';
 import { numeroInteiroPorExtenso } from '../../utils/numero-extenso.js';
 import { definicoesPorExame } from '../registro.js';
-import { buildArmasTabela, buildDadosInvestigacaoTable, buildNumberedTable } from '../tabelas.js';
+import { buildArmasTabela, buildDadosInvestigacaoTable, buildNumberedTable, criarDitoNoOficio, type MarcacaoTabela } from '../tabelas.js';
 import type { EntradaResolvedor, ResolvedorNatureza } from '../tipos.js';
 import { formatarNumeroLacre, isRecord, juntarComE } from '../valores.js';
 
@@ -90,11 +90,14 @@ function resolver({ especificos, valores: mapping, nomeSolicitante }: EntradaRes
 
     const material = projecaoB602.materialEncaminhado as Record<string, string>[];
     if (material && material.length > 0) {
-      mapping['b602_tabela_material_enc'] = buildNumberedTable(
+      const montarTabelaMaterial = (ditoNoOficio: (item: Record<string, string>) => string | MarcacaoTabela) => buildNumberedTable(
         'TABELA 2 – MATERIAL ENCAMINHADO',
         ['Natureza', 'Qtd', 'Tipo', 'Dito no Ofício', 'Nº do Lacre'],
-        material.map(m => [m.natureza || '', m.quantidade || '', m.tipo || '', m.dito_oficio || '', m.numero_lacre || ''])
+        material.map(m => [m.natureza || '', m.quantidade || '', m.tipo || '', ditoNoOficio(m), m.numero_lacre || ''])
       );
+      // Laudos já criados usam a primeira chave; ela continua mostrando a identificação da peça.
+      mapping['b602_tabela_material_enc'] = montarTabelaMaterial(m => m.dito_oficio || '');
+      mapping['b602_tabela_material_oficio'] = montarTabelaMaterial(m => criarDitoNoOficio(projecaoB602.ditoNoOficioDigitado ? String(m.dito_oficio || '') : ''));
     }
 
     listarItensLacreB602(b602).forEach((item, i) => {

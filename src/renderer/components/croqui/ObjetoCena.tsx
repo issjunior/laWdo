@@ -2,9 +2,8 @@ import { memo, type RefObject } from 'react';
 import type { KonvaEventObject, Node as NoKonva } from 'konva/lib/Node';
 import { ehAnotacao } from '@shared/croqui/documento';
 import type {
-  AnotacaoCroqui, DocumentoCroqui, ElementoCroqui, ObjetoCroqui, PinturaCroqui, TextoCroqui,
+  AnotacaoCroqui, DocumentoCroqui, ElementoCroqui, ObjetoCroqui, PinturaCroqui, PontoCroqui, TextoCroqui,
 } from '@shared/types/croqui.types';
-import { desenharCruzamento } from './cruzamento';
 import { FormaArea, FormaDetritos, FormaFrenagem, FormaLinha, FormaPintura, FormaPista, FormaSulcagem } from './formas';
 import { FormaBalao, FormaCirculo, FormaMedida, FormaTexto, FormaTrajetoria, textoDoBalao } from './formasAnotacoes';
 import { FormaElemento } from './formasElementos';
@@ -12,6 +11,7 @@ import { ehElemento, posicaoExtremidade, posicaoTexto } from './geometria';
 import { Group } from './konva';
 import { deslocarObjeto } from './objetos';
 import { desenharVia } from './pista';
+import { desenharIntersecao } from './rotatoria';
 import { ehPosicaoIntermediaria } from './veiculos';
 import { moverPintura, normalizarAngulo } from './vinculos';
 
@@ -20,6 +20,8 @@ export interface AcoesObjeto {
   documento: () => DocumentoCroqui;
   selecionar: (evento: KonvaEventObject<MouseEvent>, id: string) => void;
   iniciarArraste: (evento: KonvaEventObject<DragEvent>) => void;
+  /** Ajusta o nó às guias dos vizinhos; `origem` é a posição dele antes do arraste. */
+  aderir: (evento: KonvaEventObject<DragEvent>, objeto: ObjetoCroqui, origem: PontoCroqui) => void;
   iniciarTransformacao: () => void;
   /** Encerra a interação; devolve `false` quando ela foi cancelada com Esc. */
   encerrar: (restaurar: () => void) => boolean;
@@ -49,7 +51,7 @@ function elementoDoNo(elemento: Posicionado, no: NoKonva): Posicionado {
 function FormaLivre({ objeto }: { objeto: ObjetoCroqui }) {
   switch (objeto.tipo) {
     case 'via': return <FormaPista desenho={desenharVia(objeto)} />;
-    case 'cruzamento': return <FormaPista desenho={desenharCruzamento(objeto)} />;
+    case 'cruzamento': return <FormaPista desenho={desenharIntersecao(objeto)} />;
     case 'area': return <FormaArea area={objeto} />;
     case 'frenagem': return <FormaFrenagem marca={objeto} />;
     case 'sulcagem': return <FormaSulcagem sulcagem={objeto} />;
@@ -70,6 +72,18 @@ function Anotacao({ anotacao, objetos }: { anotacao: AnotacaoCroqui; objetos: Ob
   }
   return <FormaMedida tipo={anotacao.tipo} estilo={anotacao.estilo} inicio={posicaoExtremidade(anotacao.inicio, objetos)}
     fim={posicaoExtremidade(anotacao.fim, objetos)} texto={anotacao.texto} posicaoTexto={posicaoTexto(anotacao, objetos)} />;
+}
+
+/** O objeto na própria posição, sem interação. */
+export function DesenhoObjeto({ objeto, objetos }: { objeto: ObjetoCroqui; objetos: ObjetoCroqui[] }) {
+  if (ehAnotacao(objeto)) return <Anotacao anotacao={objeto} objetos={objetos} />;
+  if (objeto.tipo !== 'texto' && objeto.tipo !== 'pintura' && !ehElemento(objeto)) return <FormaLivre objeto={objeto} />;
+  return (
+    <Group x={objeto.x} y={objeto.y} rotation={objeto.rotacao}>
+      {objeto.tipo === 'texto' ? <FormaTexto objeto={objeto} />
+        : objeto.tipo === 'pintura' ? <FormaPintura pintura={objeto} /> : <FormaElemento elemento={objeto} />}
+    </Group>
+  );
 }
 
 interface Props {
@@ -104,6 +118,7 @@ export const ObjetoCena = memo(function ObjetoCena({ objeto, objetos, selecionan
   if (objeto.tipo === 'texto') {
     return (
       <Group {...comum} {...arraste} x={objeto.x} y={objeto.y} rotation={objeto.rotacao}
+        onDragMove={evento => acoes.current?.aderir(evento, objeto, objeto)}
         onDragEnd={evento => {
           const no = evento.target;
           const movido: TextoCroqui = { ...objeto, x: no.x(), y: no.y() };
@@ -141,7 +156,10 @@ export const ObjetoCena = memo(function ObjetoCena({ objeto, objetos, selecionan
       : deslocarObjeto(objeto, dx, dy);
     return (
       <Group {...comum} {...arraste}
-        onDragMove={evento => acoes.current?.previa(arrastado(evento.target.x(), evento.target.y()))}
+        onDragMove={evento => {
+          if (objeto.tipo !== 'linha' || !objeto.vinculo) acoes.current?.aderir(evento, objeto, { x: 0, y: 0 });
+          acoes.current?.previa(arrastado(evento.target.x(), evento.target.y()));
+        }}
         onDragEnd={evento => {
           const no = evento.target;
           const { x, y } = no.position();
@@ -161,7 +179,10 @@ export const ObjetoCena = memo(function ObjetoCena({ objeto, objetos, selecionan
   return (
     <Group {...comum} {...arraste} x={objeto.x} y={objeto.y} rotation={objeto.rotacao}
       opacity={ehElemento(objeto) && ehPosicaoIntermediaria(objeto) ? 0.5 : 1}
-      onDragMove={evento => acoes.current?.previa(elementoDoNo(objeto, evento.target))}
+      onDragMove={evento => {
+        acoes.current?.aderir(evento, objeto, objeto);
+        acoes.current?.previa(elementoDoNo(objeto, evento.target));
+      }}
       onDragEnd={evento => {
         const no = evento.target;
         if (!acoes.current?.encerrar(() => restaurar(no))) return;

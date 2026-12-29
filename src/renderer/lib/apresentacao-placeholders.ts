@@ -275,7 +275,7 @@ function registrarDesempenhoPlaceholders(
       celulas: resultado.celulas,
       tabelasPersonalizadas: resultado.tabelasPersonalizadas,
       incremental: operacao === 'aplicar_visualizacao_incremental',
-      tabelaB602: chave === 'b602_tabela_material_enc',
+      tabelaB602: /^b602_tabela_material_(enc|oficio)$/.test(chave ?? ''),
       fallback: operacao === 'fallback_visualizacao_completa',
       falhou: resultado.estado === 'falhou',
     },

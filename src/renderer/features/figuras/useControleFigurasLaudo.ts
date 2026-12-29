@@ -2,9 +2,9 @@ import { useCallback, useEffect, useRef, type RefObject } from 'react';
 import type { Editor } from 'tinymce';
 import type { ImagemLaudo } from './tipos';
 import { extrairFigurasDaRaiz, extrairFigurasDoHtml } from './extracao';
-import { atualizarLegendaOcorrencia, substituirImagemOcorrencia } from './documento';
+import { atualizarLegendaOcorrencia, substituirImagemOcorrencia, type AcaoReorganizacaoFiguras } from './documento';
 import { personalizarTabelaPlaceholder } from '@/lib/apresentacao-placeholders';
-import { aplicarAjustePar, inserirFiguraNaSelecao, inserirFigurasDocumentoUnico, inserirFigurasEmEditor, removerFiguraComNumeracao } from './editor';
+import { aplicarAjustePar, inserirFiguraNaSelecao, inserirFigurasDocumentoUnico, inserirFigurasEmEditor, removerFiguraComNumeracao, reorganizarFigurasNoEditor } from './editor';
 
 interface OpcoesControleFiguras {
   editorMode: 'single' | 'multi';
@@ -182,6 +182,12 @@ export function useControleFigurasLaudo({ editorMode, singleEditorHtml, secoes, 
       alterou: resultado.alterou,
     };
   }, [obterAlvoFigura, editoresFigurasAlteradosRef]);
+  const reorganizarFigura = useCallback((ocorrenciaId: string, acao: AcaoReorganizacaoFiguras): { indiceSecao: number | null; html: string; alterou: boolean } | null => {
+    const alvo = obterAlvoFigura(-1, ocorrenciaId);
+    if (!alvo?.editor || !reorganizarFigurasNoEditor(alvo.editor, alvo.figura, acao)) return null;
+    editoresFigurasAlteradosRef.current.add(alvo.editor.id);
+    return { indiceSecao: alvo.indiceSecao, html: alvo.editor.getContent(), alterou: true };
+  }, [obterAlvoFigura, editoresFigurasAlteradosRef]);
   const removerFiguraDocumentoUnico = useCallback((imagemId: string, indice: number | undefined, ocorrenciaId: string | undefined, aposRemocao?: (secao: HTMLElement | null) => void): string | null => {
     const editor = obterEditor('laudo-single-editor');
     const raiz = editor?.getBody();
@@ -235,10 +241,10 @@ export function useControleFigurasLaudo({ editorMode, singleEditorHtml, secoes, 
       }
       if (alvo.editor) {
         alvo.editor.execCommand('replaceLaudoImage', false, {
-          figureElement: alvo.figura, newImageId: imagem.id, newUrl: previa, imagemOrigemId: imagem.imagemOrigemId, previa: true,
+          figureElement: alvo.figura, newImageId: imagem.id, newUrl: previa, imagemOrigemId: imagem.imagemOrigemId, previa: true, tratamentos: imagem.tratamentos,
         });
       } else if (!substituirImagemOcorrencia(alvo.raiz, alvo.figura, {
-        url: previa, imagemId: imagem.id, imagemOrigemId: imagem.imagemOrigemId, previa: true,
+        url: previa, imagemId: imagem.id, imagemOrigemId: imagem.imagemOrigemId, previa: true, tratamentos: imagem.tratamentos,
       })) return;
       if (alvo.figura.getAttribute('data-image-id') === imagem.id && legenda !== undefined && ocorrenciaAlvo) {
         atualizarLegendaOcorrencia(alvo.raiz, imagem.id, legenda, ocorrenciaAlvo);
@@ -251,5 +257,5 @@ export function useControleFigurasLaudo({ editorMode, singleEditorHtml, secoes, 
     if (alvo.editor) editoresFigurasAlteradosRef.current.add(alvo.editor.id);
     return { indiceSecao: alvo.indiceSecao, html: alvo.editor ? alvo.editor.getContent() : alvo.raiz.innerHTML };
   }, [editoresFigurasAlteradosRef, extrairFigurasDoEditor, obterAlvoFigura]);
-  return { extrairFigurasDoEditor, obterAlvoFigura, obterImagensProtegidas, obterFigurasDevolvidas, consumirFigurasDevolvidas, inserirFiguraNaSelecao, inserirFigurasDocumentoUnico, inserirFigurasEmEditor, substituirFigura, atualizarLegendaFigura, conferirLegendaFigura, ajustarParFigura, removerFiguraDocumentoUnico, removerFiguraSecao, iniciarProcessamentoImagem, haOperacoesPendentes, executarOperacaoFigura };
+  return { extrairFigurasDoEditor, obterAlvoFigura, obterImagensProtegidas, obterFigurasDevolvidas, consumirFigurasDevolvidas, inserirFiguraNaSelecao, inserirFigurasDocumentoUnico, inserirFigurasEmEditor, substituirFigura, atualizarLegendaFigura, conferirLegendaFigura, ajustarParFigura, reorganizarFigura, removerFiguraDocumentoUnico, removerFiguraSecao, iniciarProcessamentoImagem, haOperacoesPendentes, executarOperacaoFigura };
 }

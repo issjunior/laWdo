@@ -18,7 +18,7 @@ export interface ParagrafoExportacao {
 export interface ListaExportacao { tipo: 'lista'; ordenada: boolean; nivel: number; itens: ParagrafoExportacao[]; }
 export interface CelulaTabelaExportacao { paragrafos: ParagrafoExportacao[]; blocos?: BlocoExportacao[]; colspan?: number; rowspan?: number; larguraPercentual?: number; corFundo?: string; margemInternaPx?: number; }
 export interface TabelaExportacao { tipo: 'tabela'; linhas: CelulaTabelaExportacao[][]; largurasPercentuais?: number[]; }
-export interface FiguraExportacao { tipo: 'figura'; base64: string; formato: string; larguraPx?: number; alturaPx?: number; alturaParPercentual?: number; enquadramento?: EnquadramentoParFiguras; ajusteVisualPar?: AjusteVisualParFiguras; alinhamento?: AlinhamentoDocumento; legenda?: ParagrafoExportacao; }
+export interface FiguraExportacao { tipo: 'figura'; base64: string; formato: string; larguraPx?: number; alturaPx?: number; alturaParPercentual?: number; enquadramento?: EnquadramentoParFiguras; ajusteVisualPar?: AjusteVisualParFiguras; linhaInteira?: boolean; alinhamento?: AlinhamentoDocumento; legenda?: ParagrafoExportacao; notaTratamento?: ParagrafoExportacao; }
 export interface LinhaHorizontalExportacao { tipo: 'linha-horizontal'; }
 export interface QuebraPaginaExportacao { tipo: 'quebra-pagina'; }
 export type BlocoExportacao = ParagrafoExportacao | ListaExportacao | TabelaExportacao | FiguraExportacao | LinhaHorizontalExportacao | QuebraPaginaExportacao;

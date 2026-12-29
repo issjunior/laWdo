@@ -1,5 +1,6 @@
 import type { Editor as TinyMceEditorInstance } from 'tinymce';
 import { obterTabelaParFigura, removerOcorrenciaFigura } from './documento';
+import { SELETOR_NOTA_TRATAMENTO } from '@shared/figura/html';
 
 /**
  * Ponto central das regras de teclado que preservam a estrutura das figuras do laudo.
@@ -16,6 +17,7 @@ interface OpcoesProtecaoEstruturaFiguras {
 
 const SELETOR_FIGURA = 'figure.laudo-figure';
 const ESPACOS_INVISIVEIS = new RegExp(`[${String.fromCharCode(0xa0, 0x200b, 0xfeff)}]`, 'g');
+const MENSAGEM_NOTA_TRATAMENTO = 'A nota de tratamento é controlada em Editar imagem.';
 const MENSAGEM_SELECAO_PARCIAL = 'Para remover uma figura, selecione a imagem e pressione Delete.';
 
 export function localizarFiguraImagemSelecionada(editor: TinyMceEditorInstance): HTMLElement | null {
@@ -40,6 +42,14 @@ function figuraDe(no: Node | null): HTMLElement | null {
 
 function legendaDe(no: Node | null): HTMLElement | null {
   return elementoDe(no)?.closest<HTMLElement>(`${SELETOR_FIGURA} figcaption`) ?? null;
+}
+
+/** Seleção da nota ou cursor ao lado dela: fora da imagem e da legenda, onde nada pode ser digitado. */
+function juntoDaNota(editor: TinyMceEditorInstance): boolean {
+  const { startContainer, endContainer } = editor.selection.getRng();
+  const figura = figuraDe(startContainer);
+  return Boolean(figura?.querySelector(SELETOR_NOTA_TRATAMENTO)) && figura === figuraDe(endContainer)
+    && !legendaDe(startContainer) && !localizarFiguraImagemSelecionada(editor);
 }
 
 function estruturaDaFigura(figura: HTMLElement): HTMLElement {
@@ -148,10 +158,21 @@ function excluirFiguraSelecionada(editor: TinyMceEditorInstance, figura: HTMLEle
 }
 
 export function registrarProtecaoEstruturaFiguras(editor: TinyMceEditorInstance, opcoes: OpcoesProtecaoEstruturaFiguras): void {
+  let avisoNota: ReturnType<TinyMceEditorInstance['notificationManager']['open']> | undefined;
   const aoTeclar = (evento: KeyboardEvent) => {
     const apagar = evento.key === 'Backspace' || evento.key === 'Delete';
-    if ((!apagar && evento.key !== 'Enter') || evento.isComposing || editor.mode.isReadOnly()) return;
+    // Ctrl e Alt juntos equivalem a AltGr, que também digita.
+    const digitacao = evento.key.length === 1 && evento.ctrlKey === evento.altKey && !evento.metaKey;
+    if ((!apagar && evento.key !== 'Enter' && !digitacao) || evento.isComposing || editor.mode.isReadOnly()) return;
     const bloquear = () => { evento.preventDefault(); evento.stopPropagation(); };
+    if ((apagar || digitacao) && juntoDaNota(editor)) {
+      bloquear();
+      if (!avisoNota || !editor.notificationManager.getNotifications().includes(avisoNota)) {
+        avisoNota = editor.notificationManager.open({ text: MENSAGEM_NOTA_TRATAMENTO, type: 'info', timeout: 4000 });
+      }
+      return;
+    }
+    if (digitacao) return;
 
     if (apagar) {
       const figuraSelecionada = localizarFiguraImagemSelecionada(editor);
@@ -185,6 +206,14 @@ export function registrarProtecaoEstruturaFiguras(editor: TinyMceEditorInstance,
     if (tratado) bloquear();
   };
 
+  /** Colar ou recortar sobre a nota a substituiria. */
+  const aoTransferir = (evento: Event) => {
+    if (editor.mode.isReadOnly() || !juntoDaNota(editor)) return;
+    evento.preventDefault();
+    evento.stopPropagation();
+  };
+
   editor.on('keydown', aoTeclar);
-  editor.on('remove', () => editor.off('keydown', aoTeclar));
+  editor.on('cut paste', aoTransferir, true);
+  editor.on('remove', () => { editor.off('keydown', aoTeclar); editor.off('cut paste', aoTransferir); });
 }

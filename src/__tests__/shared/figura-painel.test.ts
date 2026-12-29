@@ -23,6 +23,8 @@ describe('contrato do painel de figuras', () => {
   it('rejeita estado e resultados malformados nas fronteiras IPC', () => {
     expect(ehEstadoPainelFiguras({ ...figura, figurasNoEditor: [figura] })).toBe(false);
     expect(ehEstadoPainelFiguras({ figurasNoEditor: [{ ...figura, url: 1 }], syncEnabled: true, figuraAtivaId: null })).toBe(false);
+    expect(ehEstadoPainelFiguras({ figurasNoEditor: [{ ...figura, tratamentos: ['brilho'] }], syncEnabled: true, figuraAtivaId: null })).toBe(true);
+    expect(ehEstadoPainelFiguras({ figurasNoEditor: [{ ...figura, tratamentos: ['retoque'] }], syncEnabled: true, figuraAtivaId: null })).toBe(false);
     expect(ehResultadoInsercaoFiguras({ inseridas: ['a', 'a'], falhas: [] })).toBe(false);
     expect(ehResultadoInsercaoFiguras({ inseridas: ['fora'], falhas: [] }, ['esperada'])).toBe(false);
     expect(ehResultadoExclusaoArquivoImagem({ preservarNoPainel: 'sim' })).toBe(false);

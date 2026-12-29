@@ -1,6 +1,9 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+import { EditorFiguraDialog } from '@/components/laudo/EditorFiguraDialog';
 import { SeletorFiguraDialog } from '@/components/laudo/SeletorFiguraDialog';
+
+vi.mock('@/components/laudo/EditorFiguraDialog', () => ({ EditorFiguraDialog: vi.fn(() => null) }));
 
 const figuraOriginal = {
   id: 'figura-original',
@@ -142,5 +145,37 @@ describe('SeletorFiguraDialog', () => {
     await waitFor(() => expect(screen.getByLabelText('Legenda da nova figura')).toHaveValue('Vista lateral da arma apreendida'));
     expect(gerar).toHaveBeenCalledWith('imagem-nova', undefined);
     expect(aplicar).not.toHaveBeenCalled();
+  });
+
+  it('mostra a nota da imagem editada e reabre o editor com os ajustes feitos', async () => {
+    const editor = vi.mocked(EditorFiguraDialog);
+    const obterImagem = vi.fn().mockResolvedValue({ success: true, data: { dataUri: 'data:image/png;base64,BASE' } });
+    const ipcOriginal = window.ipcAPI;
+    Object.defineProperty(window, 'ipcAPI', { value: { ilustracoes: { obterImagem } }, writable: true });
+    const onConfirmar = vi.fn();
+    try {
+      render(<SeletorFiguraDialog laudoId="laudo-teste" aberto figuraAlvo={figuraOriginal} imagens={[{ ...imagemDisponivel, tratamentos: ['cinza'] }]} imagemSelecionadaId="imagem-nova"
+        onAbertoChange={vi.fn()} onSelecionar={vi.fn()} onConfirmar={onConfirmar} onBuscarGdl={vi.fn()} />);
+      const editar = async () => {
+        editor.mockClear();
+        fireEvent.click(screen.getByRole('button', { name: 'Editar imagem' }));
+        await waitFor(() => expect(editor).toHaveBeenCalled());
+        return editor.mock.lastCall![0];
+      };
+      const primeira = await editar();
+      expect(primeira.ajustesIniciais).toMatchObject({ tratamentosAnteriores: ['cinza'] });
+      const ajustes = { ...primeira.ajustesIniciais!, tom: { brilho: 30 } };
+      await act(async () => { await primeira.onAplicar('data:image/png;base64,EDITADA', ajustes); primeira.onAbertoChange(false); });
+      expect(screen.getByText('Tratamento da imagem: brilho e tons de cinza.')).toBeInTheDocument();
+      expect(screen.getByLabelText('Legenda da nova figura')).toHaveValue('Vista geral do objeto');
+
+      const segunda = await editar();
+      expect(segunda).toMatchObject({ origem: 'data:image/png;base64,BASE', ajustesIniciais: ajustes });
+      await act(async () => { segunda.onAbertoChange(false); });
+      fireEvent.click(screen.getByRole('button', { name: 'Substituir figura' }));
+      expect(onConfirmar).toHaveBeenCalledWith('Vista geral do objeto', { dataUri: 'data:image/png;base64,EDITADA', ajustes });
+    } finally {
+      Object.defineProperty(window, 'ipcAPI', { value: ipcOriginal, writable: true });
+    }
   });
 });

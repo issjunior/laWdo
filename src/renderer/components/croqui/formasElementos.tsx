@@ -3,12 +3,16 @@ import type { ElementoCroqui, TipoElementoCroqui } from '@shared/types/croqui.ty
 import { FONTE_CROQUI } from './texto';
 import { DESENHOS_LATERAIS } from './formasLaterais';
 import { animal, bicicleta, buraco, cone, lombada, manchaOleo, manchaSangue, motocicleta, patinete } from './formasObjetos';
+import {
+  placaCurva, placaLombada, placaObrigatorio, placaParada, placaPedestres, placaPreferencia, placaProibido, placaProibidoEstacionar,
+  placaProibidoUltrapassar, placaVelocidade,
+} from './formasPlacas';
+import { barreira, bocaDeLobo, hidrante, lixeira, palmeira, pontoOnibus } from './formasUrbanas';
 import { RECUOS_RODAS } from './geometria';
 import { Circle, Ellipse, Group, Line, Rect, Text } from './konva';
 
 const ESCURO = '#111827';
 const VIDRO = '#1e293b';
-const VERMELHO = '#dc2626';
 const BRANCO = '#ffffff';
 
 type Desenho = (elemento: ElementoCroqui) => ReactNode;
@@ -96,6 +100,58 @@ const carreta: Desenho = elemento => {
   </>;
 };
 
+/** Barra de luzes atravessada no teto, sem emblema de corporação. */
+const sinalizador = ({ comprimento: c, largura: l }: ElementoCroqui, x: number, cores: [string, string]) => cores.map((cor, i) => (
+  <Rect key={cor} x={x * c - c * 0.03} y={(i - 1) * l * 0.32} width={c * 0.06} height={l * 0.32} fill={cor} stroke={ESCURO} strokeWidth={2} />
+));
+
+const viatura: Desenho = elemento => {
+  const { comprimento: c, largura: l } = elemento;
+  return <>
+    {automovel(elemento)}
+    {[-1, 1].map(lado => <Rect key={lado} x={-c * 0.42} y={lado * l * 0.44 - l * 0.035} width={c * 0.84} height={l * 0.07} fill="#1d4ed8" />)}
+    {sinalizador(elemento, -0.03, ['#dc2626', '#2563eb'])}
+  </>;
+};
+
+const ambulancia: Desenho = elemento => {
+  const { comprimento: c, largura: l } = elemento;
+  return <>
+    {rodas(elemento)}
+    {carroceria(elemento, -c / 2, c, l * 0.18)}
+    {vidro([c * 0.28, -l * 0.42, c * 0.4, -l * 0.38, c * 0.4, l * 0.38, c * 0.28, l * 0.42])}
+    {[-1, 1].map(lado => <Rect key={lado} x={-c * 0.46} y={lado * l * 0.42 - l * 0.04} width={c * 0.7} height={l * 0.08} fill="#dc2626" />)}
+    {[[0.3, 0.1], [0.1, 0.3]].map(([x, y]) => <Rect key={x} x={-c * 0.36 - x * l} y={-y * l} width={x * l * 2} height={y * l * 2} fill="#dc2626" />)}
+    {sinalizador(elemento, 0.22, ['#dc2626', '#ef4444'])}
+    {faroes(elemento)}
+  </>;
+};
+
+const trator: Desenho = ({ comprimento: c, largura: l, cor }) => <>
+  {[-1, 1].map(lado => <Group key={lado}>
+    <Rect x={-c * 0.48} y={lado * l * 0.38 - l * 0.12} width={c * 0.46} height={l * 0.24} fill={ESCURO} cornerRadius={l * 0.05} />
+    <Rect x={c * 0.18} y={lado * l * 0.32 - l * 0.07} width={c * 0.24} height={l * 0.14} fill={ESCURO} cornerRadius={l * 0.04} />
+    <Line points={[c * 0.3, 0, c * 0.3, lado * l * 0.3]} stroke={ESCURO} strokeWidth={l * 0.05} />
+  </Group>)}
+  <Rect x={-c * 0.02} y={-l * 0.16} width={c * 0.52} height={l * 0.32} fill={cor} stroke={ESCURO} strokeWidth={3} cornerRadius={l * 0.06} />
+  <Rect x={-c * 0.42} y={-l * 0.26} width={c * 0.42} height={l * 0.52} fill={cor} stroke={ESCURO} strokeWidth={3} cornerRadius={l * 0.06} />
+  <Rect x={-c * 0.34} y={-l * 0.18} width={c * 0.26} height={l * 0.36} fill={VIDRO} cornerRadius={l * 0.04} />
+  <Circle x={c * 0.18} y={-l * 0.08} radius={l * 0.04} fill={ESCURO} />
+</>;
+
+/** Tração animal: caçamba de tábuas, varais e o cavalo à frente. */
+const carroca: Desenho = ({ comprimento: c, largura: l, cor }) => <>
+  {[-1, 1].map(lado => <Group key={lado}>
+    <Rect x={-c * 0.38} y={lado * l * 0.45 - l * 0.05} width={c * 0.24} height={l * 0.1} fill={ESCURO} cornerRadius={l * 0.03} />
+    <Line points={[-c * 0.06, lado * l * 0.22, c * 0.32, lado * l * 0.18]} stroke="#78350f" strokeWidth={l * 0.05} lineCap="round" />
+  </Group>)}
+  <Rect x={-c / 2} y={-l * 0.38} width={c * 0.46} height={l * 0.76} fill={cor} stroke={ESCURO} strokeWidth={3} />
+  {[-0.19, 0, 0.19].map(y => <Line key={y} points={[-c / 2, y * l, -c * 0.04, y * l]} stroke={ESCURO} strokeWidth={2} />)}
+  <Ellipse x={c * 0.18} radiusX={c * 0.16} radiusY={l * 0.14} fill="#7c4a2d" stroke={ESCURO} strokeWidth={2} />
+  <Line points={[c * 0.03, 0, -c * 0.02, l * 0.05]} stroke={ESCURO} strokeWidth={l * 0.05} lineCap="round" />
+  <Line closed points={[c * 0.3, -l * 0.08, c * 0.4, -l * 0.07, c * 0.5, -l * 0.04, c * 0.5, l * 0.04, c * 0.4, l * 0.07, c * 0.3, l * 0.08]} fill="#7c4a2d" stroke={ESCURO} strokeWidth={2} lineJoin="round" />
+</>;
+
 const pedestre: Desenho = ({ comprimento: c, largura: l, cor }) => <>
   <Ellipse x={c * 0.18} y={-l * 0.16} radiusX={c * 0.26} radiusY={l * 0.09} fill={ESCURO} />
   <Ellipse x={c * 0.18} y={l * 0.16} radiusX={c * 0.26} radiusY={l * 0.09} fill={ESCURO} />
@@ -136,18 +192,42 @@ const semaforo: Desenho = ({ comprimento: c, largura: l, cor }) => <>
   {['#ef4444', '#facc15', '#22c55e'].map((luz, i) => <Circle key={luz} x={(i - 1) * c * 0.3} radius={Math.min(l * 0.34, c * 0.13)} fill={luz} />)}
 </>;
 
-const poste: Desenho = ({ comprimento: c, cor }) => <>
-  <Circle radius={c / 2} fill={cor} stroke={ESCURO} strokeWidth={4} />
-  <Circle radius={c / 6} fill={ESCURO} />
-</>;
+/** De frente, em concreto, com cruzeta e isoladores; o pé fica na borda inferior. */
+const poste: Desenho = ({ comprimento: c, largura: l, cor }) => {
+  const traco = Math.max(1.5, c * 0.03);
+  const cruzeta = -l * 0.38;
+  return <>
+    {[-1, 1].map(lado => <Line key={lado} points={[lado * c * 0.3, cruzeta, lado * c * 0.05, -l * 0.24]} stroke="#4b5563" strokeWidth={traco * 1.4} />)}
+    <Line closed points={[-c * 0.07, -l * 0.46, c * 0.07, -l * 0.46, c * 0.12, l / 2, -c * 0.12, l / 2]} fill={cor} stroke="#374151" strokeWidth={traco} lineJoin="round" />
+    <Rect x={-c * 0.48} y={cruzeta - l * 0.02} width={c * 0.96} height={l * 0.04} fill={cor} stroke="#374151" strokeWidth={traco} />
+    {[-0.42, -0.2, 0.42].map(x => (
+      <Rect key={x} x={(x - 0.045) * c} y={cruzeta - l * 0.085} width={c * 0.09} height={l * 0.065} fill="#7c4a2d" stroke="#43230f" strokeWidth={traco * 0.5} cornerRadius={c * 0.02} />
+    ))}
+  </>;
+};
 
-const arvore: Desenho = ({ comprimento: c, largura: l, cor }) => <>
-  {[0, 1, 2, 3, 4, 5].map(i => (
-    <Ellipse key={i} x={Math.cos(i * Math.PI / 3) * c * 0.24} y={Math.sin(i * Math.PI / 3) * l * 0.24} radiusX={c * 0.26} radiusY={l * 0.26} fill={cor} stroke="#365314" strokeWidth={2} />
-  ))}
-  <Ellipse radiusX={c * 0.28} radiusY={l * 0.28} fill={cor} />
-  <Circle radius={Math.min(c, l) * 0.08} fill="#78350f" />
-</>;
+/** Volumes da copa, em frações da figura: posição e raios. */
+const COPA = [
+  [-0.31, -0.08, 0.18, 0.15], [-0.2, -0.24, 0.21, 0.18], [0.02, -0.31, 0.23, 0.18],
+  [0.24, -0.22, 0.2, 0.18], [0.33, -0.06, 0.16, 0.14], [0, -0.1, 0.24, 0.17],
+];
+const LUZES_COPA = [[-0.24, -0.28, 0.1, 0.075], [0, -0.38, 0.12, 0.08], [0.22, -0.27, 0.09, 0.07], [-0.34, -0.12, 0.07, 0.055], [-0.04, -0.16, 0.09, 0.06]];
+
+/** De frente, com copa larga sobre tronco bifurcado, como as árvores das calçadas. */
+const arvore: Desenho = ({ comprimento: c, largura: l, cor }) => {
+  const volumes = (chave: string, contorno: boolean) => COPA.map(([x, y, rx, ry], i) => (
+    <Ellipse key={`${chave}${i}`} x={x * c} y={y * l} radiusX={rx * c} radiusY={ry * l} fill={cor} stroke="#23491a" strokeWidth={contorno ? Math.min(c, l) * 0.03 : 0} strokeEnabled={contorno} />
+  ));
+  return <>
+    <Line closed fill="#7a5230" stroke="#4a2f1a" strokeWidth={Math.min(c, l) * 0.012} lineJoin="round" points={[
+      [-0.07, 0.5], [-0.045, 0.26], [-0.2, -0.02], [-0.13, -0.04], [0.005, 0.15], [0.12, -0.04], [0.19, -0.02], [0.055, 0.27], [0.08, 0.5],
+    ].flatMap(([x, y]) => [x * c, y * l])} />
+    {/* O contorno vem antes, para só a borda externa da copa aparecer. */}
+    {volumes('borda', true)}
+    {volumes('copa', false)}
+    {LUZES_COPA.map(([x, y, rx, ry], i) => <Ellipse key={`luz${i}`} x={x * c} y={y * l} radiusX={rx * c} radiusY={ry * l} fill="#ffffff" opacity={0.18} />)}
+  </>;
+};
 
 const muro: Desenho = ({ comprimento: c, largura: l, cor }) => <>
   <Rect x={-c / 2} y={-l / 2} width={c} height={l} fill={cor} stroke={ESCURO} strokeWidth={3} />
@@ -168,61 +248,28 @@ const defensa: Desenho = ({ comprimento: c, largura: l, cor }) => <>
   ))}
 </>;
 
-/** Texto centrado dentro de uma placa. */
-const legendaPlaca = (texto: string, { comprimento: c, largura: l }: ElementoCroqui, tamanho: number, cor: string, deslocamento = 0) => (
-  <Text text={texto} x={-c / 2} y={deslocamento * l - l * tamanho / 2} width={c} align="center" wrap="none"
-    fontFamily={FONTE_CROQUI} fontStyle="bold" fontSize={l * tamanho} fill={cor} />
-);
-
-const placaParada: Desenho = elemento => {
-  const { comprimento: c, largura: l, cor } = elemento;
-  const pontos = Array.from({ length: 8 }, (_, i) => {
-    const angulo = (i + 0.5) * Math.PI / 4;
-    return [Math.cos(angulo) * c * 0.54, Math.sin(angulo) * l * 0.54];
-  }).flat();
-  return <>
-    <Line closed points={pontos} fill={cor} stroke={BRANCO} strokeWidth={4} />
-    {legendaPlaca('PARE', elemento, 0.28, BRANCO)}
-  </>;
-};
-
-const placaPreferencia: Desenho = ({ comprimento: c, largura: l, cor }) => (
-  <Line closed points={[-c / 2, -l * 0.4, c / 2, -l * 0.4, 0, l / 2]} fill={BRANCO} stroke={cor} strokeWidth={Math.max(6, c * 0.1)} lineJoin="round" />
-);
-
-const circuloPlaca = ({ comprimento: c, largura: l, cor }: ElementoCroqui) => (
-  <Ellipse radiusX={c * 0.46} radiusY={l * 0.46} fill={BRANCO} stroke={cor} strokeWidth={Math.max(6, c * 0.1)} />
-);
-
-const placaVelocidade: Desenho = elemento => <>
-  {circuloPlaca(elemento)}
-  {legendaPlaca(elemento.valor ?? '', elemento, 0.36, ESCURO, -0.06)}
-  {legendaPlaca('km/h', elemento, 0.16, ESCURO, 0.2)}
-</>;
-
-const placaProibido: Desenho = elemento => {
-  const { comprimento: c, largura: l } = elemento;
-  return <>
-    {circuloPlaca(elemento)}
-    <Line points={[0, l * 0.22, 0, -l * 0.1]} stroke={ESCURO} strokeWidth={c * 0.1} />
-    <Line closed points={[0, -l * 0.3, c * 0.14, -l * 0.08, -c * 0.14, -l * 0.08]} fill={ESCURO} />
-    <Line points={[-c * 0.3, -l * 0.3, c * 0.3, l * 0.3]} stroke={VERMELHO} strokeWidth={c * 0.09} />
-  </>;
-};
-
 const DESENHOS: Record<TipoElementoCroqui, Desenho> = {
-  automovel, caminhonete, van, motocicleta, bicicleta, patinete, onibus, caminhao, carreta, pedestre, vitima, animal,
+  automovel, caminhonete, van, motocicleta, bicicleta, patinete, onibus, caminhao, carreta, viatura, ambulancia, trator, carroca, pedestre, vitima, animal,
   'ponto-impacto': pontoImpacto,
   'mancha-oleo': manchaOleo,
   'mancha-sangue': manchaSangue,
   cone, buraco, lombada,
   norte, semaforo, poste, arvore, muro,
   'meio-fio': meioFio,
-  defensa,
+  defensa, palmeira, hidrante, lixeira,
+  'barreira-concreto': barreira,
+  'boca-de-lobo': bocaDeLobo,
+  'ponto-onibus': pontoOnibus,
   'placa-parada': placaParada,
   'placa-preferencia': placaPreferencia,
   'placa-velocidade': placaVelocidade,
   'placa-proibido': placaProibido,
+  'placa-proibido-ultrapassar': placaProibidoUltrapassar,
+  'placa-proibido-estacionar': placaProibidoEstacionar,
+  'placa-obrigatorio': placaObrigatorio,
+  'placa-curva': placaCurva,
+  'placa-lombada': placaLombada,
+  'placa-pedestres': placaPedestres,
 };
 
 /** Desenhado em coordenadas locais, com a frente voltada para +x. */

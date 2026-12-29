@@ -1,9 +1,22 @@
 import { projetarB602ParaLaudo } from '../utils/b602-pecas-projecao.js';
+import { criarHtmlCampoReservado } from '../utils/campo-reservado.js';
 import { escaparHtml } from './escape.js';
 
 /** Marcação interna (campos XXX, spans do B-601). Dados vindos de JSON não conseguem criar uma instância. */
 export class MarcacaoTabela {
   constructor(readonly html: string) {}
+}
+
+/**
+ * Texto do ofício entre aspas. O GDL não informa esse dado: sem texto digitado, fica pendente.
+ * Os espaços ficam dentro do campo, para saírem junto com o XXX ao preencher.
+ */
+export function criarDitoNoOficio(textoDigitado = ''): MarcacaoTabela {
+  const texto = textoDigitado.trim().replace(/^["“”]+|["“”]+$/g, '').trim();
+  const conteudo = texto
+    ? escaparHtml(texto)
+    : criarHtmlCampoReservado('Preencha com o que consta no ofício').replace('>XXX<', '>&nbsp;XXX&nbsp;<');
+  return new MarcacaoTabela(`&quot;${conteudo}&quot;`);
 }
 
 /** Texto é escapado; marcação interna segue como está. */
@@ -75,7 +88,7 @@ export function buildNumberedTable(titulo: string, headers: string[], rows: Arra
 }
 
 export function buildTabelaPecasI801(pecas: Array<{ tipoPeca?: unknown; comuns?: unknown; personalizados?: unknown }>): string {
-  return buildNumberedTable('TABELA – ITENS EXAMINADOS', ['Tipo', 'Identificação', 'Quantidade', 'Medida', 'Placa', 'Chassi'], pecas.map(peca => {
+  return buildNumberedTable('TABELA 1 – ITENS EXAMINADOS', ['Tipo', 'Identificação', 'Quantidade', 'Medida', 'Placa', 'Chassi'], pecas.map(peca => {
     const comuns = typeof peca.comuns === 'object' && peca.comuns ? peca.comuns as Record<string, unknown> : {}
     const personalizados = typeof peca.personalizados === 'object' && peca.personalizados ? peca.personalizados as Record<string, unknown> : {}
     return [String(peca.tipoPeca || ''), String(comuns.identificacao || ''), String(comuns.quantidade || ''), String(comuns.unidadeMedida || ''), String(personalizados.placa || ''), String(personalizados.chassi_aparente || '')]

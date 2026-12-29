@@ -9,7 +9,7 @@ Na área de edição de Laudos, consulte também o [Padrão de elaboração](../
 ## Grupos atuais
 
 - Ações e status: `button.tsx`, `badge.tsx`.
-- Avisos e erros: `alert.tsx` e `alert-dialog.tsx` (ver [Mensagens, avisos e erros](#mensagens-avisos-e-erros)).
+- Mensagens: `alert.tsx`, `alerta-andamento.tsx`, `mensagem-curta.tsx`, `falha-area.tsx` e `alert-dialog.tsx` (ver [Mensagens, avisos e erros](#mensagens-avisos-e-erros)).
 - Containers e dados: `card.tsx`, `table.tsx`.
 - Entrada: `select.tsx`, `textarea.tsx`, `radio-group.tsx` (sobre Radix) e `opcao-cartao.tsx`, cartão inteiro como item de um `RadioGroup`, sem botões dentro.
 - Ajuda contextual: `ajuda-tooltip.tsx`, botão com nome acessível que abre um tooltip.
@@ -26,18 +26,42 @@ Na área de edição de Laudos, consulte também o [Padrão de elaboração](../
 | Tipo | Quando usar | Componente |
 |---|---|---|
 | Informação | Situação normal, sem ação necessária | `Alert` padrão, neutro |
-| Aviso | O usuário precisa agir ou conferir algo antes de prosseguir | `Alert variant="atencao"`, amarelo |
-| Erro | A operação falhou | `Alert variant="destructive"`, vermelho |
+| Sucesso | Resultado positivo que precisa permanecer na tela | `Alert variant="sucesso"`, verde |
+| Aviso | O usuário precisa agir ou conferir algo antes de prosseguir, ou só parte da operação deu certo | `Alert variant="atencao"`, amarelo |
+| Erro | A operação falhou, ou a ação é irreversível | `Alert variant="destructive"`, vermelho |
+| Andamento | Leitura ou teste em curso | `AlertaAndamento` ou, com cancelamento próprio, `Alert variant="andamento"`, azul |
+| Texto curto | Uma linha junto ao campo ou item a que se refere | `MensagemCurta`, sem caixa, na cor da categoria |
+| Falha de área | A falha ocupa o lugar do conteúdo | `FalhaArea`, ícone vermelho e texto centralizados |
 | Confirmação rápida | Resultado de uma ação, sem leitura demorada | `toast` do `sonner` (`success`, `error`, `warning`, `info`) |
 | Decisão | Não é possível continuar sem resposta | `AlertDialog` |
 
-- A cor vem da variante. Não escreva classes de amarelo ou vermelho em um `Alert`; `className` fica para espaçamento e disposição.
+- A cor e o ícone vêm da variante. Não escreva classes de cor nem inclua ícone em um `Alert` com variante; `className` fica para espaçamento e disposição. Somente a informação aceita ícone próprio, opcional.
+- Nenhuma mensagem prende a tela por tempo indefinido. `AlertaAndamento` exige `aoTentarNovamente` e, após `LIMITE_ANDAMENTO_MS` (15 segundos), vira aviso amarelo com **Tentar novamente**; a resposta atrasada da tentativa anterior deve ser descartada por quem carrega. `FalhaArea` exige `acao`, com nova tentativa ou outra saída. Diálogo que acompanha uma operação oferece cancelamento; a exceção é a instalação de atualização.
+- `MensagemCurta` usa tons próprios para texto pequeno, com `!` no tema escuro para vencer `.dark p` de `globals.css`. Não use `text-destructive` para mensagem.
 - O texto diz o que houve e como prosseguir, sem termo técnico. Quando houver solução na interface, o alerta traz o botão que leva a ela.
 - `toast` desaparece: o que o usuário precisa ler com calma ou resolver depois fica também em um `Alert` na tela.
-- Aviso e erro usam `role="alert"`, padrão do `Alert`. Informação que muda sozinha usa `role="status"`.
+- Informação, aviso e erro usam `role="alert"`, padrão do `Alert`; sucesso e andamento usam `role="status"`. Informação que muda sozinha recebe `role="status"` explícito. `MensagemCurta` não tem papel próprio: informe-o quando o texto surgir por ação do usuário.
 - Selos de status, contadores e destaques de campo não são mensagens e seguem o próprio componente.
 
 No GDL, credenciais, certificado, listagem desativada e falha da lista são avisos. Acesso fora da rede institucional é informação.
+
+`src/__tests__/components/ui/mensagens.test.tsx` cobre papel, cor e ícone das variantes, a saída da falha de área e o limite do andamento.
+
+### Posição da mensagem
+
+A mensagem aparece junto da ação que a gerou, sem cobrir o botão usado nem empurrá-lo para fora da vista.
+
+- **Página com botões no fim:** `Alert` na mesma linha dos botões, à esquerda deles. Vale para Cabeçalho e fechamento, Perfil e formulário da REP.
+- **Botões dentro de um card:** o `Alert` fica no mesmo card, abaixo dos botões, sem deslocá-los. Vale para Margens.
+- **Janela aberta:** a falha aparece dentro dela, e a janela continua aberta. Ao reabrir, a mensagem anterior não reaparece. Vale para excluir REP ou laudo e criar laudo.
+- **Ação em linha de lista:** `toast.error` além do `Alert` no topo da lista, que pode estar fora da vista.
+- **Campo obrigatório vazio:** o foco vai ao primeiro campo pendente, com `MensagemCurta` abaixo dele, como em Novo Template.
+- **Botão no início de um card:** o `Alert` abre o conteúdo do card, como ao habilitar a Homologação na página API GDL.
+- **`toast`:** aparece no canto inferior direito e cobre botões nessa posição. Não o use para o resultado de um botão no fim da página.
+
+Em Margens e Cabeçalho, a confirmação some quando o conteúdo é editado. Falha de carregamento da página fica separada da falha ao salvar.
+
+Cobrem a posição, em `src/__tests__/renderer/`: `margens-page`, `templates-validacao`, `reps-mensagens`, `perfil-page`, `gdl-config-page` e `laudos-exclusao` (`.component.test.tsx`); e `src/__tests__/pages/cabecalho-page.test.tsx`.
 
 ## Painéis, rolagem e sidebar
 
@@ -75,7 +99,7 @@ O menu oferece Ocultar somente quando `column.getCanHide()` permite. O Dashboard
 
 As combinações montadas em execução por categorias, peças e placeholders são declaradas por `@source inline` em `src/renderer/styles/globals.css`. A cobertura atual inclui fundos 100/500 e dark 900/30, textos 600/700 e dark 300/400 e bordas 200 nas famílias de cores declaradas. `tailwind.config.js` não mantém safelist. Ao acrescentar uma combinação dinâmica, atualizar a declaração CSS correspondente; não presumir geração de toda tonalidade ou variante.
 
-`DataTableColumnHeader` aceita `quebrarTitulo` para quebra do rótulo alinhada à esquerda; o padrão continua em uma linha. O slider compartilhado encaminha aria-label e aria-labelledby ao Thumb, mantendo identificação acessível em controles como Proximidade na ferramenta de projéteis.
+`DataTableColumnHeader` aceita `quebrarTitulo` para quebra do rótulo alinhada à esquerda; o padrão continua em uma linha. O slider compartilhado encaminha aria-label e aria-labelledby ao Thumb, mantendo identificação acessível em controles como Proximidade na ferramenta de projéteis. A prop opcional `centrado` serve a faixas com zero no meio, como brilho e contraste: marca o centro da trilha no lugar do preenchimento a partir da esquerda.
 
 ## Primeiro acesso, versões e navegação
 
@@ -91,7 +115,7 @@ Cinza indica ausência de evidência; azul confirma somente alcance de rede; ver
 
 O popover apresenta resumo, orientação e último teste de rede com horário/duração; explica que o teste não valida credenciais nem recuperação de dados. **Testar Conexão** fica desabilitado durante a checagem. **Configurar GDL** fecha o popover e navega para `/gdl-config`. Só Homologação mostra badge Ambiente de testes. Usa wrappers locais, Tailwind e temas claro/escuro, sem bloquear consultas nem emitir alertas automáticos. Ciclo, contrato e guardas ficam em [API GDL](../08%20gdl/api_gdl.md#estado-compartilhado-da-conexão).
 
-Com certificado de Produção pendente, `ConexaoGdlProvider` monta `CertificadoGdlDialog.tsx`, um `AlertDialog` que abre sozinho em qualquer página, uma vez por certificado a cada sessão. Mostra emissor, validade e impressão digital do certificado novo e do conhecido, com as ações **Confirmar e reconectar** e **Agora não**, que recebe o foco inicial. Erro na confirmação aparece no próprio diálogo, que permanece aberto. Depois de adiado, **Conferir certificado** o reabre pelo popover, pela página API GDL e pelo alerta da lista de REPs. As regras estão em [API GDL](../08%20gdl/api_gdl.md#certificado-do-servidor-de-produção).
+Com certificado de Produção pendente, `ConexaoGdlProvider` monta `CertificadoGdlDialog.tsx`, um `AlertDialog` que abre sozinho em qualquer página, uma vez por certificado a cada sessão. Mostra emissor, validade e impressão digital do certificado novo e do conhecido, com as ações **Confirmar e reconectar** e **Agora não**, que recebe o foco inicial. Erro na confirmação aparece no próprio diálogo, que permanece aberto. Depois de adiado, **Conferir certificado** o reabre pelo popover e pelo alerta da lista de REPs. As regras estão em [API GDL](../08%20gdl/api_gdl.md#certificado-do-servidor-de-produção).
 
 `conexao-gdl.test.tsx` cobre painel, ações e monitor compartilhado; `certificado-gdl.test.tsx` cobre o aviso do certificado; `header-atualizacao.component.test.tsx` mantém o header sob provider e API simulada.
 

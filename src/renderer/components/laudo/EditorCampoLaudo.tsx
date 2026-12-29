@@ -1,3 +1,5 @@
+import { Button } from '@/components/ui/button';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { useId, useRef, useState } from 'react';
 import { Editor } from '@tinymce/tinymce-react';
 import { MenuCorretorEditor } from '@/components/editor/MenuCorretorEditor';
@@ -31,10 +33,10 @@ export function EditorCampoLaudo({ valor, onChange, elementoOrigem, onRecuoChang
   const [tipografiaInicial] = useState(() => obterTipografiaCampo(elementoOrigem));
   const [falhaCarregamento, setFalhaCarregamento] = useState(false);
   const [tentativa, setTentativa] = useState(0);
-  if (falhaCarregamento) return <div className="space-y-3 rounded-md border border-destructive/40 p-4" role="alert">
-    <p className="text-sm text-destructive">Não foi possível carregar o editor deste campo. O conteúdo não foi alterado.</p>
-    <button type="button" className="rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground" onClick={() => { setFalhaCarregamento(false); setTentativa(atual => atual + 1); }}>Tentar novamente</button>
-  </div>;
+  if (falhaCarregamento) return <Alert variant="destructive"><AlertDescription className="space-y-3">
+    <p>Não foi possível carregar o editor deste campo. O conteúdo não foi alterado.</p>
+    <Button type="button" onClick={() => { setFalhaCarregamento(false); setTentativa(atual => atual + 1); }}>Tentar novamente</Button>
+  </AlertDescription></Alert>;
   return <MenuCorretorEditor editorId={editorId}><div><Editor
     key={tentativa}
     id={editorId}

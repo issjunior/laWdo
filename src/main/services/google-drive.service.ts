@@ -1420,7 +1420,7 @@ class GoogleDriveService {
     try {
       const pacote = path.join(temporario, 'backup.bkp');
       const cifrado = path.join(temporario, 'backup.lawdo');
-      await exportarPacoteLaudo(laudo.id, pacote, { incluirApresentacao: true, incluirConversa: envioManualEmAndamento });
+      await exportarPacoteLaudo(laudo.id, pacote, { incluirConversa: envioManualEmAndamento });
       const hash = await hashArquivo(pacote);
       const versoesConhecidas = await this.obterVersoesCopias(usuarioId);
       const existenteIgual = copiasAtuais.find(copia => copia.revisao === hash

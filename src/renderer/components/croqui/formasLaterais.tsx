@@ -160,6 +160,25 @@ const patinete: Desenho = elemento => {
   </>;
 };
 
+const viatura: Desenho = elemento => {
+  const { comprimento: c, largura: l } = elemento;
+  return <>
+    {automovel(elemento)}
+    <Rect x={-c * 0.44} y={l * 0.04} width={c * 0.86} height={l * 0.08} fill="#1d4ed8" />
+    {['#dc2626', '#2563eb'].map((cor, i) => <Rect key={cor} x={-c * 0.1 + i * c * 0.05} y={-l * 0.54} width={c * 0.05} height={l * 0.07} fill={cor} stroke={ESCURO} strokeWidth={1} />)}
+  </>;
+};
+
+const ambulancia: Desenho = elemento => {
+  const { comprimento: c, largura: l } = elemento;
+  return <>
+    {van(elemento)}
+    <Rect x={-c * 0.48} y={l * 0.06} width={c * 0.9} height={l * 0.08} fill="#dc2626" />
+    <Rect x={c * 0.12} y={-l * 0.53} width={c * 0.1} height={l * 0.07} fill="#dc2626" stroke={ESCURO} strokeWidth={1} />
+  </>;
+};
+
 export const DESENHOS_LATERAIS: Partial<Record<TipoElementoCroqui, Desenho>> = {
   automovel, caminhonete, van, onibus, caminhao, carreta, motocicleta, bicicleta, patinete,
+  viatura, ambulancia,
 };

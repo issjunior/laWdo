@@ -9,7 +9,7 @@ import { executeNonQuery, executeQuery, withTransaction } from '../database/sqli
 import { getLogger } from '../utils/logger.js'
 import { configuracaoService } from './configuracao.service.js'
 import type { CodigoFalhaImagemImpressao } from '../../shared/types/imagem-laudo.types.js'
-import { LIMITES_PREVIA_EDITOR, PERFIL_PREVIA_EDITOR_PADRAO, perfilPreviaEditorValido, LIMITES_FIGURA_LAUDO, PERFIL_FIGURA_LAUDO_PADRAO, perfilFiguraLaudoValido, ajustesFiguraValidos } from '../../shared/types/imagem-laudo.types.js'
+import { LIMITES_PREVIA_EDITOR, PERFIL_PREVIA_EDITOR_PADRAO, perfilPreviaEditorValido, LIMITES_FIGURA_LAUDO, PERFIL_FIGURA_LAUDO_PADRAO, perfilFiguraLaudoValido, ajustesFiguraValidos, obterTratamentosFigura } from '../../shared/types/imagem-laudo.types.js'
 import type {
   AtualizarOrdemImagemLaudoEntrada,
   ImagemLaudoPersistida,
@@ -20,6 +20,7 @@ import type {
   SalvarImagemLaudoEntrada,
   SalvarImagemLaudoBytesEntrada,
   ImagemEstagiadaLaudo,
+  AjustesFigura,
   ImagemPreparadaEditor,
 } from '../../shared/types/imagem-laudo.types.js'
 
@@ -483,6 +484,14 @@ export function obterImagemEstagiadaLaudo(laudoIdEntrada: string, imagemIdEntrad
   return { id: imagemId, dataUri: `data:${entrada.mimeType};base64,${Buffer.from(entrada.bytes).toString('base64')}` }
 }
 
+function lerAjustesFigura(json: string | null | undefined): AjustesFigura | undefined {
+  if (!json) return undefined
+  try {
+    const ajustes: unknown = JSON.parse(json)
+    return ajustesFiguraValidos(ajustes) ? ajustes : undefined
+  } catch { return undefined }
+}
+
 export async function prepararImagemEditorLaudo(
   laudoIdEntrada: string, imagemIdEntrada: string, larguraCss: number, alturaCss: number, densidade: number,
 ): Promise<ImagemPreparadaEditor> {
@@ -503,7 +512,11 @@ export async function prepararImagemEditorLaudo(
   try {
     const previaDataUri = await obterPreviaEditorImagemLaudo(laudoId, imagemId, maiorLado)
     if (estagiada) imagensEstagiadas.get(laudoId)?.delete(imagemId)
-    return { id: imagemId, previaDataUri, maiorLado }
+    const [registro] = await executeQuery<Pick<ImagemLaudoRow, 'ajustes_json'>>(
+      'SELECT ajustes_json FROM imagens_laudo WHERE id = ? AND laudo_id = ?', [imagemId, laudoId],
+    )
+    const ajustes = lerAjustesFigura(registro?.ajustes_json)
+    return { id: imagemId, previaDataUri, maiorLado, ...(ajustes ? { tratamentos: obterTratamentosFigura(ajustes) } : {}) }
   } catch (erro) {
     if (estagiada) await excluirImagemLaudo(laudoId, imagemId)
     throw erro
@@ -536,15 +549,12 @@ export async function obterImagemLaudoPorId(laudoIdEntrada: string, imagemIdEntr
   }
   try {
     const bytes = await readFile(caminhoAbsoluto(registro.caminho_relativo))
-    let ajustesFigura: unknown
-    if (registro.ajustes_json) {
-      try { ajustesFigura = JSON.parse(registro.ajustes_json) } catch { ajustesFigura = undefined }
-    }
+    const ajustesFigura = lerAjustesFigura(registro.ajustes_json)
     return {
       ...criarResumoImagem(registro),
       tamanho: bytes.length,
       dataUri: `data:${registro.mime_type};base64,${bytes.toString('base64')}`,
-      ...(ajustesFiguraValidos(ajustesFigura) ? { ajustesFigura } : {}),
+      ...(ajustesFigura ? { ajustesFigura } : {}),
     }
   } catch (error) {
     log.warn('Imagem selecionada para IA ausente ou ilegível', { laudoId, imagemId, error })

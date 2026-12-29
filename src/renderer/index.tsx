@@ -409,6 +409,7 @@ const initApp = async () => {
           findAll: async () => ({ success: true, data: [] }),
           findByRepId: async () => ({ success: false, error: 'Mock mode' }),
           updateConteudo: async () => ({ success: false, error: 'Mock mode' }),
+          atualizarApresentacao: async () => ({ success: false, error: 'Mock mode' }),
           create: async () => ({ success: false, error: 'Mock mode' }),
           delete: async () => ({ success: false, error: 'Mock mode' }),
           updateStatus: async () => ({ success: false, error: 'Mock mode' }),

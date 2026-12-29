@@ -4,7 +4,7 @@ import { CABECALHO_PRIMEIRA_PAGINA_PADRAO, CABECALHO_TODAS_PAGINAS_PADRAO, norma
 export const CHAVE_CABECALHO_DOCUMENTO = 'cabecalho_documento';
 export const CHAVE_FECHAMENTO_LAUDO = 'fechamento_laudo';
 
-const esquemaCabecalhoAtual = z.object({
+export const esquemaCabecalhoAtual = z.object({
   primeiraPaginaHabilitada: z.boolean(),
   todasPaginasHabilitadas: z.boolean(),
   primeiraPagina: z.string(),
@@ -32,9 +32,16 @@ export const esquemaApresentacaoLaudo = z.object({
   fechamento: esquemaFechamentoLaudo,
   perito: z.record(z.string(), z.string()),
 });
+/** Personalização de um único laudo: só as partes enviadas são trocadas. */
+export const esquemaPersonalizacaoLaudo = z.object({
+  cabecalho: esquemaCabecalhoAtual.optional(),
+  fechamento: esquemaFechamentoLaudo.optional(),
+}).strict().refine(({ cabecalho, fechamento }) => Boolean(cabecalho || fechamento));
 export type CabecalhoLaudo = z.infer<typeof esquemaCabecalhoLaudo>;
 export type FechamentoLaudo = z.infer<typeof esquemaFechamentoLaudo>;
 export type ApresentacaoLaudo = z.infer<typeof esquemaApresentacaoLaudo>;
+export type PersonalizacaoLaudo = z.infer<typeof esquemaPersonalizacaoLaudo>;
+export type ParteApresentacaoLaudo = keyof PersonalizacaoLaudo;
 
 export const FECHAMENTO_DESATIVADO: FechamentoLaudo = { habilitado: false, conteudo: '', espacamentoAntesPt: 24 };
 export const MODELO_FECHAMENTO_LAUDO = `<p style="text-align: center; text-indent: 0px; margin: 0px 0px 16pt; font-family: Arial, Helvetica, sans-serif; font-size: 14px; line-height: 1.15; font-weight: normal; font-style: italic; color: #d4d4d4;">(assinatura digital)</p>

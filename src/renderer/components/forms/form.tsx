@@ -1,3 +1,4 @@
+import { MensagemCurta } from "@/components/ui/mensagem-curta"
 import * as React from "react"
 import * as LabelPrimitive from "@radix-ui/react-label"
 import { Slot } from "@radix-ui/react-slot"
@@ -152,14 +153,9 @@ const FormMessage = React.forwardRef<
   }
 
   return (
-    <p
-      ref={ref}
-      id={formMessageId}
-      className={cn("text-sm font-medium text-destructive", className)}
-      {...props}
-    >
+    <MensagemCurta ref={ref} id={formMessageId} className={cn("font-medium", className)} {...props}>
       {body}
-    </p>
+    </MensagemCurta>
   )
 })
 FormMessage.displayName = "FormMessage"
