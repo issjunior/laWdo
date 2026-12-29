@@ -20,10 +20,9 @@
     },
     {
       "subdiretorio": "11 github actions",
-      "descricao": "CI, Dependabot e fluxos de preparacao e promocao de releases.",
+      "descricao": "CI, alertas do Dependabot e fluxos de preparacao e promocao de releases.",
       "globsCodigo": [
         ".github/workflows/**",
-        ".github/dependabot.yml",
         "scripts/release/**"
       ]
     },
@@ -245,7 +244,6 @@
         "SECURITY.md",
         ".github/regras_seguranca.md",
         "package.json",
-        ".github/dependabot.yml",
         "scripts/saude/**"
       ]
     }
@@ -888,10 +886,9 @@
       "arquivo": "spec/11 github actions/workflows_github_actions.md",
       "tipo": "estado_atual",
       "autoAtualizavel": true,
-      "descricao": "CI, Dependabot Updates, preparacao e promocao de releases.",
+      "descricao": "CI, alertas do Dependabot, preparacao e promocao de releases.",
       "globsCodigo": [
         ".github/workflows/**",
-        ".github/dependabot.yml",
         "scripts/release/**",
         "package.json",
         "electron-builder.yml"
@@ -1284,7 +1281,6 @@
         "SECURITY.md",
         ".github/regras_seguranca.md",
         "package.json",
-        ".github/dependabot.yml",
         "scripts/saude/**",
         "src/__tests__/main/gravacao-html-laudo.test.ts"
       ]
