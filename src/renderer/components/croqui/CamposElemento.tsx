@@ -7,7 +7,7 @@ import { LIMITE_TEXTO_CROQUI } from '@shared/croqui/documento';
 import type { ElementoCroqui, ObjetoCroqui, PosicaoVeiculoCroqui } from '@shared/types/croqui.types';
 import { CampoNumero, CampoSelecao } from './campos';
 import { CORES_VEICULO } from './objetos';
-import { ehVeiculo, POSICOES, posicoesExistentes, trocarVista, VISTAS } from './veiculos';
+import { ehVeiculo, POSICOES, posicoesExistentes, temVistaLateral, trocarVista, VISTAS } from './veiculos';
 
 export function CamposElemento({ elemento, objetos, onAlterarObjeto, onCriarPosicao }: {
   elemento: ElementoCroqui; objetos: ObjetoCroqui[]; onAlterarObjeto: (objeto: ObjetoCroqui, chave?: string) => void;
@@ -33,7 +33,7 @@ export function CamposElemento({ elemento, objetos, onAlterarObjeto, onCriarPosi
         ))}
       </div>
     </div>}
-    {veiculo && <CampoSelecao rotulo="Vista" valor={elemento.vista ?? 'cima'} opcoes={VISTAS} onAlterar={vista => onAlterarObjeto(trocarVista(elemento, vista))} />}
+    {veiculo && temVistaLateral(elemento.tipo) && <CampoSelecao rotulo="Vista" valor={elemento.vista ?? 'cima'} opcoes={VISTAS} onAlterar={vista => onAlterarObjeto(trocarVista(elemento, vista))} />}
     {definicao.valor !== undefined && <Label className="grid gap-1.5">
       Velocidade (km/h)
       <Input inputMode="numeric" value={elemento.valor ?? ''} maxLength={3} onChange={evento => alterar({ valor: evento.target.value.replace(/\D/g, '') }, 'valor')} />

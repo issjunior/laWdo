@@ -134,3 +134,25 @@ describe('catálogo do croqui', () => {
     for (const codigo of ['B601', 'A400', '']) expect(permiteCroqui(codigo)).toBe(false);
   });
 });
+
+describe('versão mínima do projeto', () => {
+  const versao = (...objetos: unknown[]) => {
+    const leitura = interpretarCroqui(documento({ objetos }));
+    return leitura.ok ? leitura.documento.versao : leitura.erro;
+  };
+  const braco = { faixasEsquerda: 1, faixasDireita: 1, larguraFaixa: 140, comprimento: 700 };
+  const cruzamento = { id: 'x1', tipo: 'cruzamento', x: 800, y: 600, bracos: [180, 0, 90].map(angulo => ({ angulo, ...braco })) };
+  const poste = { ...automovel, id: 'p1', tipo: 'poste' };
+  const medicaoEm = (ancora: string) => ({ ...cota, id: 'c2', inicio: { tipo: 'ancora', objetoId: 'p1', ancora }, fim: { tipo: 'livre', x: 0, y: 0 } });
+
+  it('continua em 1 com os recursos que as versões anteriores conhecem', () => {
+    expect(versao()).toBe(1);
+    expect(versao(via, cruzamento, automovel, poste, cota, medicaoEm('centro'))).toBe(1);
+  });
+
+  it('passa a 2 com objeto novo ou vínculo na base', () => {
+    expect(versao({ ...automovel, tipo: 'viatura' })).toBe(2);
+    expect(versao(poste, medicaoEm('base'))).toBe(2);
+  });
+
+});

@@ -314,7 +314,8 @@ export interface RespostaCapturaCroqui {
 
 export interface DocumentoCroqui {
   formato: 'lawdo-croqui';
-  versao: 1;
+  /** A versão 2 marca projetos com recursos que a primeira não conhece. */
+  versao: 1 | 2;
   id: string;
   enquadramento: OrientacaoCroqui;
   objetos: ObjetoCroqui[];

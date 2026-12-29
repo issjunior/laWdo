@@ -15,6 +15,8 @@ export const RECUOS_RODAS: Partial<Record<TipoElementoCroqui, { dianteira: numbe
   onibus: { dianteira: 0.34, traseira: 0.28 },
   caminhao: { dianteira: 0.38, traseira: 0.3 },
   carreta: { dianteira: 0.43, traseira: 0.36 },
+  viatura: { dianteira: 0.32, traseira: 0.32 },
+  ambulancia: { dianteira: 0.33, traseira: 0.3 },
 };
 
 export const ehElemento = (objeto: ObjetoCroqui): objeto is ElementoCroqui => ehTipoElemento(objeto.tipo);
@@ -25,6 +27,7 @@ export const centroide = (pontos: PontoCroqui[]): PontoCroqui => ({
 });
 
 function localDaAncora(elemento: ElementoCroqui, ancora: string): { comprimento: number; largura: number } {
+  if (ancora === 'base') return { comprimento: 0, largura: 0.5 };
   const recuos = RECUOS_RODAS[elemento.tipo];
   if (!recuos || !ancora.startsWith('roda-')) return { comprimento: 0, largura: 0 };
   const comprimento = ancora.includes('dianteira') ? recuos.dianteira : -recuos.traseira;

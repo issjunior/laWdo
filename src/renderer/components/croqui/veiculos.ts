@@ -11,8 +11,11 @@ export const POSICOES: Record<PosicaoVeiculoCroqui, string> = { anterior: 'Anter
 /** Altura do perfil lateral, como fração do comprimento. */
 const ALTURA_LATERAL: Partial<Record<TipoElementoCroqui, number>> = {
   automovel: 0.34, caminhonete: 0.37, van: 0.44, motocicleta: 0.56, bicicleta: 0.58, patinete: 0.9,
-  onibus: 0.27, caminhao: 0.34, carreta: 0.22,
+  onibus: 0.27, caminhao: 0.34, carreta: 0.22, viatura: 0.34, ambulancia: 0.44,
 };
+
+/** Só oferece o tombamento a quem tem desenho de lado. */
+export const temVistaLateral = (tipo: TipoElementoCroqui) => tipo in ALTURA_LATERAL;
 
 export const ehVeiculo = (elemento: ElementoCroqui) => ELEMENTOS_CROQUI[elemento.tipo].grupo === 'veiculo';
 
