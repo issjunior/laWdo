@@ -6,6 +6,7 @@ import {
 } from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { FalhaArea } from '@/components/ui/falha-area';
 import type { DocumentoCroqui, ModeloCroquiResumo, RespostaModeloCroqui } from '@shared/types/croqui.types';
 import { SalvarModeloDialog } from './SalvarModeloDialog';
 
@@ -31,6 +32,7 @@ async function exigir<T>(chamada: Promise<RespostaModeloCroqui<T>>): Promise<{ d
 
 export function ModelosCroquiDialog({ atual, onUsar, onFechar }: Props) {
   const [modelos, setModelos] = useState<ModeloCroquiResumo[] | null>(null);
+  const [falha, setFalha] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
   const [aSalvar, setASalvar] = useState<CroquiNomeado | null>(null);
   const [aUsar, setAUsar] = useState<ModeloCroquiResumo | null>(null);
@@ -40,9 +42,10 @@ export function ModelosCroquiDialog({ atual, onUsar, onFechar }: Props) {
     try {
       const lista = await exigir(window.ipcAPI.croquiModelo.listar());
       if (lista) setModelos(lista.data);
-    } catch (falha: unknown) {
-      setModelos([]);
-      toast.error(falha instanceof Error ? falha.message : 'Erro inesperado');
+      setFalha(null);
+    } catch (erro: unknown) {
+      setModelos(null);
+      setFalha(erro instanceof Error ? erro.message : 'Erro inesperado');
     }
   }, []);
   useEffect(() => { void listar(); }, [listar]);
@@ -92,7 +95,13 @@ export function ModelosCroquiDialog({ atual, onUsar, onFechar }: Props) {
           <Button type="button" variant="outline" size="sm" disabled={ocupado} onClick={() => { void importar(); }}><FileUp />Importar arquivo</Button>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto">
-          {modelos === null && <p className="py-8 text-center text-sm text-muted-foreground">Carregando modelos...</p>}
+          {falha && (
+            <FalhaArea titulo="Não foi possível carregar a biblioteca"
+              acao={<Button type="button" variant="outline" onClick={() => { setFalha(null); void listar(); }}>Tentar novamente</Button>}>
+              {falha}
+            </FalhaArea>
+          )}
+          {modelos === null && !falha && <p className="py-8 text-center text-sm text-muted-foreground">Carregando modelos...</p>}
           {modelos?.length === 0 && <p className="py-8 text-center text-sm text-muted-foreground">Nenhum modelo na biblioteca.</p>}
           <ul className="grid grid-cols-2 gap-3 md:grid-cols-3">
             {modelos?.map(modelo => (

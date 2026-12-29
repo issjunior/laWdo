@@ -11,6 +11,7 @@ import { caixaDoCredito, CamadaFundo, CreditoFundo, ID_FUNDO } from './CamadaFun
 import { ESTILO_LINHA_NOVA } from './estilo';
 import { comporFigura } from './exportacao';
 import { Rotulo } from './formas';
+import { LimiteCena } from './LimiteCroqui';
 import { FormaLegenda } from './formasAnotacoes';
 import { ehElemento, extremidadeEm, listarAncoras, posicaoExtremidade, posicaoRotulo } from './geometria';
 import { Circle, Group, Layer, Line, Rect, Stage, Transformer } from './konva';
@@ -95,6 +96,8 @@ export function CenaCroqui({
   const acoesRef = useRef<AcoesObjeto | null>(null);
   const emArrasteRef = useRef<NoKonva | null>(null);
   const canceladoRef = useRef(false);
+  const [falha, setFalha] = useState<Error | null>(null);
+  if (falha) throw falha;
   const [area, setArea] = useState({ largura: 0, altura: 0 });
   const [vista, setVista] = useState({ escala: 0.4, x: 0, y: 0 });
   // Estado durante o arraste: as cotas acompanham e só o resultado final entra no histórico.
@@ -370,151 +373,153 @@ export function CenaCroqui({
             if (alvo) aproximarEm(evento.evt.deltaY < 0 ? 1.1 : 1 / 1.1, alvo);
           }}
         >
-          <Layer listening={false}>
-            <Rect width={folha.largura} height={folha.altura} fill="#ffffff" shadowColor="#000000" shadowOpacity={0.2} shadowBlur={16} />
-          </Layer>
+          <LimiteCena onFalha={setFalha}>
+            <Layer listening={false}>
+              <Rect width={folha.largura} height={folha.altura} fill="#ffffff" shadowColor="#000000" shadowOpacity={0.2} shadowBlur={16} />
+            </Layer>
 
-          <Layer ref={fundoRef}>
-            {documento.fundo && (
-              <CamadaFundo
-                fundo={documento.fundo}
-                recurso={documento.recursos?.find(item => item.id === documento.fundo?.recursoId)}
-                editavel={selecionando && documento.fundo.visivel && !documento.fundo.bloqueado}
-                onCarregar={aoCarregarFundo}
-                onSelecionar={() => onSelecionar([])}
-                onIniciar={() => { canceladoRef.current = false; }}
-                onArrastar={iniciarArraste}
-                encerrar={encerrarArraste}
-                onAlterar={fundo => onAlterar({ ...documento, fundo })}
-                reanexar={() => transformadorRef.current?.forceUpdate()}
-              />
-            )}
-          </Layer>
+            <Layer ref={fundoRef}>
+              {documento.fundo && (
+                <CamadaFundo
+                  fundo={documento.fundo}
+                  recurso={documento.recursos?.find(item => item.id === documento.fundo?.recursoId)}
+                  editavel={selecionando && documento.fundo.visivel && !documento.fundo.bloqueado}
+                  onCarregar={aoCarregarFundo}
+                  onSelecionar={() => onSelecionar([])}
+                  onIniciar={() => { canceladoRef.current = false; }}
+                  onArrastar={iniciarArraste}
+                  encerrar={encerrarArraste}
+                  onAlterar={fundo => onAlterar({ ...documento, fundo })}
+                  reanexar={() => transformadorRef.current?.forceUpdate()}
+                />
+              )}
+            </Layer>
 
-          <Layer ref={cenaRef}>
-            <Vegetacao objetos={visivel.objetos} />
-            {visivel.objetos.map(objeto => (
-              <ObjetoCena
-                key={objeto.id}
-                // Quem o Konva está arrastando é desenhado como registrado, para não se mover duas vezes.
-                objeto={previa?.nativoId === objeto.id ? documento.objetos.find(item => item.id === objeto.id) ?? objeto : objeto}
-                objetos={ehAnotacao(objeto) ? visivel.objetos : undefined}
-                selecionando={selecionando}
-                acoes={acoesRef}
-              />
-            ))}
-            {visivel.objetos.map(objeto => {
-              const posicao = 'rotulo' in objeto && objeto.rotulo ? posicaoRotulo(objeto, visivel.objetos) : null;
-              return posicao ? <Rotulo key={objeto.id} {...posicao} texto={identificacaoDesenhada(objeto)} /> : null;
-            })}
-            {documento.legenda?.visivel && (
-              <Group
-                name="legenda"
-                x={documento.legenda.x}
-                y={documento.legenda.y}
-                draggable={selecionando}
-                onMouseDown={evento => { if (selecionando && evento.evt.button === 0) onSelecionar([]); }}
-                onDragStart={iniciarArraste}
-                onDragEnd={evento => {
-                  const no = evento.target;
-                  const { legenda } = documento;
-                  if (!legenda || !encerrarArraste(() => no.position({ x: legenda.x, y: legenda.y }))) return;
-                  onAlterar({ ...documento, legenda: { ...legenda, x: no.x(), y: no.y() } });
-                }}
-              >
-                <FormaLegenda documento={visivel} />
-              </Group>
-            )}
-          </Layer>
-
-          <Layer ref={creditoRef} listening={false} visible={documento.fundo?.visivel ?? false}>
-            {documento.fundo && <CreditoFundo credito={documento.fundo.credito} largura={folha.largura} altura={folha.altura} />}
-          </Layer>
-
-          <Layer>
-            <Rect width={folha.largura} height={folha.altura} stroke="#64748b" strokeWidth={unidadePx} dash={[6 * unidadePx, 4 * unidadePx]} listening={false} />
-
-            {mostrarAncoras && listarAncoras(visivel.objetos).map(ancora => (
-              <Circle key={`${ancora.objetoId}-${ancora.ancora}`} x={ancora.x} y={ancora.y} radius={4 * unidadePx} fill="#f97316" listening={false} />
-            ))}
-
-            {primeiroPonto && (() => {
-              const inicio = posicaoExtremidade(primeiroPonto, documento.objetos);
-              const fim = cursor ?? inicio;
-              return <>
-                <Line points={[inicio.x, inicio.y, fim.x, fim.y]} stroke="#2563eb" strokeWidth={2 * unidadePx} dash={[8 * unidadePx, 6 * unidadePx]} listening={false} />
-                <Circle x={inicio.x} y={inicio.y} radius={6 * unidadePx} fill="#2563eb" listening={false} />
-              </>;
-            })()}
-
-            {tracado.length > 0 && <>
-              <Line points={[...tracado, cursor ?? tracado[tracado.length - 1]].flatMap(p => [p.x, p.y])} stroke="#2563eb" strokeWidth={2 * unidadePx} dash={[8 * unidadePx, 6 * unidadePx]} listening={false} />
-              {tracado.map((ponto, i) => {
-                const fecha = i === (ferramenta === 'area' ? 0 : tracado.length - 1);
-                return <Circle key={i} {...ponto} radius={(fecha ? 8 : 4) * unidadePx} fill="#2563eb" listening={false} />;
+            <Layer ref={cenaRef}>
+              <Vegetacao objetos={visivel.objetos} />
+              {visivel.objetos.map(objeto => (
+                <ObjetoCena
+                  key={objeto.id}
+                  // Quem o Konva está arrastando é desenhado como registrado, para não se mover duas vezes.
+                  objeto={previa?.nativoId === objeto.id ? documento.objetos.find(item => item.id === objeto.id) ?? objeto : objeto}
+                  objetos={ehAnotacao(objeto) ? visivel.objetos : undefined}
+                  selecionando={selecionando}
+                  acoes={acoesRef}
+                />
+              ))}
+              {visivel.objetos.map(objeto => {
+                const posicao = 'rotulo' in objeto && objeto.rotulo ? posicaoRotulo(objeto, visivel.objetos) : null;
+                return posicao ? <Rotulo key={objeto.id} {...posicao} texto={identificacaoDesenhada(objeto)} /> : null;
               })}
-            </>}
+              {documento.legenda?.visivel && (
+                <Group
+                  name="legenda"
+                  x={documento.legenda.x}
+                  y={documento.legenda.y}
+                  draggable={selecionando}
+                  onMouseDown={evento => { if (selecionando && evento.evt.button === 0) onSelecionar([]); }}
+                  onDragStart={iniciarArraste}
+                  onDragEnd={evento => {
+                    const no = evento.target;
+                    const { legenda } = documento;
+                    if (!legenda || !encerrarArraste(() => no.position({ x: legenda.x, y: legenda.y }))) return;
+                    onAlterar({ ...documento, legenda: { ...legenda, x: no.x(), y: no.y() } });
+                  }}
+                >
+                  <FormaLegenda documento={visivel} />
+                </Group>
+              )}
+            </Layer>
 
-            {contornados.map(id => {
-              const objeto = visivel.objetos.find(item => item.id === id);
-              const caixa = objeto && limitesDosObjetos([objeto], visivel);
-              return caixa ? (
-                <Rect key={id} x={caixa.x} y={caixa.y} width={caixa.largura} height={caixa.altura} listening={false}
-                  stroke={objeto.bloqueado ? '#71717a' : '#60a5fa'} strokeWidth={unidadePx}
-                  dash={[4 * unidadePx, 3 * unidadePx]} dashEnabled={objeto.bloqueado === true} />
-              ) : null;
-            })}
+            <Layer ref={creditoRef} listening={false} visible={documento.fundo?.visivel ?? false}>
+              {documento.fundo && <CreditoFundo credito={documento.fundo.credito} largura={folha.largura} altura={folha.altura} />}
+            </Layer>
 
-            {gestos.retangulo && (
-              <Rect x={gestos.retangulo.x} y={gestos.retangulo.y} width={gestos.retangulo.largura} height={gestos.retangulo.altura}
-                fill="rgba(37, 99, 235, 0.12)" stroke="#2563eb" strokeWidth={unidadePx} listening={false} />
-            )}
+            <Layer>
+              <Rect width={folha.largura} height={folha.altura} stroke="#64748b" strokeWidth={unidadePx} dash={[6 * unidadePx, 4 * unidadePx]} listening={false} />
 
-            {selecionando && selecionado?.tipo === 'via' && original?.tipo === 'via' && <AlcasVia original={original} atual={selecionado} interacao={interacao} />}
-            {selecionando && selecionado?.tipo === 'cruzamento' && original?.tipo === 'cruzamento' && <AlcasCruzamento original={original} atual={selecionado} interacao={interacao} />}
-            {selecionando && selecionado?.tipo === 'area' && original?.tipo === 'area' && <AlcasPontos original={original} atual={selecionado} interacao={interacao} />}
-            {selecionando && selecionado?.tipo === 'sulcagem' && original?.tipo === 'sulcagem' && <AlcasPontos original={original} atual={selecionado} interacao={interacao} />}
-            {selecionando && selecionado?.tipo === 'trajetoria' && original?.tipo === 'trajetoria' && <AlcasPontos original={original} atual={selecionado} interacao={interacao} />}
-            {selecionando && selecionado?.tipo === 'frenagem' && original?.tipo === 'frenagem' && <AlcasFrenagem original={original} atual={selecionado} interacao={interacao} />}
-            {selecionando && !emGrupo && selecionado?.tipo === 'detritos' && original?.tipo === 'detritos' && <AlcasDetritos original={original} atual={selecionado} interacao={interacao} />}
-            {selecionando && selecionado?.tipo === 'linha' && original?.tipo === 'linha' && <AlcasLinha original={original} atual={selecionado} objetos={documento.objetos} interacao={interacao} />}
-            {selecionando && selecionado && original && ehAnotacao(selecionado) && ehAnotacao(original) && (
-              <AlcasAnotacao original={original} atual={selecionado} objetos={visivel.objetos} tolerancia={tolerancia} interacao={interacao} />
-            )}
+              {mostrarAncoras && listarAncoras(visivel.objetos).map(ancora => (
+                <Circle key={`${ancora.objetoId}-${ancora.ancora}`} x={ancora.x} y={ancora.y} radius={4 * unidadePx} fill="#f97316" listening={false} />
+              ))}
 
-            {emGrupo && (
-              <SelecaoGrupo
-                documento={documento}
-                ids={livres}
-                escala={vista.escala}
-                transformadorRef={transformadorGrupoRef}
-                onPrevia={resultado => setPrevia(resultado && { documento: resultado })}
-                onAlterar={onAlterar}
-                iniciarArraste={iniciarArraste}
-                iniciarTransformacao={() => { canceladoRef.current = false; }}
-                encerrar={encerrarArraste}
-                onClique={evento => {
-                  if (evento.evt.button !== 0 || evento.evt.shiftKey) return;
-                  const id = objetoSobPonteiro();
-                  if (id) onSelecionar([id]);
-                }}
-                onDuploClique={() => {
-                  if (selecionados.length === 1 && selecionados[0].tipo === 'detritos') onAjustarFragmentos(selecionados[0].id);
-                }}
+              {primeiroPonto && (() => {
+                const inicio = posicaoExtremidade(primeiroPonto, documento.objetos);
+                const fim = cursor ?? inicio;
+                return <>
+                  <Line points={[inicio.x, inicio.y, fim.x, fim.y]} stroke="#2563eb" strokeWidth={2 * unidadePx} dash={[8 * unidadePx, 6 * unidadePx]} listening={false} />
+                  <Circle x={inicio.x} y={inicio.y} radius={6 * unidadePx} fill="#2563eb" listening={false} />
+                </>;
+              })()}
+
+              {tracado.length > 0 && <>
+                <Line points={[...tracado, cursor ?? tracado[tracado.length - 1]].flatMap(p => [p.x, p.y])} stroke="#2563eb" strokeWidth={2 * unidadePx} dash={[8 * unidadePx, 6 * unidadePx]} listening={false} />
+                {tracado.map((ponto, i) => {
+                  const fecha = i === (ferramenta === 'area' ? 0 : tracado.length - 1);
+                  return <Circle key={i} {...ponto} radius={(fecha ? 8 : 4) * unidadePx} fill="#2563eb" listening={false} />;
+                })}
+              </>}
+
+              {contornados.map(id => {
+                const objeto = visivel.objetos.find(item => item.id === id);
+                const caixa = objeto && limitesDosObjetos([objeto], visivel);
+                return caixa ? (
+                  <Rect key={id} x={caixa.x} y={caixa.y} width={caixa.largura} height={caixa.altura} listening={false}
+                    stroke={objeto.bloqueado ? '#71717a' : '#60a5fa'} strokeWidth={unidadePx}
+                    dash={[4 * unidadePx, 3 * unidadePx]} dashEnabled={objeto.bloqueado === true} />
+                ) : null;
+              })}
+
+              {gestos.retangulo && (
+                <Rect x={gestos.retangulo.x} y={gestos.retangulo.y} width={gestos.retangulo.largura} height={gestos.retangulo.altura}
+                  fill="rgba(37, 99, 235, 0.12)" stroke="#2563eb" strokeWidth={unidadePx} listening={false} />
+              )}
+
+              {selecionando && selecionado?.tipo === 'via' && original?.tipo === 'via' && <AlcasVia original={original} atual={selecionado} interacao={interacao} />}
+              {selecionando && selecionado?.tipo === 'cruzamento' && original?.tipo === 'cruzamento' && <AlcasCruzamento original={original} atual={selecionado} interacao={interacao} />}
+              {selecionando && selecionado?.tipo === 'area' && original?.tipo === 'area' && <AlcasPontos original={original} atual={selecionado} interacao={interacao} />}
+              {selecionando && selecionado?.tipo === 'sulcagem' && original?.tipo === 'sulcagem' && <AlcasPontos original={original} atual={selecionado} interacao={interacao} />}
+              {selecionando && selecionado?.tipo === 'trajetoria' && original?.tipo === 'trajetoria' && <AlcasPontos original={original} atual={selecionado} interacao={interacao} />}
+              {selecionando && selecionado?.tipo === 'frenagem' && original?.tipo === 'frenagem' && <AlcasFrenagem original={original} atual={selecionado} interacao={interacao} />}
+              {selecionando && !emGrupo && selecionado?.tipo === 'detritos' && original?.tipo === 'detritos' && <AlcasDetritos original={original} atual={selecionado} interacao={interacao} />}
+              {selecionando && selecionado?.tipo === 'linha' && original?.tipo === 'linha' && <AlcasLinha original={original} atual={selecionado} objetos={documento.objetos} interacao={interacao} />}
+              {selecionando && selecionado && original && ehAnotacao(selecionado) && ehAnotacao(original) && (
+                <AlcasAnotacao original={original} atual={selecionado} objetos={visivel.objetos} tolerancia={tolerancia} interacao={interacao} />
+              )}
+
+              {emGrupo && (
+                <SelecaoGrupo
+                  documento={documento}
+                  ids={livres}
+                  escala={vista.escala}
+                  transformadorRef={transformadorGrupoRef}
+                  onPrevia={resultado => setPrevia(resultado && { documento: resultado })}
+                  onAlterar={onAlterar}
+                  iniciarArraste={iniciarArraste}
+                  iniciarTransformacao={() => { canceladoRef.current = false; }}
+                  encerrar={encerrarArraste}
+                  onClique={evento => {
+                    if (evento.evt.button !== 0 || evento.evt.shiftKey) return;
+                    const id = objetoSobPonteiro();
+                    if (id) onSelecionar([id]);
+                  }}
+                  onDuploClique={() => {
+                    if (selecionados.length === 1 && selecionados[0].tipo === 'detritos') onAjustarFragmentos(selecionados[0].id);
+                  }}
+                />
+              )}
+
+              <Transformer
+                ref={transformadorRef}
+                flipEnabled={false}
+                keepRatio={proporcional || !selecionados.length}
+                enabledAnchors={proporcional || !selecionados.length ? ['top-left', 'top-right', 'bottom-left', 'bottom-right'] : undefined}
+                rotationSnaps={[0, 45, 90, 135, 180, 225, 270, 315]}
+                rotationSnapTolerance={4}
+                anchorStroke="#2563eb"
+                borderStroke="#2563eb"
               />
-            )}
-
-            <Transformer
-              ref={transformadorRef}
-              flipEnabled={false}
-              keepRatio={proporcional || !selecionados.length}
-              enabledAnchors={proporcional || !selecionados.length ? ['top-left', 'top-right', 'bottom-left', 'bottom-right'] : undefined}
-              rotationSnaps={[0, 45, 90, 135, 180, 225, 270, 315]}
-              rotationSnapTolerance={4}
-              anchorStroke="#2563eb"
-              borderStroke="#2563eb"
-            />
-          </Layer>
+            </Layer>
+          </LimiteCena>
         </Stage>
       </div>
     </div>

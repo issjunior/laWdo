@@ -6,6 +6,7 @@ import {
 } from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
+import { LIMITE_OBJETOS_CROQUI } from '@shared/croqui/documento';
 import type {
   DocumentoCroqui, ElementoCroqui, EstiloLinhaCroqui, FrenagemCroqui, ObjetoCroqui, PosicaoVeiculoCroqui,
 } from '@shared/types/croqui.types';
@@ -93,6 +94,11 @@ export function EditorCroqui({ ref, documentoInicial, onMudanca, onSalvar, cabec
   };
 
   const acrescentar = (objeto: ObjetoCroqui) => {
+    // Além do limite, o contrato recusaria toda gravação seguinte.
+    if (historicoRef.current.presente.objetos.length >= LIMITE_OBJETOS_CROQUI) {
+      toast.error('O croqui atingiu o limite de objetos. Exclua algum antes de inserir.');
+      return;
+    }
     alterar(adicionarObjeto(historicoRef.current.presente, objeto));
     selecionar([objeto.id]);
     setFerramenta('selecionar');

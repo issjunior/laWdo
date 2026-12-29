@@ -32,6 +32,7 @@ import {
 import type { Editor as TinyMceEditorInstance } from 'tinymce';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
+import { LimiteCroqui } from '@/components/croqui/LimiteCroqui';
 import { Input } from '@/components/ui/input';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -3963,10 +3964,13 @@ export const LaudosPage: React.FC = () => {
           },
           preenchimento: consultaProjeteis.preenchimento,
         }} /></React.Suspense>}
-        {croqui.aberto && <React.Suspense fallback={<div className="fixed inset-0 z-50 flex items-center justify-center bg-background/70 text-sm text-muted-foreground" role="status">Carregando croqui...</div>}>
+        {croqui.aberto && <LimiteCroqui key={editando.id} className="fixed inset-0 z-50 bg-background" titulo="O croqui encontrou um problema"
+          descricao="O laudo continua aberto. Feche o croqui para voltar a ele."
+          acoes={() => <Button type="button" variant="outline" onClick={croqui.fechar}>Fechar croqui</Button>}
+        ><React.Suspense fallback={<div className="fixed inset-0 z-50 flex items-center justify-center bg-background/70 text-sm text-muted-foreground" role="status">Carregando croqui...</div>}>
           <CroquiLaudoDialog key={editando.id} laudoId={editando.id} situarFigura={croqui.situarFigura} aplicarFigura={croqui.aplicarFigura}
             onFechar={() => { croqui.fechar(); queueMicrotask(() => botaoCroquiRef.current?.focus()); }} />
-        </React.Suspense>}
+        </React.Suspense></LimiteCroqui>}
         {apresentacaoAberta && <React.Suspense fallback={<div className="fixed inset-0 z-50 flex items-center justify-center bg-background/70 text-sm text-muted-foreground" role="status">Carregando cabeçalho e fechamento...</div>}>
           <ApresentacaoLaudoDialog
             key={editando.id}

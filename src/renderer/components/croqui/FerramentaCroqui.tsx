@@ -1,11 +1,13 @@
 import { useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { FileDown, FilePlus2, FolderOpen, ImageDown, LibraryBig, Save } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 import { useRegistrarAlteracoesPendentes, useSolicitarSaida } from '@/contexts/AlteracoesPendentesContext';
 import { interpretarCroqui } from '@shared/croqui/documento';
 import type { DocumentoCroqui, RespostaArquivoCroqui } from '@shared/types/croqui.types';
 import { BotaoBarra } from './BarraFerramentas';
 import { EditorCroqui, type ControleEditorCroqui } from './EditorCroqui';
+import { LimiteCroqui } from './LimiteCroqui';
 import { ModelosCroquiDialog, type CroquiNomeado } from './ModelosCroquiDialog';
 import { criarDocumento } from './objetos';
 import { PerguntaFundo } from './PerguntaFundo';
@@ -131,33 +133,42 @@ export function FerramentaCroqui() {
 
   return (
     <>
-      <EditorCroqui
-        key={sessao.chave}
-        ref={editorRef}
-        documentoInicial={sessao.documento}
-        onMudanca={mudar}
-        onSalvar={salvarComo => { void salvar(salvarComo); }}
-        cabecalho={(
-          <div className="flex flex-wrap items-end justify-between gap-3">
-            <div>
-              <h1 className="text-2xl font-bold">Croqui</h1>
-              <p className="text-sm text-muted-foreground" aria-live="polite">
-                Ilustração sem escala · {nomeArquivo ?? 'Projeto não salvo em arquivo'}{pendente && ' · alterações não salvas'}
-              </p>
+      <LimiteCroqui key={sessao.chave} titulo="O desenho encontrou um problema"
+        descricao="A última versão do croqui continua disponível. Salve-a em arquivo ou tente abrir o desenho outra vez."
+        acoes={tentar => <>
+          <Button type="button" variant="outline" onClick={() => {
+            setSessao(atual => ({ ...atual, documento: documentoRef.current }));
+            tentar();
+          }}>Tentar novamente</Button>
+          <Button type="button" variant="outline" disabled={ocupado} onClick={() => { void salvar(); }}>Salvar croqui</Button>
+        </>}>
+        <EditorCroqui
+          ref={editorRef}
+          documentoInicial={sessao.documento}
+          onMudanca={mudar}
+          onSalvar={salvarComo => { void salvar(salvarComo); }}
+          cabecalho={(
+            <div className="flex flex-wrap items-end justify-between gap-3">
+              <div>
+                <h1 className="text-2xl font-bold">Croqui</h1>
+                <p className="text-sm text-muted-foreground" aria-live="polite">
+                  Ilustração sem escala · {nomeArquivo ?? 'Projeto não salvo em arquivo'}{pendente && ' · alterações não salvas'}
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <BotaoBarra texto rotulo="Novo" icone={FilePlus2} disabled={ocupado} onClick={() => solicitarSaida(() => carregar(criarDocumento(), null))} />
+                <BotaoBarra texto rotulo="Abrir" icone={FolderOpen} disabled={ocupado} onClick={() => solicitarSaida(() => { void abrir(); })} />
+                <BotaoBarra texto rotulo="Salvar" dica="Salvar (Ctrl+S; Ctrl+Shift+S grava uma cópia)" icone={Save} disabled={ocupado} onClick={() => { void salvar(); }} />
+                <BotaoBarra texto rotulo="Exportar PNG" icone={ImageDown} disabled={ocupado} onClick={() => pedirExportacao('png')} />
+                <BotaoBarra texto rotulo="PDF A4" icone={FileDown} disabled={ocupado} onClick={() => pedirExportacao('pdf')} />
+                <BotaoBarra texto rotulo="Modelos" icone={LibraryBig} disabled={ocupado} onClick={() => setModelos({
+                  atual: { nome: nomeArquivo?.replace(/\.lawcroqui$/i, '') ?? 'Modelo de croqui', documento: documentoRef.current },
+                })} />
+              </div>
             </div>
-            <div className="flex flex-wrap gap-2">
-              <BotaoBarra texto rotulo="Novo" icone={FilePlus2} disabled={ocupado} onClick={() => solicitarSaida(() => carregar(criarDocumento(), null))} />
-              <BotaoBarra texto rotulo="Abrir" icone={FolderOpen} disabled={ocupado} onClick={() => solicitarSaida(() => { void abrir(); })} />
-              <BotaoBarra texto rotulo="Salvar" dica="Salvar (Ctrl+S; Ctrl+Shift+S grava uma cópia)" icone={Save} disabled={ocupado} onClick={() => { void salvar(); }} />
-              <BotaoBarra texto rotulo="Exportar PNG" icone={ImageDown} disabled={ocupado} onClick={() => pedirExportacao('png')} />
-              <BotaoBarra texto rotulo="PDF A4" icone={FileDown} disabled={ocupado} onClick={() => pedirExportacao('pdf')} />
-              <BotaoBarra texto rotulo="Modelos" icone={LibraryBig} disabled={ocupado} onClick={() => setModelos({
-                atual: { nome: nomeArquivo?.replace(/\.lawcroqui$/i, '') ?? 'Modelo de croqui', documento: documentoRef.current },
-              })} />
-            </div>
-          </div>
-        )}
-      />
+          )}
+        />
+      </LimiteCroqui>
       {modelos && <ModelosCroquiDialog atual={modelos.atual} onFechar={() => setModelos(null)}
         onUsar={modelo => solicitarSaida(() => carregar(modelo.documento, null))} />}
       <PerguntaFundo

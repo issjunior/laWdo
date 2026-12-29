@@ -139,6 +139,32 @@ describe('inserção e atualização da figura', () => {
   });
 });
 
+describe('falhas ao abrir', () => {
+  const montar = () => render(<CroquiLaudoDialog laudoId="laudo" onFechar={vi.fn()} situarFigura={() => null} aplicarFigura={vi.fn()} />);
+  const tentar = () => act(async () => { fireEvent.click(screen.getByText('Tentar novamente')); });
+
+  it('mostra a falha da lista, sem ficar carregando, e tenta de novo', async () => {
+    api.listar.mockResolvedValueOnce({ success: false, error: 'Banco indisponível' }).mockResolvedValue({ success: true, data: [] });
+    montar();
+    expect(await screen.findByText('Tentar novamente')).toBeInTheDocument();
+    expect(screen.getByText(/Banco indisponível/)).toBeInTheDocument();
+    expect(screen.queryByText(/Carregando croquis/)).not.toBeInTheDocument();
+    await tentar();
+    expect(screen.getByText('Criar croqui')).toBeInTheDocument();
+  });
+
+  it('não confunde o croqui que não abre com um laudo sem croquis', async () => {
+    api.listar.mockResolvedValue({ success: true, data: [resumo()] });
+    api.obter.mockResolvedValueOnce({ success: false, error: 'O rascunho está danificado.' })
+      .mockResolvedValue({ success: true, data: { ...resumo(), documento } });
+    montar();
+    expect(await screen.findByText(/O rascunho está danificado/)).toBeInTheDocument();
+    expect(screen.queryByText('Criar croqui')).not.toBeInTheDocument();
+    await tentar();
+    expect(screen.getByText('desenhar')).toBeInTheDocument();
+  });
+});
+
 describe('rascunho automático', () => {
   async function abrir() {
     api.listar.mockResolvedValue({ success: true, data: [resumo()] });
@@ -175,6 +201,25 @@ describe('rascunho automático', () => {
     await act(async () => { fireEvent.click(screen.getByText('Tentar novamente')); });
     expect(screen.getByRole('status')).toHaveTextContent('Rascunho salvo');
     expect(api.salvar).toHaveBeenCalledTimes(2);
+    vi.useRealTimers();
+  });
+
+  it('salva como cópia o que está na tela quando o original mudou em outro lugar', async () => {
+    api.salvar.mockResolvedValue({ success: false, error: 'O rascunho foi alterado em outro lugar.' });
+    const { desenhar } = await abrir();
+    desenhar();
+    await esperar(1600);
+    const copia = { ...resumo(), id: 'c2', nome: 'Cópia de Croqui 1' };
+    api.criar.mockResolvedValue({ success: true, data: copia });
+    api.obter.mockResolvedValue({ success: true, data: { ...copia, documento: { ...documento, enquadramento: 'retrato' } } });
+    api.listar.mockResolvedValue({ success: true, data: [resumo(), copia] });
+    await act(async () => { fireEvent.click(screen.getByText('Salvar como cópia')); });
+
+    const [laudoId, nome, gravado] = api.criar.mock.calls[0];
+    expect([laudoId, nome, gravado.enquadramento]).toEqual(['laudo', 'Cópia de Croqui 1', 'retrato']);
+    expect(gravado.id).not.toBe(documento.id);
+    expect(screen.getByLabelText('Nome do croqui')).toHaveValue('Cópia de Croqui 1');
+    expect(screen.queryByText('Salvar como cópia')).not.toBeInTheDocument();
     vi.useRealTimers();
   });
 
