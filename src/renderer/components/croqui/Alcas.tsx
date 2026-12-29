@@ -10,6 +10,7 @@ import { Rotulo } from './formas';
 import { baseDoTexto, extremidadeEm, moverPontoEixo, posicaoExtremidade, posicaoTexto } from './geometria';
 import { Circle } from './konva';
 import { estadoDaVia, pontoDoEixo, posicaoNoEixo } from './pista';
+import { comprimentoMinimo } from './rotatoria';
 import { moverTransicao } from './secoes';
 import { projetarNaPista, sincronizarPintura } from './vinculos';
 
@@ -113,7 +114,7 @@ export function AlcasCruzamento({ original, atual, interacao }: { original: Cruz
             bracos: original.bracos.map((item, indice) => indice === i ? {
               ...item,
               angulo: anguloPermitido(original, i, Math.round(angulo)),
-              comprimento: Math.max(200, Math.min(3000, Math.hypot(x - original.x, y - original.y))),
+              comprimento: Math.max(comprimentoMinimo(original), Math.min(3000, Math.hypot(x - original.x, y - original.y))),
             } : item),
           };
           return { objeto: movido, posicao: ponta(movido, i) };

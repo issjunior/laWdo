@@ -9,6 +9,7 @@ export const VERSAO_CROQUI = 2;
 export const LIMITE_OBJETOS_CROQUI = 2_000;
 export const LIMITE_TEXTO_CROQUI = 80;
 export const LIMITE_FAIXAS_POR_LADO = 6;
+export const LIMITE_FAIXAS_ROTATORIA = 4;
 export const LIMITE_SECOES_CROQUI = 50;
 export const LIMITE_PONTOS_AREA = 200;
 export const LIMITE_LARGURA_LATERAL = 400;
@@ -111,6 +112,7 @@ const cruzamento = z.object({
     ...configuracaoFaixas,
     ...perfil,
   }).refine(temFaixa)).min(3).max(4),
+  rotatoria: z.object({ raioIlha: dimensao, faixas: z.number().int().min(1).max(LIMITE_FAIXAS_ROTATORIA), larguraFaixa: dimensao }).optional(),
 });
 
 const area = z.object({
@@ -285,7 +287,8 @@ const esquemaDocumento: z.ZodType<DocumentoCroqui> = z.object({
 
 /** Versões anteriores do laWdo recusam a 2 pedindo atualização, em vez de perder o que não conhecem. */
 function versaoNecessaria(documento: DocumentoCroqui): DocumentoCroqui['versao'] {
-  return documento.objetos.some(objeto => (ehTipoElemento(objeto.tipo) && !TIPOS_VERSAO_1.has(objeto.tipo))
+  return documento.objetos.some(objeto => (objeto.tipo === 'cruzamento' && objeto.rotatoria)
+    || (ehTipoElemento(objeto.tipo) && !TIPOS_VERSAO_1.has(objeto.tipo))
     || extremidadesDe(objeto).some(ponta => ponta.tipo === 'ancora' && ponta.ancora === 'base')) ? 2 : 1;
 }
 

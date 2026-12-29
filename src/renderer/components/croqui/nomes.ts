@@ -11,6 +11,7 @@ const NOMES: Record<Exclude<ObjetoCroqui, { tipo: keyof typeof ELEMENTOS_CROQUI 
 };
 
 export function nomeDoObjeto(objeto: ObjetoCroqui): string {
+  if (objeto.tipo === 'cruzamento' && objeto.rotatoria) return 'Rotatória';
   if (objeto.tipo === 'pintura') return NOMES_PINTURA[objeto.forma];
   return ehElemento(objeto) ? ELEMENTOS_CROQUI[objeto.tipo].nome : NOMES[objeto.tipo];
 }

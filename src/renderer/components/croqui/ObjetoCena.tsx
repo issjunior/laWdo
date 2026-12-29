@@ -4,7 +4,6 @@ import { ehAnotacao } from '@shared/croqui/documento';
 import type {
   AnotacaoCroqui, DocumentoCroqui, ElementoCroqui, ObjetoCroqui, PinturaCroqui, PontoCroqui, TextoCroqui,
 } from '@shared/types/croqui.types';
-import { desenharCruzamento } from './cruzamento';
 import { FormaArea, FormaDetritos, FormaFrenagem, FormaLinha, FormaPintura, FormaPista, FormaSulcagem } from './formas';
 import { FormaBalao, FormaCirculo, FormaMedida, FormaTexto, FormaTrajetoria, textoDoBalao } from './formasAnotacoes';
 import { FormaElemento } from './formasElementos';
@@ -12,6 +11,7 @@ import { ehElemento, posicaoExtremidade, posicaoTexto } from './geometria';
 import { Group } from './konva';
 import { deslocarObjeto } from './objetos';
 import { desenharVia } from './pista';
+import { desenharIntersecao } from './rotatoria';
 import { ehPosicaoIntermediaria } from './veiculos';
 import { moverPintura, normalizarAngulo } from './vinculos';
 
@@ -51,7 +51,7 @@ function elementoDoNo(elemento: Posicionado, no: NoKonva): Posicionado {
 function FormaLivre({ objeto }: { objeto: ObjetoCroqui }) {
   switch (objeto.tipo) {
     case 'via': return <FormaPista desenho={desenharVia(objeto)} />;
-    case 'cruzamento': return <FormaPista desenho={desenharCruzamento(objeto)} />;
+    case 'cruzamento': return <FormaPista desenho={desenharIntersecao(objeto)} />;
     case 'area': return <FormaArea area={objeto} />;
     case 'frenagem': return <FormaFrenagem marca={objeto} />;
     case 'sulcagem': return <FormaSulcagem sulcagem={objeto} />;

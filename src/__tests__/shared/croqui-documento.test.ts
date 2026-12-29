@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  ancorasDoTipo, interpretarCroqui, LIMITE_FRAGMENTOS, LIMITE_OBJETOS_CROQUI, LIMITE_PONTOS_AREA, LIMITE_TEXTO_CROQUI,
+  ancorasDoTipo, interpretarCroqui, LIMITE_FAIXAS_ROTATORIA, LIMITE_FRAGMENTOS, LIMITE_OBJETOS_CROQUI, LIMITE_PONTOS_AREA, LIMITE_TEXTO_CROQUI,
   PERFIL_VIA_PADRAO, VERSAO_CROQUI,
 } from '../../shared/croqui/documento';
 import { ELEMENTOS_CROQUI, permiteCroqui, TIPOS_ELEMENTO } from '../../shared/croqui/catalogo';
@@ -142,6 +142,7 @@ describe('versão mínima do projeto', () => {
   };
   const braco = { faixasEsquerda: 1, faixasDireita: 1, larguraFaixa: 140, comprimento: 700 };
   const cruzamento = { id: 'x1', tipo: 'cruzamento', x: 800, y: 600, bracos: [180, 0, 90].map(angulo => ({ angulo, ...braco })) };
+  const rotatoria = { raioIlha: 160, faixas: 1, larguraFaixa: 160 };
   const poste = { ...automovel, id: 'p1', tipo: 'poste' };
   const medicaoEm = (ancora: string) => ({ ...cota, id: 'c2', inicio: { tipo: 'ancora', objetoId: 'p1', ancora }, fim: { tipo: 'livre', x: 0, y: 0 } });
 
@@ -150,9 +151,16 @@ describe('versão mínima do projeto', () => {
     expect(versao(via, cruzamento, automovel, poste, cota, medicaoEm('centro'))).toBe(1);
   });
 
-  it('passa a 2 com objeto novo ou vínculo na base', () => {
+  it('passa a 2 com objeto novo, vínculo na base ou rotatória', () => {
     expect(versao({ ...automovel, tipo: 'viatura' })).toBe(2);
     expect(versao(poste, medicaoEm('base'))).toBe(2);
+    expect(versao({ ...cruzamento, rotatoria })).toBe(2);
   });
 
+  it('conserva a rotatória e recusa medidas fora do limite', () => {
+    const leitura = interpretarCroqui(documento({ objetos: [{ ...cruzamento, rotatoria }] }));
+    expect(leitura.ok && leitura.documento.objetos[0]).toMatchObject({ rotatoria });
+    expect(aceita(documento({ objetos: [{ ...cruzamento, rotatoria: { ...rotatoria, faixas: LIMITE_FAIXAS_ROTATORIA + 1 } }] }))).toBe(false);
+    expect(aceita(documento({ objetos: [{ ...cruzamento, rotatoria: { ...rotatoria, raioIlha: 0 } }] }))).toBe(false);
+  });
 });

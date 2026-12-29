@@ -33,7 +33,7 @@ describe('itens do painel', () => {
 
 describe('busca de objetos', () => {
   it.each([
-    ['carro', 'Automóvel'], ['guard rail', 'Defensa'], ['QUEBRA MOLAS', 'Lombada'], ['arvore', 'Árvore'],
+    ['carro', 'Automóvel'], ['guard rail', 'Defensa'], ['QUEBRA MOLAS', 'Lombada'], ['arvore', 'Árvore'], ['rotatoria', 'Rotatória'],
   ])('"%s" traz %s em primeiro lugar', (termo, rotulo) => {
     expect(buscarItens(termo)[0].rotulo).toBe(rotulo);
   });

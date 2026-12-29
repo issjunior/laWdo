@@ -9,10 +9,10 @@ import type {
 import type { FerramentaCena } from './CenaCroqui';
 import {
   criarArea, criarBalao, criarCirculo, criarCruzamento, criarDetritos, criarDocumento, criarElemento, criarFrenagem, criarLinha, criarPintura,
-  criarSulcagem, criarTexto, criarTrajetoria, criarVia,
+  criarRotatoria, criarSulcagem, criarTexto, criarTrajetoria, criarVia,
 } from './objetos';
 
-export type Insercao = TipoElementoCroqui | 'via' | 'cruzamento-t' | 'cruzamento' | 'frenagem' | 'fragmento' | 'detritos'
+export type Insercao = TipoElementoCroqui | 'via' | 'cruzamento-t' | 'cruzamento' | 'rotatoria-t' | 'rotatoria' | 'frenagem' | 'fragmento' | 'detritos'
   | `pintura-${FormaPinturaCroqui}` | `linha-${LinhaPinturaCroqui['estilo']}` | 'texto';
 
 type FerramentaPaleta = Extract<FerramentaCena, 'area' | 'sulcagem' | 'trajetoria' | 'balao' | 'circulo'>;
@@ -44,6 +44,8 @@ export const CATEGORIAS: CategoriaPaleta[] = [
       { rotulo: 'Via', sinonimos: ['rua', 'avenida', 'estrada', 'rodovia', 'pista', 'curva'], acao: { inserir: 'via' } },
       { rotulo: 'Cruzamento em T', sinonimos: ['entroncamento', 'interseção', 'esquina', 'bifurcação'], acao: { inserir: 'cruzamento-t' } },
       { rotulo: 'Cruzamento de quatro braços', sinonimos: ['interseção', 'esquina', 'encruzilhada'], acao: { inserir: 'cruzamento' } },
+      { rotulo: 'Rotatória', sinonimos: ['rótula', 'balão', 'anel viário'], acao: { inserir: 'rotatoria' } },
+      { rotulo: 'Rotatória de três acessos', sinonimos: ['rótula', 'balão', 'anel viário'], acao: { inserir: 'rotatoria-t' } },
       { rotulo: 'Área (superfície)', sinonimos: ['calçada', 'asfalto', 'terra', 'vegetação', 'gramado', 'canteiro', 'terreno'], acao: { ferramenta: 'area' } },
     ],
   },
@@ -112,6 +114,8 @@ export function criarObjeto(tipo: Insercao, ponto: PontoCroqui, documento: Docum
     case 'via': return criarVia(ponto);
     case 'cruzamento-t': return criarCruzamento(ponto, 3);
     case 'cruzamento': return criarCruzamento(ponto, 4);
+    case 'rotatoria-t': return criarRotatoria(ponto, 3);
+    case 'rotatoria': return criarRotatoria(ponto, 4);
     case 'frenagem': return criarFrenagem(ponto, documento);
     case 'fragmento': return criarDetritos(ponto, documento, 1);
     case 'detritos': return criarDetritos(ponto, documento, 25);

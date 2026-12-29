@@ -30,16 +30,18 @@ export function anguloPermitido(cruzamento: CruzamentoCroqui, indice: number, an
 }
 
 export const meioCanteiro = (braco: BracoCroqui) => braco.faixasEsquerda && braco.faixasDireita ? braco.canteiro / 2 : 0;
-const pistaDireita = (braco: BracoCroqui) => meioCanteiro(braco) + braco.faixasDireita * braco.larguraFaixa;
-const pistaEsquerda = (braco: BracoCroqui) => -(meioCanteiro(braco) + braco.faixasEsquerda * braco.larguraFaixa);
-const bordaDireita = (braco: BracoCroqui) => pistaDireita(braco) + braco.acostamentoDireita;
-const bordaEsquerda = (braco: BracoCroqui) => pistaEsquerda(braco) - braco.acostamentoEsquerda;
+/** Raio externo do anel; zero no cruzamento comum. */
+export const raioDoAnel = ({ rotatoria }: CruzamentoCroqui) => rotatoria ? rotatoria.raioIlha + rotatoria.faixas * rotatoria.larguraFaixa : 0;
+export const pistaDireita = (braco: BracoCroqui) => meioCanteiro(braco) + braco.faixasDireita * braco.larguraFaixa;
+export const pistaEsquerda = (braco: BracoCroqui) => -(meioCanteiro(braco) + braco.faixasEsquerda * braco.larguraFaixa);
+export const bordaDireita = (braco: BracoCroqui) => pistaDireita(braco) + braco.acostamentoDireita;
+export const bordaEsquerda = (braco: BracoCroqui) => pistaEsquerda(braco) - braco.acostamentoEsquerda;
 
 /**
  * Encontro das laterais vizinhas, para uma família de deslocamentos. `direita[i]` e `esquerda[i]` são
  * as distâncias do centro em que as laterais do braço `i` começam.
  */
-function calcularCantos(cruzamento: CruzamentoCroqui, aDireita: (b: BracoCroqui) => number, aEsquerda: (b: BracoCroqui) => number) {
+export function calcularCantos(cruzamento: CruzamentoCroqui, aDireita: (b: BracoCroqui) => number, aEsquerda: (b: BracoCroqui) => number) {
   const { bracos } = cruzamento;
   const volta = (angulo: number) => (angulo % 360 + 360) % 360;
   const ordem = bracos.map((_, i) => i).sort((a, b) => volta(bracos[a].angulo) - volta(bracos[b].angulo));

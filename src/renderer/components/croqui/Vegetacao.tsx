@@ -2,9 +2,9 @@ import { memo } from 'react';
 import type { Context } from 'konva/lib/Context';
 import type { Shape as FormaKonva } from 'konva/lib/Shape';
 import type { ObjetoCroqui } from '@shared/types/croqui.types';
-import { vegetacaoDoCruzamento } from './cruzamento';
 import { Shape } from './konva';
 import { vegetacaoDaVia } from './pista';
+import { vegetacaoDaIntersecao } from './rotatoria';
 
 const COR_FUNDO = '#5b8a3c';
 /** Lado do ladrilho em pixels; desenhado à metade para continuar nítido com aproximação. */
@@ -79,7 +79,7 @@ export function Mata({ trechos }: { trechos: number[][] }) {
 export const Vegetacao = memo(function Vegetacao({ objetos }: { objetos: ObjetoCroqui[] }) {
   const trechos = objetos.flatMap(objeto => {
     if (objeto.tipo === 'via') return vegetacaoDaVia(objeto);
-    return objeto.tipo === 'cruzamento' ? vegetacaoDoCruzamento(objeto) : [];
+    return objeto.tipo === 'cruzamento' ? vegetacaoDaIntersecao(objeto) : [];
   });
   return trechos.length ? <Mata trechos={trechos} /> : null;
 });

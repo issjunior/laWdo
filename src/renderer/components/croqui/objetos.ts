@@ -36,6 +36,12 @@ export function criarCruzamento({ x, y }: PontoCroqui, bracos: 3 | 4): Cruzament
   return { id: crypto.randomUUID(), tipo: 'cruzamento', x, y, bracos: (bracos === 3 ? [180, 0, 90] : [180, 0, 90, -90]).map(braco) };
 }
 
+/** Os acessos são braços de cruzamento que terminam no anel. */
+export function criarRotatoria(ponto: PontoCroqui, acessos: 3 | 4): CruzamentoCroqui {
+  const base = criarCruzamento(ponto, acessos);
+  return { ...base, bracos: base.bracos.map(braco => ({ ...braco, comprimento: 700 })), rotatoria: { raioIlha: 160, faixas: 1, larguraFaixa: 160 } };
+}
+
 export function criarArea(pontos: PontoCroqui[]): AreaCroqui {
   return { id: crypto.randomUUID(), tipo: 'area', superficie: 'calcada', pontos };
 }

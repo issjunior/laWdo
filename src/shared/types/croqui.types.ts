@@ -77,12 +77,21 @@ export interface BracoCroqui extends PerfilViaCroqui, FaixasCroqui {
   comprimento: number;
 }
 
+/** Anel em torno do centro, com a ilha no meio. */
+export interface RotatoriaCroqui {
+  raioIlha: number;
+  faixas: number;
+  larguraFaixa: number;
+}
+
 /** Três braços formam um T e quatro um cruzamento; os dois primeiros são a via principal. */
 export interface CruzamentoCroqui extends BaseObjetoCroqui {
   tipo: 'cruzamento';
   x: number;
   y: number;
   bracos: BracoCroqui[];
+  /** Presente nas rotatórias, cujos acessos são os braços. */
+  rotatoria?: RotatoriaCroqui;
 }
 
 export interface AreaCroqui extends BaseObjetoCroqui {

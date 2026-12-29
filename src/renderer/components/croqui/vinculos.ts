@@ -1,7 +1,7 @@
 import type {
   CruzamentoCroqui, DocumentoCroqui, LinhaPinturaCroqui, ObjetoCroqui, PinturaCroqui, PontoCroqui, ViaCroqui, VinculoViaCroqui,
 } from '@shared/types/croqui.types';
-import { meioCanteiro, pontoDoBraco } from './cruzamento';
+import { meioCanteiro, pontoDoBraco, raioDoAnel } from './cruzamento';
 import { estadoDaVia, pontoDoEixo, posicaoNoEixo } from './pista';
 
 export type PinturaDeVia = PinturaCroqui | LinhaPinturaCroqui;
@@ -48,6 +48,13 @@ function alvoDoVinculo(vinculo: VinculoViaCroqui, objetos: ObjetoCroqui[]): Alvo
   return objeto?.tipo === 'cruzamento' && objeto.bracos[vinculo.braco] ? { cruzamento: objeto, indice: vinculo.braco } : null;
 }
 
+/** Na rotatória, a pintura fica no trecho do braço que está fora do anel, mesmo que ele cresça. */
+function foraDoAnel(alvo: Alvo, posicao: number, meiaExtensao: number) {
+  if ('tipo' in alvo) return posicao;
+  const raio = raioDoAnel(alvo.cruzamento);
+  return raio ? Math.min(1, Math.max(posicao, (raio + meiaExtensao) / alvo.cruzamento.bracos[alvo.indice].comprimento)) : posicao;
+}
+
 /** Recalcula a geometria gravada da pintura vinculada; sem a via, o elemento fica onde estava. */
 export function sincronizarPintura<T extends PinturaDeVia>(objeto: T, objetos: ObjetoCroqui[]): T {
   const { vinculo } = objeto;
@@ -56,14 +63,16 @@ export function sincronizarPintura<T extends PinturaDeVia>(objeto: T, objetos: O
   if (!alvo) return { ...objeto, vinculo: null };
 
   if (objeto.tipo === 'linha') {
+    const [de, ate] = [foraDoAnel(alvo, vinculo.posicao, 0), foraDoAnel(alvo, vinculo.fim, 0)];
     const pontos = Array.from({ length: AMOSTRAS_LINHA + 1 }, (_, i) => {
-      const { x, y } = quadro(alvo, vinculo.posicao + (vinculo.fim - vinculo.posicao) * i / AMOSTRAS_LINHA, vinculo.deslocamento);
+      const { x, y } = quadro(alvo, de + (ate - de) * i / AMOSTRAS_LINHA, vinculo.deslocamento);
       return { x, y };
     });
     return { ...objeto, pontos };
   }
 
-  const base = quadro(alvo, vinculo.posicao, 0);
+  const posicao = foraDoAnel(alvo, vinculo.posicao, objeto.comprimento / 2);
+  const base = quadro(alvo, posicao, 0);
   let centro = vinculo.deslocamento;
   let largura = objeto.largura;
   if (objeto.forma === 'faixa-pedestres') {
@@ -76,7 +85,7 @@ export function sincronizarPintura<T extends PinturaDeVia>(objeto: T, objetos: O
     centro = (de + ate) / 2;
     largura = ate - de;
   }
-  const { x, y, angulo } = quadro(alvo, vinculo.posicao, centro);
+  const { x, y, angulo } = quadro(alvo, posicao, centro);
   // A seta aponta o sentido da faixa em que está.
   const rotacao = normalizarAngulo(objeto.forma === 'seta' && vinculo.deslocamento < 0 ? angulo + 180 : angulo);
   return { ...objeto, x, y, rotacao, largura: Math.max(1, largura) };
@@ -112,6 +121,9 @@ export function projetarNaPista(
     objeto.bracos.forEach((braco, indice) => {
       const radianos = braco.angulo * Math.PI / 180;
       const s = (ponto.x - objeto.x) * Math.cos(radianos) + (ponto.y - objeto.y) * Math.sin(radianos);
+      const raio = raioDoAnel(objeto);
+      // No anel, a pintura não pertence a braço algum.
+      if (raio && s < raio) return;
       // No miolo do cruzamento não há como saber de qual braço se trata.
       if (!incluirMiolo && s < MIOLO_CRUZAMENTO && !(preferido?.objetoId === objeto.id && preferido.braco === indice)) return;
       avaliar(objeto.id, indice, { cruzamento: objeto, indice }, Math.max(0, Math.min(1, s / braco.comprimento)));
