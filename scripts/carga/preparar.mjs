@@ -25,7 +25,7 @@ async function preparar() {
     await gravar('INSERT INTO users (id,nome,email,username,senha_hash,forma_tratamento,ativo) VALUES (?,?,?,?,?,?,?)', ['carga-perito', 'Perito Fictício de Carga', 'carga@example.invalid', 'carga.perito', await bcrypt.hash('CargaFicticia!2026', 10), 'masculino', 1]);
     await gravar('INSERT INTO tipos_exame (id,nome,codigo) VALUES (?,?,?)', ['carga-exame', 'Exame Fictício de Carga', 'CARGA']);
     await gravar('INSERT INTO templates (id,nome,tipo_exame_id) VALUES (?,?,?)', ['carga-template', 'Template Fictício', 'carga-exame']);
-    await gravar('INSERT INTO reps (id,numero,tipo_exame_id,data_requisicao,usuario_id,status,campos_especificos) VALUES (?,?,?,?,?,?,?)', ['carga-rep', '999999/2026', 'carga-exame', '2026-01-01', 'carga-perito', 'Em andamento', '{}']);
+    await gravar('INSERT INTO reps (id,numero,tipo_exame_id,data_requisicao,usuario_id,status,campos_especificos) VALUES (?,?,?,?,?,?,?)', ['carga-rep', '999999/2026', 'carga-exame', '2026-01-01', 'carga-perito', 'Em Andamento', '{}']);
     await gravar('INSERT INTO laudos (id,rep_id,perito_id,template_id,conteudo,status) VALUES (?,?,?,?,?,?)', ['carga-laudo', 'carga-rep', 'carga-perito', 'carga-template', '<p>Preparação fictícia</p>', 'Em andamento']);
     await gravar('INSERT INTO categorias_placeholders (id,chave,label) VALUES (?,?,?)', ['carga-categoria', 'carga', 'Carga fictícia']);
     for (let indice = 0; indice < massa.placeholders; indice++) {
