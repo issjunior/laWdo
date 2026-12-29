@@ -46,7 +46,7 @@ export function criarNomePipeDiagnostico(workspaceId: string, plataforma: NodeJS
 
 async function protegerArquivoWindows(caminho: string): Promise<void> {
   const usuario = os.userInfo().username;
-  await executarArquivo('icacls', [caminho, '/inheritance:r', '/grant:r', `${usuario}:(R,W)`], { windowsHide: true });
+  await executarArquivo('icacls', [caminho, '/inheritance:r', '/grant:r', `${usuario}:(R,W,D)`], { windowsHide: true });
 }
 
 function processoAtivo(pid: number): boolean {
