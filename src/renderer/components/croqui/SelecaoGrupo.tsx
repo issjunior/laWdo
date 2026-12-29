@@ -2,9 +2,9 @@ import { useEffect, useMemo, useRef, type RefObject } from 'react';
 import type { KonvaEventObject, Node as NoKonva } from 'konva/lib/Node';
 import type { Rect as RetanguloKonva } from 'konva/lib/shapes/Rect';
 import type { Transformer as TransformadorKonva } from 'konva/lib/shapes/Transformer';
-import type { DocumentoCroqui } from '@shared/types/croqui.types';
+import type { DocumentoCroqui, PontoCroqui } from '@shared/types/croqui.types';
 import { Rect, Transformer } from './konva';
-import { escalaPermitida, limitesDosObjetos, matrizDoProxy, transformarObjetos } from './transformacao';
+import { escalaPermitida, limitesDosObjetos, matrizDoProxy, transformarObjetos, type Retangulo } from './transformacao';
 
 const FOLGA = 6;
 
@@ -18,6 +18,7 @@ interface Props {
   onPrevia: (documento: DocumentoCroqui | null) => void;
   onAlterar: (documento: DocumentoCroqui) => void;
   iniciarArraste: (evento: KonvaEventObject<DragEvent>) => void;
+  aderir: (evento: KonvaEventObject<DragEvent>, caixa: Retangulo, ids: ReadonlySet<string>, origem: PontoCroqui) => void;
   iniciarTransformacao: () => void;
   encerrar: (restaurar: () => void) => boolean;
   onClique: (evento: KonvaEventObject<MouseEvent>) => void;
@@ -26,14 +27,15 @@ interface Props {
 
 /** Retângulo sobre o conjunto selecionado: o que se faz com ele é aplicado a todos os objetos. */
 export function SelecaoGrupo({
-  documento, ids, escala, transformadorRef, onPrevia, onAlterar, iniciarArraste, iniciarTransformacao, encerrar, onClique, onDuploClique,
+  documento, ids, escala, transformadorRef, onPrevia, onAlterar, iniciarArraste, aderir, iniciarTransformacao, encerrar, onClique, onDuploClique,
 }: Props) {
   const retanguloRef = useRef<RetanguloKonva>(null);
-  const { caixa, somenteDetritos, limites } = useMemo(() => {
+  const { justa, caixa, somenteDetritos, limites } = useMemo(() => {
     const selecionados = documento.objetos.filter(objeto => ids.has(objeto.id));
-    const justa = limitesDosObjetos(selecionados, documento);
+    const semFolga = limitesDosObjetos(selecionados, documento);
     return {
-      caixa: justa && { x: justa.x - FOLGA, y: justa.y - FOLGA, largura: justa.largura + FOLGA * 2, altura: justa.altura + FOLGA * 2 },
+      justa: semFolga,
+      caixa: semFolga && { x: semFolga.x - FOLGA, y: semFolga.y - FOLGA, largura: semFolga.largura + FOLGA * 2, altura: semFolga.altura + FOLGA * 2 },
       somenteDetritos: selecionados.length === 1 && selecionados[0].tipo === 'detritos',
       limites: escalaPermitida(documento, ids),
     };
@@ -46,7 +48,7 @@ export function SelecaoGrupo({
     transformador.getLayer()?.batchDraw();
   }, [caixa, transformadorRef]);
 
-  if (!caixa) return null;
+  if (!caixa || !justa) return null;
 
   const matriz = (no: NoKonva) => matrizDoProxy(caixa, {
     x: no.x(), y: no.y(), rotacao: no.rotation(), escalaX: no.scaleX(), escalaY: no.scaleY(),
@@ -81,7 +83,10 @@ export function SelecaoGrupo({
       onClick={onClique}
       onDblClick={onDuploClique}
       onDragStart={iniciarArraste}
-      onDragMove={acompanhar}
+      onDragMove={evento => {
+        aderir(evento, justa, ids, caixa);
+        acompanhar(evento);
+      }}
       onDragEnd={concluir}
       onTransformStart={iniciarTransformacao}
       onTransform={acompanhar}

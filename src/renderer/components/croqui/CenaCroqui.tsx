@@ -11,6 +11,7 @@ import { caixaDoCredito, CamadaFundo, CreditoFundo, ID_FUNDO } from './CamadaFun
 import { ESTILO_LINHA_NOVA } from './estilo';
 import { comporFigura } from './exportacao';
 import { Rotulo } from './formas';
+import { aderir, listarApoios, type Apoios, type Guia } from './guias';
 import { LimiteCena } from './LimiteCroqui';
 import { FormaLegenda } from './formasAnotacoes';
 import { ehElemento, extremidadeEm, listarAncoras, posicaoExtremidade, posicaoRotulo } from './geometria';
@@ -18,7 +19,7 @@ import { Circle, Group, Layer, Line, Rect, Stage, Transformer } from './konva';
 import { ehPosicionado, ObjetoCena, type AcoesObjeto } from './ObjetoCena';
 import { criarArea, criarBalao, criarCirculo, criarCota, criarSeta, criarSulcagem, criarTrajetoria, substituirObjeto } from './objetos';
 import { SelecaoGrupo } from './SelecaoGrupo';
-import { limitesDosObjetos } from './transformacao';
+import { limitesDosObjetos, type Retangulo } from './transformacao';
 import { useGestosCena } from './useGestosCena';
 import { Vegetacao } from './Vegetacao';
 import { identificacaoDesenhada } from './veiculos';
@@ -69,6 +70,7 @@ interface Props {
 }
 
 const ALCANCE_ANCORA_PX = 14;
+const ALCANCE_GUIA_PX = 6;
 const ALCANCE_ESCALA = { minima: 0.08, maxima: 4 };
 const MARGEM_FOLHA_PX = 16;
 
@@ -106,6 +108,9 @@ export function CenaCroqui({
   const [vista, setVista] = useState({ escala: 0.4, x: 0, y: 0 });
   // Estado durante o arraste: as cotas acompanham e só o resultado final entra no histórico.
   const [previa, setPrevia] = useState<Previa | null>(null);
+  const [guias, setGuias] = useState<Guia[]>([]);
+  /** Calculados no primeiro movimento de cada arraste. */
+  const apoiosRef = useRef<Apoios | null>(null);
   const [primeiroPonto, setPrimeiroPonto] = useState<ExtremidadeCota | null>(null);
   const [cursor, setCursor] = useState<PontoCroqui | null>(null);
   const [tracado, setTracado] = useState<PontoCroqui[]>([]);
@@ -310,11 +315,27 @@ export function CenaCroqui({
   const iniciarArraste = (evento: KonvaEventObject<DragEvent>) => {
     emArrasteRef.current = evento.target;
     canceladoRef.current = false;
+    apoiosRef.current = null;
+  };
+
+  const aderirConjunto = (evento: KonvaEventObject<DragEvent>, caixa: Retangulo, ids: ReadonlySet<string>, origem: PontoCroqui) => {
+    const no = evento.target;
+    let novas: Guia[] = [];
+    // Alt move livremente.
+    if (!evento.evt.altKey) {
+      apoiosRef.current ??= listarApoios(documento, ids);
+      const movida = { ...caixa, x: caixa.x + no.x() - origem.x, y: caixa.y + no.y() - origem.y };
+      const ajuste = aderir(movida, apoiosRef.current, ALCANCE_GUIA_PX * unidadePx);
+      no.position({ x: no.x() + ajuste.dx, y: no.y() + ajuste.dy });
+      novas = ajuste.guias;
+    }
+    setGuias(atuais => atuais.length || novas.length ? novas : atuais);
   };
 
   /** Encerra a interação; devolve `false` quando ela foi cancelada com Esc. */
   const encerrarArraste = (restaurar: () => void) => {
     emArrasteRef.current = null;
+    setGuias([]);
     if (!canceladoRef.current) return true;
     canceladoRef.current = false;
     restaurar();
@@ -336,6 +357,10 @@ export function CenaCroqui({
         if (selecionando && evento.evt.button === 0) onSelecionar([id]);
       },
       iniciarArraste,
+      aderir: (evento, objeto, origem) => {
+        const caixa = limitesDosObjetos([objeto], documento);
+        if (caixa) aderirConjunto(evento, caixa, new Set([objeto.id]), origem);
+      },
       iniciarTransformacao: () => { canceladoRef.current = false; },
       encerrar: encerrarArraste,
       previa: objeto => setPrevia({ documento: substituirObjeto(documento, objeto), nativoId: objeto.id }),
@@ -485,6 +510,11 @@ export function CenaCroqui({
                 ) : null;
               })}
 
+              {guias.map(({ eixo, posicao }) => (
+                <Line key={eixo} points={eixo === 'x' ? [posicao, 0, posicao, folha.altura] : [0, posicao, folha.largura, posicao]}
+                  stroke="#db2777" strokeWidth={unidadePx} listening={false} />
+              ))}
+
               {gestos.retangulo && (
                 <Rect x={gestos.retangulo.x} y={gestos.retangulo.y} width={gestos.retangulo.largura} height={gestos.retangulo.altura}
                   fill="rgba(37, 99, 235, 0.12)" stroke="#2563eb" strokeWidth={unidadePx} listening={false} />
@@ -511,6 +541,7 @@ export function CenaCroqui({
                   onPrevia={resultado => setPrevia(resultado && { documento: resultado })}
                   onAlterar={onAlterar}
                   iniciarArraste={iniciarArraste}
+                  aderir={aderirConjunto}
                   iniciarTransformacao={() => { canceladoRef.current = false; }}
                   encerrar={encerrarArraste}
                   onClique={evento => {

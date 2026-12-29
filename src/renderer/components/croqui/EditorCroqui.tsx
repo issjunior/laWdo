@@ -10,6 +10,7 @@ import { LIMITE_OBJETOS_CROQUI } from '@shared/croqui/documento';
 import type {
   DocumentoCroqui, ElementoCroqui, EstiloLinhaCroqui, FrenagemCroqui, ObjetoCroqui, PontoCroqui, PosicaoVeiculoCroqui,
 } from '@shared/types/croqui.types';
+import { alinhar, distribuir } from './alinhamento';
 import { useAreaDeTransferencia } from './areaDeTransferencia';
 import { BotaoBarra, FerramentasDesenho } from './BarraFerramentas';
 import { CenaCroqui, type ControleCena, type FerramentaCena } from './CenaCroqui';
@@ -342,6 +343,8 @@ export function EditorCroqui({ ref, documentoInicial, onMudanca, onSalvar, cabec
           onAlterarDocumento={(novo, chave) => alterar(novo, chave ?? null)}
           onDuplicar={duplicar}
           onExcluir={() => excluir()}
+          onAlinhar={modo => alterar(alinhar(historicoRef.current.presente, idsSelecionados(), modo))}
+          onDistribuir={eixo => alterar(distribuir(historicoRef.current.presente, idsSelecionados(), eixo))}
           onCriarPar={criarPar}
           onAlternarBloqueio={alternarBloqueio}
           onOrdenar={ordenar}
