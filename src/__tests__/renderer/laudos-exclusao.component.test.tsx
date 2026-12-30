@@ -9,6 +9,10 @@ vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: v
 vi.mock('@/components/ui/sidebar', () => ({ useSidebar: () => ({ setTemporariamenteRecolhida: recolher }) }));
 const recolher = vi.hoisted(() => vi.fn());
 vi.mock('@/contexts/AlteracoesPendentesContext', () => ({ useSolicitarSaida: () => vi.fn(), useRegistrarAlteracoesPendentes: vi.fn() }));
+vi.mock('@/lib/usuario-sessao', async importar => ({
+  ...await importar<typeof import('@/lib/usuario-sessao')>(),
+  lerUsuarioSessao: () => ({ id: 'usuario-1', username: 'perito', nome: 'Perito', name: 'Perito', email: 'perito@teste.local' }),
+}));
 
 const excluir = vi.fn();
 const listar = vi.fn();
@@ -50,6 +54,19 @@ describe('exclusão do laudo na listagem', () => {
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancelar' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Excluir laudo da REP 123/2026' }));
     expect(within(await screen.findByRole('dialog')).queryByText('Falha ao excluir')).not.toBeInTheDocument();
+  });
+
+  it('passa a pedir a senha quando o main recusa a exclusão', async () => {
+    excluir.mockResolvedValueOnce({ success: false, senhaRecusada: true, error: 'O laudo está concluído.', esperaMs: 0 });
+    render(<MemoryRouter><TooltipProvider><LaudosPage /></TooltipProvider></MemoryRouter>);
+    fireEvent.click(await screen.findByRole('button', { name: 'Excluir laudo da REP 123/2026' }));
+    const dialogo = within(await screen.findByRole('dialog'));
+    fireEvent.click(dialogo.getByRole('button', { name: 'Excluir Laudo' }));
+    expect(await dialogo.findByText('O laudo está concluído.')).toBeInTheDocument();
+    fireEvent.change(dialogo.getByPlaceholderText('••••••••'), { target: { value: 'senha' } });
+    fireEvent.click(dialogo.getByRole('button', { name: 'Confirmar Exclusão' }));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledExactlyOnceWith('Laudo removido'));
+    expect(excluir).toHaveBeenLastCalledWith('laudo', 'senha');
   });
 
   it('avisa fora da lista quando a abertura de um laudo falha', async () => {

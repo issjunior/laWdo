@@ -57,6 +57,7 @@ interface IpcRespostaLegada {
   count?: number;
   path?: string;
   valid?: boolean;
+  senhaRecusada?: boolean;
   esperaMs?: number;
 }
 

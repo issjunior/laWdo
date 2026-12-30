@@ -27,7 +27,7 @@ vi.mock('../../main/services/audit-log.service.js', () => ({
 vi.mock('../../main/services/laudo.service.js', () => ({
   laudoService: {
     criarLaudoInicial: vi.fn(),
-    deletarPorRepId: vi.fn(),
+    deletarPorRepId: vi.fn().mockResolvedValue([]),
     findByRepId: vi.fn().mockResolvedValue(null),
     sincronizarSecoesCondicionais: vi.fn(),
     update: vi.fn(),

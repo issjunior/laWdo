@@ -11,6 +11,8 @@ import { ehRegistroB601, lerDadosB601 } from '../../../shared/types/b601.types.j
 import { obterPendenciaPecaB601 } from '../../../shared/catalogos/b601.catalogo.js';
 import { normalizarDatasCivisRep, STATUS_REP } from '../../utils/data-civil.js';
 import { withTransaction } from '../../database/sqlite.js';
+import { authSessaoService } from '../../services/auth-sessao.service.js';
+import { conferirSenhaExclusao, ErroSenhaExigida, laudoExigeSenhaParaExcluir, recusarSenha } from '../../services/confirmacao-senha.service.js';
 
 type RepCreatePayload = Omit<REPRow, 'id' | 'created_at' | 'updated_at'> & { template_id?: string; perito_id?: string };
 type RepUpdatePayload = Partial<REPRow> & { template_id?: string; perito_id?: string };
@@ -230,23 +232,38 @@ export const registerRepHandlers = (): void => {
 
   /**
    * Excluir REP (remove o laudo vinculado antes para evitar erro de FK)
+   * A senha da conta é exigida quando há laudo vinculado concluído ou entregue.
    */
-  ipcMain.handle('rep:delete', async (_event, id: string) => {
+  ipcMain.handle('rep:delete', async (event, id: string, senha?: unknown) => {
     let rep: REPRow | null = null;
     try {
+      const usuarioId = authSessaoService.exigir(event.sender.id);
       if (!id) return { success: false, error: 'ID inválido' };
 
       rep = await repService.findById(id);
 
-      await withTransaction(async () => {
-        await laudoService.deletarPorRepId(id);
+      const possuiLaudoProtegido = async () =>
+        (await laudoService.findAllByRepId(id)).some(laudo => laudoExigeSenhaParaExcluir(laudo.status));
+      const exigeSenha = await possuiLaudoProtegido();
+      if (exigeSenha) {
+        const recusa = await conferirSenhaExclusao(usuarioId, senha);
+        if (recusa) return recusa;
+      }
+
+      const laudosExcluidos = await withTransaction(async () => {
+        if (!exigeSenha && await possuiLaudoProtegido()) throw new ErroSenhaExigida();
+        const ids = await laudoService.deletarPorRepId(id);
         await repService.delete(id);
+        return ids;
       });
+      // Só depois de a exclusão estar confirmada no banco; se ela falhar, as imagens permanecem.
+      await laudoService.removerArquivosDosLaudos(laudosExcluidos);
       await descartarConversaSemFalhar(() => conversaIaService.limparOrfas());
       logInfo('REP excluída', { id });
-      auditDelete('', 'reps', id, `Requisição ${rep?.numero ?? id} removida`);
+      auditDelete(usuarioId, 'reps', id, `Requisição ${rep?.numero ?? id} removida`);
       return { success: true, message: 'REP excluída com sucesso!' };
     } catch (error) {
+      if (error instanceof ErroSenhaExigida) return recusarSenha(error.message);
       logError('Erro ao excluir REP', { id, numero: rep?.numero, error });
       return {
         success: false,

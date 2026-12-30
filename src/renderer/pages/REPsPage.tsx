@@ -7,6 +7,8 @@ import { criarDadosI801, lerDadosI801 } from '@/components/rep/exam-fields/servi
 import type { DadosI801, PecaI801 } from '@shared/types/i801.types';
 import { obterPendenciaPecaB601 } from '@shared/catalogos/b601.catalogo';
 import { obterPendenciaPecaI801 } from '@shared/catalogos/i801.catalogo';
+import { MensagemCurta } from '@/components/ui/mensagem-curta';
+import { useEsperaSenha } from '@/hooks/useEsperaSenha';
 import { useRegistrarAlteracoesPendentes } from '@/contexts/AlteracoesPendentesContext';
 import { codigoExameParaFormulario, normalizarCodigoExame } from '@shared/gdl/natureza-exame';
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
@@ -756,6 +758,11 @@ export const REPsPage: React.FC = () => {
   // Estados para o Alert Dialog de exclusão
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [erroExclusao, setErroExclusao] = useState<string | null>(null);
+  const [exclusaoExigeSenha, setExclusaoExigeSenha] = useState(false);
+  const [senhaExclusao, setSenhaExclusao] = useState('');
+  const [senhaExclusaoErro, setSenhaExclusaoErro] = useState('');
+  const [excluindo, setExcluindo] = useState(false);
+  const { emEspera: emEsperaSenha, textoEspera: textoEsperaSenha, iniciarEspera: iniciarEsperaSenha } = useEsperaSenha();
   const [repDuplicadaNumero, setRepDuplicadaNumero] = useState<string | null>(null);
 
   // Estados para o Dialog de Linha do Tempo
@@ -1162,24 +1169,47 @@ export const REPsPage: React.FC = () => {
   const handleDelete = useCallback((rep: REP) => {
     setDeleteDialogRep(rep);
     setErroExclusao(null);
+    setSenhaExclusao('');
+    setSenhaExclusaoErro('');
+    setExclusaoExigeSenha(rep.status === 'Concluído' && repsComLaudo.has(rep.id));
     setDeleteDialogOpen(true);
-  }, []);
+  }, [repsComLaudo]);
+
+  const handleDialogoExclusaoAberto = (aberto: boolean) => {
+    if (excluindo) return;
+    if (!aberto) {
+      setSenhaExclusao('');
+      setSenhaExclusaoErro('');
+    }
+    setDeleteDialogOpen(aberto);
+  };
 
   const handleDeleteConfirm = async () => {
-    if (!deleteDialogRep) return;
+    if (!deleteDialogRep || excluindo) return;
+    if (exclusaoExigeSenha && (emEsperaSenha || !senhaExclusao)) return;
+    setExcluindo(true);
     try {
       setErroExclusao(null);
+      setSenhaExclusaoErro('');
       const id = deleteDialogRep.id;
-      const r = await window.ipcAPI.rep.delete(id);
+      // A senha é conferida pelo main junto da exclusão.
+      const r = await (exclusaoExigeSenha ? window.ipcAPI.rep.delete(id, senhaExclusao) : window.ipcAPI.rep.delete(id));
+      if (exclusaoExigeSenha) iniciarEsperaSenha(r.esperaMs);
       if (r.success) {
+        setSenhaExclusao('');
         await carregarREPs();
         setDeleteDialogOpen(false);
         setDeleteDialogRep(null);
+      } else if (r.senhaRecusada) {
+        setExclusaoExigeSenha(true);
+        setSenhaExclusaoErro(r.error || 'Senha incorreta.');
       } else {
         setErroExclusao(r.error || 'Erro ao excluir REP');
       }
     } catch {
       setErroExclusao('Erro ao excluir REP');
+    } finally {
+      setExcluindo(false);
     }
   };
 
@@ -2013,7 +2043,7 @@ export const REPsPage: React.FC = () => {
           </DialogContent>
         </Dialog>
 
-        <Dialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
+        <Dialog open={deleteDialogOpen} onOpenChange={handleDialogoExclusaoAberto}>
           <DialogContent className="sm:max-w-[480px]">
             <DialogHeader>
               <DialogTitle className="flex items-center gap-2 text-destructive">
@@ -2027,14 +2057,43 @@ export const REPsPage: React.FC = () => {
             <div className="pt-2 text-sm text-muted-foreground">
               Esta ação não pode ser desfeita.
             </div>
+            {exclusaoExigeSenha && (
+              <div className="space-y-3">
+                <Alert variant="destructive">
+                  <AlertDescription>
+                    O laudo vinculado está concluído ou entregue. A exclusão requer autenticação.
+                  </AlertDescription>
+                </Alert>
+                <div className="space-y-2">
+                  <Label htmlFor="senha-exclusao-rep">Digite sua senha para confirmar a exclusão</Label>
+                  <Input
+                    id="senha-exclusao-rep"
+                    type="password"
+                    placeholder="••••••••"
+                    value={senhaExclusao}
+                    onChange={e => { setSenhaExclusao(e.target.value); setSenhaExclusaoErro(''); }}
+                    onKeyDown={e => { if (e.key === 'Enter') void handleDeleteConfirm(); }}
+                    disabled={excluindo}
+                    autoFocus
+                  />
+                  {senhaExclusaoErro && <MensagemCurta>{senhaExclusaoErro}</MensagemCurta>}
+                  {textoEsperaSenha && <MensagemCurta className="font-medium tabular-nums">{textoEsperaSenha}</MensagemCurta>}
+                </div>
+              </div>
+            )}
             {erroExclusao && <Alert variant="destructive"><AlertDescription>{erroExclusao}</AlertDescription></Alert>}
             <div className="flex justify-end gap-3 pt-4">
-              <Button variant="outline" onClick={() => setDeleteDialogOpen(false)}>
+              <Button variant="outline" onClick={() => handleDialogoExclusaoAberto(false)} disabled={excluindo}>
                 Cancelar
               </Button>
-              <Button variant="destructive" onClick={handleDeleteConfirm} className="flex items-center gap-2">
+              <Button
+                variant="destructive"
+                onClick={handleDeleteConfirm}
+                disabled={excluindo || (exclusaoExigeSenha && (emEsperaSenha || !senhaExclusao))}
+                className="flex items-center gap-2"
+              >
                 <Trash2 size={16} />
-                Excluir
+                {excluindo ? 'Excluindo...' : 'Excluir'}
               </Button>
             </div>
           </DialogContent>

@@ -27,6 +27,8 @@ const excluir = vi.fn();
 const atualizar = vi.fn();
 const criarLaudo = vi.fn();
 const buscarRep = vi.fn();
+const listarReps = vi.fn();
+const listarLaudos = vi.fn();
 
 beforeEach(() => {
   HTMLElement.prototype.scrollIntoView = () => undefined;
@@ -36,10 +38,12 @@ beforeEach(() => {
   const sessao = JSON.stringify({ id: 'perito-1', username: 'perito', name: 'Perito', email: 'p@teste.local' });
   vi.mocked(window.sessionStorage.getItem).mockImplementation(chave => chave === CHAVE_USUARIO_SESSAO ? sessao : null);
   const vazio = vi.fn().mockResolvedValue({ success: true, data: [] });
+  listarReps.mockReset().mockResolvedValue({ success: true, data: [rep] });
+  listarLaudos.mockReset().mockResolvedValue({ success: true, data: [] });
   Object.defineProperty(window, 'ipcAPI', { writable: true, value: {
     ...ipcApiOriginal,
-    rep: { findAll: vi.fn().mockResolvedValue({ success: true, data: [rep] }), findById: buscarRep, delete: excluir, update: atualizar },
-    laudo: { findAll: vazio, create: criarLaudo, findByRepId: vi.fn().mockResolvedValue({ success: true, data: null }) },
+    rep: { findAll: listarReps, findById: buscarRep, delete: excluir, update: atualizar },
+    laudo: { findAll: listarLaudos, create: criarLaudo, findByRepId: vi.fn().mockResolvedValue({ success: true, data: null }) },
     solicitante: { findAll: vazio },
     tipoExame: { findAll: vi.fn().mockResolvedValue({ success: true, data: [{ id: 'tipo-1', codigo: 'X-100', nome: 'Exame de teste' }] }) },
     template: { findByTipoExame: vi.fn().mockResolvedValue({ success: true, data: [{ id: 'template-1', nome: 'Laudo Padrão X-100' }] }) },
@@ -91,5 +95,47 @@ describe('mensagens de falha em REPs', () => {
     fireEvent.click(await screen.findByTitle('Visualizar PDF'));
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Erro ao carregar dados da REP'));
     expect(screen.getByText('Erro ao carregar dados da REP').closest('[role="alert"]')).toBeInTheDocument();
+  });
+});
+
+describe('senha ao excluir REP', () => {
+  const abrirExclusao = async () => {
+    fireEvent.click(await screen.findByRole('button', { name: 'Excluir REP 12-2026' }));
+    return within(await screen.findByRole('dialog'));
+  };
+
+  it('pede a senha já na abertura quando a REP concluída tem laudo', async () => {
+    cleanup();
+    listarReps.mockResolvedValue({ success: true, data: [{ ...rep, status: 'Concluído' }] });
+    listarLaudos.mockResolvedValue({ success: true, data: [{ id: 'laudo-1', rep_id: 'rep-1' }] });
+    render(<MemoryRouter><REPsPage /></MemoryRouter>);
+    fireEvent.mouseDown(await screen.findByRole('tab', { name: /Todas|Todos/ }), { button: 0 });
+    const dialogo = await abrirExclusao();
+    expect(dialogo.getByRole('button', { name: 'Excluir' })).toBeDisabled();
+    fireEvent.change(dialogo.getByLabelText('Digite sua senha para confirmar a exclusão'), { target: { value: 'senha' } });
+    fireEvent.click(dialogo.getByRole('button', { name: 'Excluir' }));
+    await waitFor(() => expect(excluir).toHaveBeenCalledExactlyOnceWith('rep-1', 'senha'));
+  });
+
+  it('passa a pedir a senha quando o main recusa, respeita a espera e limpa ao fechar', async () => {
+    excluir.mockResolvedValueOnce({ success: false, senhaRecusada: true, error: 'O laudo está concluído.', esperaMs: 0 })
+      .mockResolvedValue({ success: false, senhaRecusada: true, error: 'Senha incorreta.', esperaMs: 60_000 });
+    let dialogo = await abrirExclusao();
+    expect(dialogo.queryByLabelText('Digite sua senha para confirmar a exclusão')).not.toBeInTheDocument();
+    fireEvent.click(dialogo.getByRole('button', { name: 'Excluir' }));
+    const campo = await dialogo.findByLabelText('Digite sua senha para confirmar a exclusão');
+    expect(excluir).toHaveBeenLastCalledWith('rep-1');
+    await waitFor(() => expect(campo).toBeEnabled());
+
+    fireEvent.change(campo, { target: { value: 'errada' } });
+    fireEvent.click(dialogo.getByRole('button', { name: 'Excluir' }));
+    expect(await dialogo.findByText('Senha incorreta.')).toBeInTheDocument();
+    expect(dialogo.getByText(/^Nova tentativa em/)).toBeInTheDocument();
+    fireEvent.keyDown(campo, { key: 'Enter' });
+    expect(excluir).toHaveBeenCalledTimes(2);
+
+    fireEvent.click(dialogo.getByRole('button', { name: 'Cancelar' }));
+    dialogo = await abrirExclusao();
+    expect(dialogo.queryByText('Senha incorreta.')).not.toBeInTheDocument();
   });
 });

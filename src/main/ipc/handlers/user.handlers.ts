@@ -3,7 +3,8 @@ import { logDebug, logError } from '../../utils/logger.js'
 import { userService } from '../../services/user.service.js'
 import { sanitizeInput } from '../../security/index.js'
 import { authSessaoService } from '../../services/auth-sessao.service.js'
-import { MENSAGEM_ESPERA_SENHA, tentativasSenhaService } from '../../services/tentativas-senha.service.js'
+import { MENSAGEM_ESPERA_SENHA } from '../../services/tentativas-senha.service.js'
+import { verificarSenhaDaConta } from '../../services/confirmacao-senha.service.js'
 import { withTransaction } from '../../database/sqlite.js'
 import bcrypt from 'bcrypt'
 import fs from 'fs'
@@ -12,15 +13,6 @@ import type { UserRow } from '../../types/database.js'
 
 type UserUpdatePayload = Partial<Omit<UserRow, 'id' | 'data_criacao'>>
 type UsuarioPublico = Omit<UserRow, 'senha_hash'>
-
-/** Confere a senha da conta local, sujeita ao limite de tentativas comum a todas as telas. */
-function verificarSenhaDaConta(senha: string, usuario: UserRow) {
-  const senhaHash = usuario.senha_hash || ''
-  return tentativasSenhaService.verificar(async () => {
-    const senhaCorreta = /^\$2[aby]\$/.test(senhaHash) ? await bcrypt.compare(senha, senhaHash) : senha === senhaHash
-    return senhaCorreta || null
-  })
-}
 
 function removerSenhaHash(usuario: UserRow): UsuarioPublico {
   const { senha_hash: senhaHashRemovida, ...usuarioPublico } = usuario

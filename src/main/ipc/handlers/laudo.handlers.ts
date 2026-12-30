@@ -2,6 +2,7 @@ import { obterContextoWizardLaudo, calcularPecasDoLaudo } from '../../services/l
 import { esquemaPersonalizacaoLaudo } from '../../../shared/configuracoes/apresentacao-laudo.js';
 import { esquemaRespostasIncorporadas } from '../../../shared/types/laudo-bkp.types.js';
 import { authSessaoService } from '../../services/auth-sessao.service.js';
+import { conferirSenhaExclusao, ErroSenhaExigida, laudoExigeSenhaParaExcluir, recusarSenha } from '../../services/confirmacao-senha.service.js';
 import { STATUS_LAUDO } from '../../utils/data-civil.js';
 import { ipcMain } from 'electron';
 import { logDebug, logError } from '../../utils/logger.js';
@@ -264,9 +265,9 @@ export const registerLaudoHandlers = (): void => {
   /**
    * Excluir laudo e resetar status da REP para Pendente
    * @param laudoId ID do laudo
-   * @param userId ID do usuário (opcional, para auditoria)
+   * @param senha Senha da conta, exigida quando o laudo está concluído ou entregue
    */
-  ipcMain.handle('laudo:delete', async (event, laudoId: string) => {
+  ipcMain.handle('laudo:delete', async (event, laudoId: string, senha?: unknown) => {
     try {
       const usuarioId = authSessaoService.exigir(event.sender.id);
       if (!laudoId) return { success: false, error: 'ID do laudo inválido' };
@@ -274,10 +275,24 @@ export const registerLaudoHandlers = (): void => {
       const laudo = await laudoService.findById(laudoId);
       if (!laudo) return { success: false, error: 'Laudo não encontrado' };
 
-      const statusAnterior = laudo.status;
-      const { rep_id } = await laudoService.deletar(laudoId);
+      const exigeSenha = laudoExigeSenhaParaExcluir(laudo.status);
+      if (exigeSenha) {
+        const recusa = await conferirSenhaExclusao(usuarioId, senha);
+        if (recusa) return recusa;
+      }
+
+      const { rep_id, statusAnterior } = await withTransaction(async () => {
+        const vigente = await laudoService.findById(laudoId);
+        if (!vigente) throw new Error('Laudo não encontrado');
+        if (!exigeSenha && laudoExigeSenhaParaExcluir(vigente.status)) throw new ErroSenhaExigida();
+        const { rep_id } = await laudoService.deletar(laudoId);
+        const repAtualizada = await repService.updateStatus(rep_id, 'Pendente');
+        if (!repAtualizada) throw new Error('Não foi possível atualizar o status da REP vinculada');
+        return { rep_id, statusAnterior: vigente.status };
+      });
+      // Só depois de a exclusão estar confirmada no banco; se ela falhar, as imagens permanecem.
+      await laudoService.removerArquivosDosLaudos([laudoId]);
       await descartarConversaSemFalhar(() => conversaIaService.remover(laudoId));
-      await repService.updateStatus(rep_id, 'Pendente');
 
       const rep = await repService.findById(rep_id);
       const repNumero = rep?.numero ?? rep_id;
@@ -293,6 +308,7 @@ export const registerLaudoHandlers = (): void => {
       );
       return { success: true, message: 'Laudo excluído. A REP voltou para o status Pendente.' };
     } catch (error) {
+      if (error instanceof ErroSenhaExigida) return recusarSenha(error.message);
       logError('Erro ao excluir laudo', { laudoId, error });
       return {
         success: false,
@@ -317,6 +333,8 @@ export const registerLaudoHandlers = (): void => {
       if (!laudoAntes) return { success: false, error: 'Laudo não encontrado' };
 
       const statusAnterior = laudoAntes.status;
+      // Repetir o status não regrava datas nem auditoria.
+      if (novoStatus === statusAnterior) return { success: true, data: laudoAntes };
       // Na reabertura a remoção precisa se confirmar antes, para a conversa antiga não reaparecer.
       if (novoStatus === 'Em andamento' && statusAnterior !== 'Em andamento') await conversaIaService.remover(laudoId);
       preparacao = novoStatus === 'Concluído' && statusAnterior !== 'Concluído'

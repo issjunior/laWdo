@@ -154,6 +154,7 @@ type IpcPayload = unknown;
 type IpcParams = unknown[];
 type IpcResult = unknown;
 type PacoteTemplateResponse = { success: boolean; data?: IpcPayload; nome?: string; error?: string };
+type RespostaExclusaoComSenha = UserResponse & { senhaRecusada?: boolean; esperaMs?: number };
 type BackupResponse = { success: boolean; path?: string; error?: string; canceled?: boolean; esperaMs?: number };
 type TipoBackup = 'completo' | 'configuracao';
 type PreviaBackup = Record<string, unknown>;
@@ -265,7 +266,7 @@ export interface IpcAPI {
     findByNumero: (numero: string) => Promise<UserResponse>;
     create: (data: IpcPayload) => Promise<UserResponse>;
     update: (id: string, data: IpcPayload) => Promise<UserResponse>;
-    delete: (id: string) => Promise<UserResponse>;
+    delete: (id: string, senha?: string) => Promise<RespostaExclusaoComSenha>;
     updateStatus: (id: string, status: string) => Promise<UserResponse>;
   };
 
@@ -381,7 +382,7 @@ export interface IpcAPI {
     updateConteudo: (laudoId: string, conteudo: string) => Promise<UserResponse>;
     atualizarApresentacao: (laudoId: string, personalizacao: PersonalizacaoLaudo) => Promise<UserResponse>;
     create: (data: { rep_id: string; template_id: string }) => Promise<UserResponse>;
-    delete: (laudoId: string) => Promise<UserResponse>;
+    delete: (laudoId: string, senha?: string) => Promise<RespostaExclusaoComSenha>;
     updateStatus: (laudoId: string, status: string) => Promise<UserResponse>;
     gerarWizard: (params: IpcPayload) => Promise<UserResponse>;
     salvarProgressoWizard: (laudoId: string, respostas: IpcPayload) => Promise<UserResponse>;
@@ -1835,7 +1836,7 @@ contextBridge.exposeInMainWorld('ipcAPI', {
     findByNumero: (numero: string) => invocarComDiagnostico('rep:findByNumero', numero),
     create: (data: IpcPayload) => invocarComDiagnostico('rep:create', data),
     update: (id: string, data: IpcPayload) => invocarComDiagnostico('rep:update', id, data),
-    delete: (id: string) => invocarComDiagnostico('rep:delete', id),
+    delete: (id: string, senha?: string) => invocarComDiagnostico('rep:delete', id, ...(senha === undefined ? [] : [senha])),
     updateStatus: (id: string, status: string) => invocarComDiagnostico('rep:updateStatus', id, status),
   },
 
@@ -1900,7 +1901,7 @@ contextBridge.exposeInMainWorld('ipcAPI', {
     updateConteudo: (laudoId: string, conteudo: string) => invocarComDiagnostico('laudo:updateConteudo', laudoId, conteudo),
     atualizarApresentacao: (laudoId: string, personalizacao: PersonalizacaoLaudo) => invocarComDiagnostico('laudo:atualizarApresentacao', laudoId, personalizacao),
     create: (data: { rep_id: string; template_id: string }) => invocarComDiagnostico('laudo:create', data),
-    delete: (laudoId: string) => invocarComDiagnostico('laudo:delete', laudoId),
+    delete: (laudoId: string, senha?: string) => invocarComDiagnostico('laudo:delete', laudoId, ...(senha === undefined ? [] : [senha])),
     updateStatus: (laudoId: string, status: string) => invocarComDiagnostico('laudo:updateStatus', laudoId, status),
     gerarWizard: (params: IpcPayload) => invocarComDiagnostico('laudo:gerarWizard', params),
     salvarProgressoWizard: (laudoId: string, respostas: IpcPayload) => invocarComDiagnostico('laudo:salvarProgressoWizard', laudoId, respostas),

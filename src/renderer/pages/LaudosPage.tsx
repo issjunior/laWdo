@@ -3192,32 +3192,31 @@ export const LaudosPage: React.FC = () => {
         setSenhaExclusaoErro('Sessão não encontrada. Faça login novamente.');
         return;
       }
-      const r = await window.ipcAPI.verifyPassword(senhaExclusao);
-      iniciarEsperaSenha(r.esperaMs);
-      if (r.valid) {
-        setSenhaExclusaoErro('');
-        await handleExcluir();
-      } else {
-        setSenhaExclusaoErro(r.error || 'Senha incorreta.');
-      }
-    } catch {
-      setSenhaExclusaoErro('Erro ao verificar senha.');
+      await handleExcluir(senhaExclusao);
     } finally {
       setVerificandoSenhaExclusao(false);
     }
   };
 
-  const handleExcluir = async () => {
+  /** A senha é conferida pelo main junto da exclusão. */
+  const handleExcluir = async (senha?: string) => {
     if (!laudoParaExcluir) return;
     try {
       setErroExclusao(null);
-      const r = await window.ipcAPI.laudo.delete(laudoParaExcluir.id);
+      setSenhaExclusaoErro('');
+      const r = await (senha === undefined
+        ? window.ipcAPI.laudo.delete(laudoParaExcluir.id)
+        : window.ipcAPI.laudo.delete(laudoParaExcluir.id, senha));
+      if (senha !== undefined) iniciarEsperaSenha(r.esperaMs);
       if (r.success) {
         toast.success(r.message || 'Laudo excluído com sucesso!');
         setDeleteDialogOpen(false);
         setLaudoParaExcluir(null);
         setSenhaExclusao('');
         carregarLaudos();
+      } else if (r.senhaRecusada) {
+        setPassoExclusao('senha');
+        setSenhaExclusaoErro(r.error || 'Senha incorreta.');
       } else {
         setErroExclusao(r.error || 'Erro ao excluir laudo');
       }
@@ -4274,7 +4273,7 @@ export const LaudosPage: React.FC = () => {
               <div className="space-y-3">
                 <Alert variant="destructive">
                   <AlertDescription>
-                    <strong>ATENÇÃO:</strong> Este laudo está <strong>{laudoParaExcluir?.status}</strong>. A exclusão é irreversível, a REP
+                    <strong>ATENÇÃO:</strong> Este laudo está <strong>{laudoParaExcluir && precisaSenhaParaExcluir(laudoParaExcluir.status) ? laudoParaExcluir.status : 'concluído ou entregue'}</strong>. A exclusão é irreversível, a REP
                     voltará para <strong>Pendente</strong> e esta ação requer autenticação.
                   </AlertDescription>
                 </Alert>
@@ -4327,7 +4326,7 @@ export const LaudosPage: React.FC = () => {
               </div>
               <div className="flex justify-end gap-2 mt-4">
                 <Button variant="outline" onClick={() => setDeleteDialogOpen(false)}>Cancelar</Button>
-                <Button variant="destructive" onClick={handleExcluir}>Excluir Laudo</Button>
+                <Button variant="destructive" onClick={() => void handleExcluir()}>Excluir Laudo</Button>
               </div>
             </>
           )}

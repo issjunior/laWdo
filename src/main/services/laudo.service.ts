@@ -356,42 +356,46 @@ class LaudoService extends BaseService<LaudoRow> {
     }
   }
 
-  async deletarPorRepId(repId: string): Promise<void> {
+  /** Exclui do banco os laudos da REP e devolve os ids. Os arquivos são removidos depois de confirmada a transação. */
+  async deletarPorRepId(repId: string): Promise<string[]> {
     try {
       const laudos = await executeQuery<LaudoRow>('SELECT id FROM laudos WHERE rep_id = ?', [repId]);
       for (const laudo of laudos) {
         await executeNonQuery('DELETE FROM imagens_laudo WHERE laudo_id = ?', [laudo.id]);
-        const laudoDir = path.join(app.getPath('userData'), 'imagens', 'laudos', laudo.id);
-        if (fs.existsSync(laudoDir)) {
-          fs.rmSync(laudoDir, { recursive: true, force: true });
-        }
       }
       await executeNonQuery('DELETE FROM laudos WHERE rep_id = ?', [repId]);
+      return laudos.map(laudo => laudo.id);
     } catch (error) {
       log.error('Erro ao excluir laudos da Requisição', { repId, error });
       throw error;
     }
   }
 
+  /** Exclui o laudo do banco. Os arquivos são removidos depois de confirmada a transação. */
   async deletar(laudoId: string): Promise<{ rep_id: string }> {
     try {
       const laudo = await this.findById(laudoId);
       if (!laudo) throw new Error('Laudo não encontrado');
 
-      const laudoDir = path.join(app.getPath('userData'), 'imagens', 'laudos', laudoId);
-      if (fs.existsSync(laudoDir)) {
-        fs.rmSync(laudoDir, { recursive: true, force: true });
-      }
-
       await executeNonQuery('DELETE FROM imagens_laudo WHERE laudo_id = ?', [laudoId]);
-
       await this.delete(laudoId);
-
-      log.info('Laudo excluído', { laudoId, repId: laudo.rep_id });
       return { rep_id: laudo.rep_id };
     } catch (error) {
       log.error('Erro ao excluir laudo', { laudoId, error });
       throw error;
+    }
+  }
+
+  /** Apaga as pastas de imagens de laudos já excluídos do banco. Uma falha não interrompe as demais. */
+  async removerArquivosDosLaudos(laudoIds: string[]): Promise<void> {
+    for (const laudoId of laudoIds) {
+      try {
+        await fs.promises.rm(path.join(app.getPath('userData'), 'imagens', 'laudos', laudoId), { recursive: true, force: true });
+      } catch (error) {
+        // A mensagem do sistema de arquivos traz o caminho completo: registrar só o código.
+        const codigo = error instanceof Error && 'code' in error ? String(error.code) : 'desconhecido';
+        log.warn('Não foi possível remover as imagens do laudo excluído', { laudoId, codigo });
+      }
     }
   }
 

@@ -53,7 +53,7 @@ beforeEach(() => {
   verificarSenha.mockReset().mockResolvedValue({ success: false, valid: false, error: ERRO, esperaMs: 60_000 });
   criarBackup.mockReset().mockResolvedValue({ success: false, error: ERRO, esperaMs: 60_000 });
   analisar.mockReset().mockResolvedValue({ success: false, error: 'Senha incorreta' });
-  excluir.mockReset();
+  excluir.mockReset().mockResolvedValue({ success: false, senhaRecusada: true, error: ERRO, esperaMs: 60_000 });
   const vazio = vi.fn().mockResolvedValue({ success: true, data: [] });
   const ouvir = () => vi.fn();
   Object.assign(window.ipcAPI, {
@@ -119,7 +119,8 @@ describe('espera após erros de senha', () => {
     fireEvent.click(dialogo.getByRole('button', { name: 'Confirmar Exclusão' }));
     await screen.findByText(ERRO);
     fireEvent.keyDown(campo, { key: 'Enter' });
-    await conferirEspera(() => dialogo.getByRole('button', { name: 'Confirmar Exclusão' }), verificarSenha);
-    expect(excluir).not.toHaveBeenCalled();
+    await conferirEspera(() => dialogo.getByRole('button', { name: 'Confirmar Exclusão' }), excluir);
+    expect(excluir).toHaveBeenCalledWith('laudo', 'errada');
+    expect(verificarSenha).not.toHaveBeenCalled();
   });
 });
