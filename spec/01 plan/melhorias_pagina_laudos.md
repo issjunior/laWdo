@@ -1,18 +1,20 @@
 # Página Laudos: prevenção de erros, desempenho e modularização
 
-A página Laudos ([LaudosPage.tsx](../../src/renderer/pages/LaudosPage.tsx), 4.400 linhas) reúne a lista e o editor. Este plano corrige falhas encontradas na inspeção, protege as imagens na exclusão, reduz trabalho desnecessário durante a digitação e extrai só o que facilita a manutenção. O plano ainda não foi implementado e depende de autorização.
+A página Laudos ([LaudosPage.tsx](../../src/renderer/pages/LaudosPage.tsx), 4.400 linhas) reúne a lista e o editor. Este plano corrige falhas encontradas na inspeção, protege as imagens na exclusão, reduz trabalho desnecessário durante a digitação e extrai só o que facilita a manutenção. A entrega 1 está implementada; as demais dependem de autorização.
 
 **Andamento**
 
 - [x] Página inspecionada e plano escrito
 - [x] Plano revisado: ordem por entregas, integridade em primeiro lugar e itens 1.6, 1.7, 1.9, 2.4 e 3.1 corrigidos
-- [ ] Entrega 1: integridade
+- [x] Entrega 1: integridade (1.11, 1.7 no main e 1.12)
+- [ ] Entrega 1: validar no Electron (item 8 da [validação](#validação))
+- [x] Entrega 1: testes de regressão e `/spec`, com escopo aprovado pelo usuário
 - [ ] Entrega 2: correções isoladas
 - [ ] Entrega 3: PDF e saída
 - [ ] Entrega 4: lista
 - [ ] Entrega 5: editor
 - [ ] Entrega 6: Ilustrações
-- [ ] Testes de regressão e `/spec`, com escopo aprovado pelo usuário
+- [ ] Demais entregas: testes de regressão e `/spec`, com escopo aprovado pelo usuário
 
 **Base da inspeção**
 
@@ -25,6 +27,19 @@ A página Laudos ([LaudosPage.tsx](../../src/renderer/pages/LaudosPage.tsx), 4.4
 | Decodificação do PDF (2.3) | Medida em Node, fora do aplicativo |
 | Demais ganhos do grupo 2 | Não medidos |
 | Estado inicial | 30 testes de quatro arquivos ligados à página passaram; ESLint sem avisos no arquivo |
+
+## Entrega 1: situação
+
+| Tema | Situação |
+|---|---|
+| Implementação | Senha em [confirmacao-senha.service.ts](../../src/main/services/confirmacao-senha.service.ts), usada por `laudo:delete`, `rep:delete` e pelos canais de usuário; arquivos em `removerArquivosDosLaudos`, chamado depois da transação |
+| Comandos | `npm test`, `type-check` e `lint` passaram |
+| Critérios de aceite | Cobertos por teste: falha no banco e na pasta, senha ausente, errada e correta, espera, sessão ausente, mudança de status durante a exclusão, status repetido e diálogo **Excluir REP** |
+| Testes ajustados | `espera-senha` (a senha vai em `laudo.delete`) e `rep-b602-persistencia` (`deletarPorRepId` devolve ids) |
+| `test:regressao-laudo` | Corrigido: rodava a suíte inteira e testes do renderer sem DOM. Roda só os 36 arquivos da lista, cada um no seu ambiente |
+| Testes de regressão | [exclusao-laudo-rep.integration](../../src/__tests__/main/exclusao-laudo-rep.integration.test.ts) no main; pedido de senha em `reps-mensagens` e `laudos-exclusao` |
+| Specs | [Segurança Electron](../15%20seguranca/seguranca_electron.md) e [ciclo de vida do laudo](../03%20laudo/laudo_ciclo_vida.md) |
+| Falta | Validação no Electron |
 
 ## Regras de execução
 
@@ -287,7 +302,7 @@ Nos dois casos, uma falha no banco deixa o laudo sem as imagens, sem recuperaç�
 
 ### 1.12 Senha conferida no main
 
-**Problema.** A senha para excluir laudo concluído ou entregue é conferida pela interface em uma chamada separada, `verifyPassword` (3194). `laudo:delete` não sabe se ela ocorreu e exclui de qualquer forma. `rep:delete` remove o laudo vinculado, mesmo concluído ou entregue, sem pedir senha.
+**Problema.** Antes da entrega 1, a senha para excluir laudo concluído ou entregue era conferida pela interface em uma chamada separada, `verifyPassword` (3194). `laudo:delete` não sabia se ela ocorrera e excluía de qualquer forma. `rep:delete` removia o laudo vinculado, mesmo concluído ou entregue, sem pedir senha.
 
 **Decisão do usuário.** Exigir a senha também em `rep:delete` quando houver laudo concluído ou entregue.
 
@@ -301,7 +316,7 @@ Nos dois casos, uma falha no banco deixa o laudo sem as imagens, sem recuperaç�
 4. Aplicar a mesma regra em `rep:delete` ([rep.handlers.ts](../../src/main/ipc/handlers/rep.handlers.ts), 234): identificar o usuário com `authSessaoService.exigir`, consultar o laudo vinculado e, se estiver concluído ou entregue, exigir a senha. A auditoria da exclusão passa a registrar esse usuário, hoje vazio.
 5. Nos dois canais, conferir a senha antes da transação e reler o status dentro dela. Se o laudo passou a exigir senha nesse intervalo, recusar.
 6. Atualizar preload e tipos dos dois canais. Em `handleConfirmarExclusao` (3181), enviar a senha em `laudo.delete` no lugar da chamada a `verifyPassword` e manter `iniciarEsperaSenha`.
-7. No diálogo **Excluir REP** ([REPsPage.tsx](../../src/renderer/pages/REPsPage.tsx), 2016), exibir o campo de senha quando a REP estiver "Concluído" ou quando o main devolver `senhaRecusada`. Usar `useEsperaSenha`, explicar que o laudo vinculado está concluído e desabilitar os botões durante a operação. Limpar a senha ao fechar.
+7. No diálogo **Excluir REP** ([REPsPage.tsx](../../src/renderer/pages/REPsPage.tsx), 2016), exibir o campo de senha quando a REP estiver "Concluído" e tiver laudo vinculado ou quando o main devolver `senhaRecusada`. Usar `useEsperaSenha`, explicar que o laudo vinculado está concluído e desabilitar os botões durante a operação. Limpar a senha ao fechar.
 
 **Cuidados**
 

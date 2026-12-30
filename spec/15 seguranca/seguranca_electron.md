@@ -9,6 +9,7 @@ Esta spec descreve as barreiras entre renderer, preload e main, além da recuper
 - `src/main/security/navegacao.ts` e `src/main/index.ts` para políticas de URL e navegação da janela principal;
 - `src/main/security/autenticacao.ts` e o handler `login` em `src/main/ipc/index.ts` para validação das credenciais;
 - `src/main/services/tentativas-senha.service.ts` para o limite de tentativas de senha;
+- `src/main/services/confirmacao-senha.service.ts` para a conferência da senha da conta em operações protegidas;
 - `src/preload/index.ts` e `src/preload/types.ts` para a superfície IPC exposta;
 - `src/renderer/lib/usuario-sessao.ts` para a fronteira do `sessionStorage`;
 - `src/renderer/components/ErrorBoundary.tsx` para recuperação de falhas fatais do renderer.
@@ -75,11 +76,13 @@ Logs de autenticação podem conter o login sanitizado e o identificador do usu�
 
 ### Limite de tentativas de senha
 
-`tentativas-senha.service.ts` controla as tentativas da senha da conta local em um contador único, usado por `login`, `user:verifyPassword` (limpeza de registros e exclusão de laudo concluído ou entregue), `user:updateProfile` (troca de senha no Perfil) e `backup:criar`. As três primeiras tentativas seguidas são imediatas. A quarta exige espera de 10 segundos, e cada novo erro acrescenta 10 segundos, até o máximo de 3 minutos. A conta nunca é bloqueada, e a senha correta zera a contagem.
+`tentativas-senha.service.ts` controla as tentativas da senha da conta local em um contador único, usado por `login`, `user:verifyPassword` (limpeza de registros), `laudo:delete` e `rep:delete` (exclusão de laudo concluído ou entregue), `user:updateProfile` (troca de senha no Perfil) e `backup:criar`. As três primeiras tentativas seguidas são imediatas. A quarta exige espera de 10 segundos, e cada novo erro acrescenta 10 segundos, até o máximo de 3 minutos. A conta nunca é bloqueada, e a senha correta zera a contagem.
 
 Durante a espera a senha não é comparada, e pedidos simultâneos passam por uma fila única. A contagem e o prazo ficam em `userData/tentativas-senha.json`, sem senha nem usuário, e valem após reiniciar; com o aplicativo aberto, o prazo usa o relógio interno e não muda com a hora do sistema. Registro ilegível reinicia a contagem, e falha de gravação mantém o limite em memória. Erro técnico ao comparar não conta como tentativa.
 
 No Perfil, trocar a senha exige a senha atual e uma nova com pelo menos 6 caracteres, validadas também no main. Senha atual ausente, incorreta ou em espera não grava nenhum dado do perfil. Os demais dados são salvos sem pedir senha, inclusive durante a espera.
+
+`laudo:delete` e `rep:delete` conferem a senha no main, na mesma chamada que exclui. A exigência depende do status gravado no banco, não do informado pela interface: vale para laudo concluído ou entregue, inclusive quando é excluído junto da REP. O status é relido dentro da transação, e a exclusão é recusada se o laudo passou a exigir senha nesse intervalo. A recusa devolve `senhaRecusada: true`; senha ausente não conta como tentativa. A senha não entra em logs nem na auditoria, e a exclusão registra o usuário da sessão.
 
 As respostas trazem `esperaMs`; `useEsperaSenha` exibe a contagem regressiva e desabilita o envio, mas o limite pertence ao main. Senhas de arquivos de backup e de BKP de laudo não entram nesse limite.
 
@@ -106,6 +109,7 @@ Os comportamentos são protegidos por:
 - `src/__tests__/main/security-pdf-preview.test.ts`;
 - `src/__tests__/main/permissao-microfone-security.test.ts`;
 - `src/__tests__/main/tentativas-senha.service.test.ts` e `src/__tests__/main/tentativas-senha.handlers.test.ts`;
+- `src/__tests__/main/exclusao-laudo-rep.integration.test.ts`;
 - `src/__tests__/renderer/espera-senha.component.test.tsx`;
 - `src/__tests__/renderer/perfil-page.component.test.tsx` e `src/__tests__/main/user.service.test.ts`;
 - `src/__tests__/renderer/usuario-sessao.test.ts`;
